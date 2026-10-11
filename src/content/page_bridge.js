@@ -1,0 +1,270 @@
+(() => {
+  "use strict";
+
+  const REQUEST_EVENT = "unipa-ui-helper:navigate-request";
+  const RESPONSE_EVENT = "unipa-ui-helper:navigate-response";
+  const REQUEST_ATTRIBUTE = "data-unipa-navigation-request";
+  const RESPONSE_ATTRIBUTE = "data-unipa-navigation-response";
+  const SESSION_REQUEST_EVENT = "unipa-ui-helper:session-request";
+  const SESSION_RESPONSE_EVENT = "unipa-ui-helper:session-response";
+  const SESSION_REQUEST_ATTRIBUTE = "data-unipa-session-request";
+  const SESSION_RESPONSE_ATTRIBUTE = "data-unipa-session-response";
+  let navigationLockedUntil = 0;
+
+  const EXTENSION_ROOT_SELECTOR = "#unipa-learning-dashboard, #custom-unipa-questionnaire-panel, [data-unipa-extension='true'], [id^='unipa-ui-helper-']";
+
+  const ROUTES = {
+    portal: {
+      labels: ["TOP", "ホーム"],
+      selectors: ["#headerForm > header > a:first-child", "#headerForm\\:logo", "button[id$=':logo']"]
+    },
+    questionnaires: { labels: ["アンケート回答"] },
+    assignment: { labels: ["課題提出", "課題一覧"] },
+    attendance: { labels: ["学生出欠状況確認", "出欠状況確認"] },
+    lottery: { labels: ["抽選希望登録"] },
+    grades: { labels: ["成績照会"] },
+    timetable: { labels: ["学生時間割表"] },
+    bulletin: { labels: ["掲示板"] },
+    profile: { labels: ["クラスプロファイル", "クラスプロファイルトップ"] }
+  };
+
+  function normalize(value) {
+    return String(value || "").replace(/[\s　]+/g, " ").trim();
+  }
+
+  function isExtensionControl(element) {
+    return Boolean(element?.closest?.(EXTENSION_ROOT_SELECTOR));
+  }
+
+  function isVisible(element) {
+    if (!element || element.disabled) return false;
+    let current = element;
+    while (current && current.nodeType === Node.ELEMENT_NODE) {
+      const style = getComputedStyle(current);
+      if (style.display === "none" || style.visibility === "hidden") return false;
+      current = current.parentElement;
+    }
+    const rect = element.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  function controlText(element) {
+    const label = element.querySelector?.(".ui-button-text, .ui-menuitem-text");
+    return normalize(label?.textContent || element.value || element.innerText || element.textContent || element.title);
+  }
+
+  function selectorControl(routeConfig) {
+    for (const selector of routeConfig.selectors || []) {
+      const element = document.querySelector(selector);
+      if (element && !isExtensionControl(element)) return element;
+    }
+    return null;
+  }
+
+  function scoreControl(element, labels) {
+    if (!element || isExtensionControl(element)) return -1;
+    const text = controlText(element);
+    const exactIndex = labels.findIndex((label) => text === label);
+    const partialIndex = labels.findIndex((label) => text.includes(label));
+    if (exactIndex < 0 && partialIndex < 0) return -1;
+
+    let score = exactIndex >= 0 ? 1000 - exactIndex : 700 - partialIndex;
+    if (isVisible(element)) score += 300;
+    if (element.matches("#funcHeader button, #funcHeader a, [id^='functionHeaderForm'] button")) score += 180;
+    if (element.matches("button.ui-button, input[type='submit'], input[type='button']")) score += 80;
+    if (element.matches("#menu a.ui-menuitem-link")) score += 40;
+    if (element.hasAttribute("data-pfconfirmcommand")) score += 30;
+    if (element.classList.contains("dispNone")) score -= 250;
+    return score;
+  }
+
+  function findOfficialControl(route) {
+    const config = ROUTES[route];
+    if (!config) return null;
+    const direct = selectorControl(config);
+    if (direct) return direct;
+
+    const candidates = Array.from(document.querySelectorAll(
+      "#funcHeader button, #funcHeader a, #menu a.ui-menuitem-link, " +
+      "button, a, input[type='button'], input[type='submit'], [role='menuitem']"
+    ));
+
+    return candidates
+      .map((element) => ({ element, score: scoreControl(element, config.labels || []) }))
+      .filter((candidate) => candidate.score >= 0)
+      .sort((left, right) => right.score - left.score)[0]?.element || null;
+  }
+
+  function parsePrimeFacesParams(command) {
+    const params = {};
+    const matcher = /['"]([^'"]+)['"]\s*:\s*['"]([^'"]*)['"]/g;
+    let match;
+    while ((match = matcher.exec(String(command || "")))) params[match[1]] = match[2];
+    return params;
+  }
+
+  function submitJsfFallback(control) {    const command = control.getAttribute?.("data-pfconfirmcommand") || "";
+    const params = parsePrimeFacesParams(command);
+    const form = control.closest?.("form") || document.getElementById("menuForm") || document.getElementById("headerForm") || document.getElementById("functionHeaderForm");
+    if (!form) return false;
+
+    const temporary = [];
+    Object.entries(params).forEach(([name, value]) => {
+      let input = Array.from(form.elements || []).find((item) => item.name === name);
+      if (!input) {
+        input = document.createElement("input");
+        input.type = "hidden";
+        input.name = name;
+        form.appendChild(input);
+        temporary.push(input);
+      }
+      input.value = value;
+    });
+
+    try {
+      HTMLFormElement.prototype.submit.call(form);
+      return true;
+    } catch (_error) {
+      temporary.forEach((input) => input.remove());
+      return false;
+    }
+  }
+
+  // menuid指定の画面遷移 (HAR実測: FULL POST + menuForm:mainMenu_menuid)。
+  // ラベル探しより堅牢。フォーム内のViewState・トークンは生DOMの値を使う。
+  function submitMenuid(menuid) {
+    if (!/^[\d_]+$/.test(String(menuid || ""))) return false;
+    const form = document.getElementById("menuForm");
+    if (!form) return false;
+    const params = {
+      "menuForm:mainMenu": "menuForm:mainMenu",
+      "menuForm:mainMenu_menuid": String(menuid),
+      "rx.sync.source": "menuForm:mainMenu"
+    };
+    const temporary = [];
+    Object.entries(params).forEach(([name, value]) => {
+      let input = Array.from(form.elements || []).find((item) => item.name === name);
+      if (!input) {
+        input = document.createElement("input");
+        input.type = "hidden";
+        input.name = name;
+        form.appendChild(input);
+        temporary.push(input);
+      }
+      input.value = value;
+    });
+    try {
+      HTMLFormElement.prototype.submit.call(form);
+      return true;
+    } catch (_error) {
+      temporary.forEach((input) => input.remove());
+      return false;
+    }
+  }
+
+  function activateControl(control) {
+    if (!control) return { ok: false, reason: "control-not-found" };
+    const isHomeControl = control.matches("#headerForm > header > a:first-child, [id$=':logo']");
+    const text = isHomeControl ? "ホーム" : controlText(control);
+
+    try {
+      if (isVisible(control)) control.scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });
+      control.click();
+      if (!isVisible(control) && control.matches("button, input[type='submit']")) submitJsfFallback(control);
+    } catch (error) {
+      if (!submitJsfFallback(control)) {
+        return { ok: false, reason: "click-failed", detail: error?.message || String(error) };
+      }
+    }
+
+    return { ok: true, label: text, mode: isVisible(control) ? "visible-control" : "jsf-command" };
+  }
+
+  function respond(responseAttribute, responseEvent, payload) {
+    const root = document.documentElement;
+    if (!root) return;
+    root.setAttribute(responseAttribute, JSON.stringify(payload));
+    document.dispatchEvent(new Event(responseEvent));
+  }
+
+  function handleRequest() {
+    const root = document.documentElement;
+    if (!root) return;
+    let request;
+    try {
+      request = JSON.parse(root.getAttribute(REQUEST_ATTRIBUTE) || "{}");
+    } catch (_error) {
+      respond(RESPONSE_ATTRIBUTE, RESPONSE_EVENT, { ok: false, reason: "invalid-request" });
+      return;
+    }
+
+    if (!request.id || !ROUTES[request.route]) {
+      respond(RESPONSE_ATTRIBUTE, RESPONSE_EVENT, { id: request.id || "", ok: false, reason: "unknown-route" });
+      return;
+    }
+
+    const now = Date.now();
+    if (now < navigationLockedUntil) {
+      respond(RESPONSE_ATTRIBUTE, RESPONSE_EVENT, { id: request.id, route: request.route, ok: false, reason: "navigation-in-progress" });
+      return;
+    }
+    navigationLockedUntil = now + 3200;
+
+    if (request.menuid) {
+      const ok = submitMenuid(request.menuid);
+      respond(RESPONSE_ATTRIBUTE, RESPONSE_EVENT, {
+        id: request.id, route: request.route, ok,
+        ...(ok ? { mode: "menuid" } : { reason: "menuid-submit-failed" })
+      });
+      return;
+    }
+    const result = activateControl(findOfficialControl(request.route));
+    respond(RESPONSE_ATTRIBUTE, RESPONSE_EVENT, { id: request.id, route: request.route, ...result });
+  }
+
+
+  function primeFacesQueueBusy() {
+    try {
+      const queue = globalThis.PrimeFaces?.ajax?.Queue;
+      return typeof queue?.isEmpty === "function" ? !queue.isEmpty() : false;
+    } catch (_error) {
+      return false;
+    }
+  }
+
+  function handleSessionRequest() {
+    const root = document.documentElement;
+    if (!root) return;
+    let request = null;
+    try {
+      request = JSON.parse(root.getAttribute(SESSION_REQUEST_ATTRIBUTE) || "{}");
+    } catch (_error) {
+      respond(SESSION_RESPONSE_ATTRIBUTE, SESSION_RESPONSE_EVENT, { ok: false, state: "失敗", reason: "invalid-request" });
+      return;
+    }
+    if (!request?.id) {
+      respond(SESSION_RESPONSE_ATTRIBUTE, SESSION_RESPONSE_EVENT, { ok: false, state: "失敗", reason: "missing-id" });
+      return;
+    }
+    if (primeFacesQueueBusy()) {
+      respond(SESSION_RESPONSE_ATTRIBUTE, SESSION_RESPONSE_EVENT, { id: request.id, ok: true, state: "待機", method: "公式通知確認", detail: "画面の通信処理中だったため延期しました。" });
+      return;
+    }
+
+    const officialPoll = globalThis.asyncResultNoticePoll;
+    if (typeof officialPoll !== "function") {
+      respond(SESSION_RESPONSE_ATTRIBUTE, SESSION_RESPONSE_EVENT, { id: request.id, ok: true, state: "待機", method: "公式通知確認", detail: "この画面には安全に利用できる公式の通知確認処理がありません。" });
+      return;
+    }
+
+    try {
+      officialPoll();
+      respond(SESSION_RESPONSE_ATTRIBUTE, SESSION_RESPONSE_EVENT, { id: request.id, ok: true, state: "維持", method: "公式通知確認", detail: "K-SMAPYⅡが元から備える通知確認通信を使用しました。" });
+    } catch (error) {
+      respond(SESSION_RESPONSE_ATTRIBUTE, SESSION_RESPONSE_EVENT, { id: request.id, ok: false, state: "失敗", method: "公式通知確認", detail: error?.message || String(error) });
+    }
+  }
+
+  document.addEventListener(REQUEST_EVENT, handleRequest);
+  document.addEventListener(SESSION_REQUEST_EVENT, handleSessionRequest);
+})();

@@ -1,0 +1,265 @@
+(() => {
+  "use strict";
+
+  const SETTINGS_KEY = "unipa.settings";
+  const defaults = Object.freeze({ ...(globalThis.UnipaExt?.constants?.defaults || {}) });
+  const BACKUP_KEYS = [
+    SETTINGS_KEY, "unipa.bulletin.read", "unipa.task.reminders",
+    "unipa.reminder.notifications", "hiddenTasks", "unipa.questionnaire.hidden",
+    "revertedTasks", "submittedCache"
+  ];
+  const settingIds = Object.keys(defaults).filter((id) => document.getElementById(id));
+  let saveTimer = null;
+  let loadedExtensionEnabled = true;
+  const $ = (id) => document.getElementById(id);
+
+  function clampNumber(value, min, max, fallback) {
+    const number = Number(value);
+    return Math.min(max, Math.max(min, Number.isFinite(number) ? number : fallback));
+  }
+
+  function setMessage(text, error = false) {
+    const element = $("message");
+    if (!element) return;
+    element.textContent = text;
+    element.classList.toggle("is-error", error);
+  }
+
+
+
+
+
+  function renderExtensionState(enabled) {
+    loadedExtensionEnabled = enabled !== false;
+    const status = $("extensionStatusText");
+    const input = $("extensionEnabled");
+    if (input) {
+      input.checked = loadedExtensionEnabled;
+      input.setAttribute("aria-label", loadedExtensionEnabled ? "k-smappyonをOFFにする" : "k-smappyonをONにする");
+    }
+    if (status) status.textContent = loadedExtensionEnabled ? "ON" : "OFF";
+    document.body.classList.toggle("is-extension-disabled", !loadedExtensionEnabled);
+  }
+
+  function isFullPageView() {
+    return new URLSearchParams(location.search).get("view") === "full" || window.matchMedia("(min-width: 860px)").matches;
+  }
+
+  function expandAllSections() {
+    document.querySelectorAll("details.settings-section").forEach((section) => {
+      section.open = true;
+    });
+  }
+
+  function initializeViewMode() {
+    const full = isFullPageView();
+    document.body.classList.toggle("is-full-page", full);
+    if ($("openFullSettingsButton")) $("openFullSettingsButton").hidden = full;
+    if ($("openPopupButton")) $("openPopupButton").hidden = !full;
+    // 全画面設定では項目をすべて開いて確認しやすくする
+    if (full) expandAllSections();
+  }
+
+  async function openFullSettings() {
+    await chrome.runtime.openOptionsPage();
+    if (!isFullPageView()) window.close();
+  }
+
+  async function openPopupView() {
+    if (chrome.action?.openPopup) {
+      try {
+        await chrome.action.openPopup();
+        if (isFullPageView()) window.close();
+        return;
+      } catch (_error) {
+        // Fall through to an instruction for older Chrome versions.
+      }
+    }
+    setMessage("ツールバーのk-smappyonアイコンを押すとポップアップを開けます。");
+  }
+
+  function readControl(id) {
+    const input = $(id);
+    if (!input) return defaults[id];
+    if (typeof defaults[id] === "boolean") return input.checked;
+    if (typeof defaults[id] === "number") return Number(input.value);
+    return input.value;
+  }
+
+  async function notifySettingsChanged() {
+    await chrome.runtime.sendMessage({ type: "UNIPA_SETTINGS_CHANGED" }).catch(() => null);
+    const tabs = await chrome.tabs.query({ url: "*://ksmapy.kokugakuin.ac.jp/*" });
+    await Promise.all(tabs.filter((tab) => tab.id != null).map((tab) => chrome.tabs.sendMessage(tab.id, { type: "SETTINGS_UPDATED" }).catch(() => null)));
+  }
+
+  async function saveSettings() {
+    clearTimeout(saveTimer);
+    const result = await chrome.storage.local.get(SETTINGS_KEY);
+    const current = { ...defaults, ...(result[SETTINGS_KEY] || {}) };
+    settingIds.forEach((id) => { current[id] = readControl(id); });
+    current.keepaliveIntervalMinutes = clampNumber(current.keepaliveIntervalMinutes, 5, 30, defaults.keepaliveIntervalMinutes);
+    current.autosaveInterval = clampNumber(current.autosaveInterval, 10, 300, defaults.autosaveInterval);
+    current.attendanceMinimumRate = clampNumber(current.attendanceMinimumRate, 1, 100, defaults.attendanceMinimumRate);
+    current.defaultClassSessions = clampNumber(current.defaultClassSessions, 1, 40, defaults.defaultClassSessions);
+    current.deadlineNotificationHours = clampNumber(current.deadlineNotificationHours, 1, 720, defaults.deadlineNotificationHours);
+    current.uiScale = clampNumber(current.uiScale, 75, 115, defaults.uiScale);
+    await chrome.storage.local.set({ [SETTINGS_KEY]: current });
+    renderExtensionState(current.extensionEnabled !== false);
+    await notifySettingsChanged();
+    setMessage(current.extensionEnabled === false ? "k-smappyonをOFFにしました" : "設定を保存しました");
+  }
+
+  function queueSave(event) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveSettings, event.target.matches("input[type='text'], input[type='password']") ? 450 : 50);
+  }
+
+  async function loadSettings() {
+    const result = await chrome.storage.local.get(SETTINGS_KEY);
+    const settings = { ...defaults, ...(result[SETTINGS_KEY] || {}) };
+    settingIds.forEach((id) => {
+      const input = $(id);
+      if (!input) return;
+      if (typeof settings[id] === "boolean") input.checked = settings[id];
+      else input.value = settings[id];
+      const eventName = input.matches("input[type='checkbox'], select") ? "change" : "input";
+      input.addEventListener(eventName, queueSave);
+    });
+    renderExtensionState(settings.extensionEnabled !== false);
+  }
+
+  function downloadJson(filename, value) {
+    globalThis.UnipaExt.utils.downloadBlob(filename, new Blob([JSON.stringify(value, null, 2)], { type: "application/json;charset=utf-8" }));
+  }
+
+  async function exportBackup() {
+    const result = await chrome.storage.local.get(BACKUP_KEYS);
+    const settings = { ...(result[SETTINGS_KEY] || {}) };
+    const data = { ...result, [SETTINGS_KEY]: settings };
+    downloadJson(`unipa-helper-backup-${new Date().toISOString().slice(0, 10)}.json`, {
+      schema: "unipa-ui-helper-backup",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      data
+    });
+    setMessage("バックアップを書き出しました。パスワードは含まれません。");
+  }
+
+  async function exportSettings() {
+    const result = await chrome.storage.local.get(SETTINGS_KEY);
+    const settings = { ...defaults, ...(result[SETTINGS_KEY] || {}) };
+    downloadJson(`k-smappyon-settings-${new Date().toISOString().slice(0, 10)}.json`, {
+      schema: "k-smappyon-settings",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      settings
+    });
+    setMessage("設定を書き出しました。パスワードは含まれません。");
+  }
+
+  async function importSettings(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      let source = null;
+      if (parsed?.schema === "k-smappyon-settings" && parsed.settings && typeof parsed.settings === "object") {
+        source = parsed.settings;
+      } else if (parsed?.schema === "unipa-ui-helper-backup" && parsed.data && typeof parsed.data?.[SETTINGS_KEY] === "object") {
+        source = parsed.data[SETTINGS_KEY];
+      } else {
+        throw new Error("設定ファイルの形式が正しくありません。");
+      }
+      const settings = { ...defaults, ...source };
+      await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
+      await notifySettingsChanged();
+      setMessage("設定を復元しました");
+      setTimeout(() => location.reload(), 500);
+    } catch (error) {
+      setMessage(error?.message || "設定を復元できませんでした。", true);
+    }
+  }
+
+  async function importBackup(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (parsed?.schema !== "unipa-ui-helper-backup" || !parsed.data || typeof parsed.data !== "object") throw new Error("バックアップ形式が正しくありません。");
+      const allowed = Object.fromEntries(Object.entries(parsed.data).filter(([key]) => BACKUP_KEYS.includes(key)));
+      const current = await chrome.storage.local.get(SETTINGS_KEY);
+      if (allowed[SETTINGS_KEY]) {
+        allowed[SETTINGS_KEY] = {
+          ...defaults,
+          ...(allowed[SETTINGS_KEY] || {})
+        };
+      }
+      await chrome.storage.local.set(allowed);
+      await notifySettingsChanged();
+      setMessage("バックアップを復元しました");
+      setTimeout(() => location.reload(), 500);
+    } catch (error) {
+      setMessage(error?.message || "バックアップを復元できませんでした。", true);
+    }
+  }
+
+
+
+  function activatePopupTab(name, focus = false) {
+    const tabs = Array.from(document.querySelectorAll("[data-popup-tab]"));
+    const panels = Array.from(document.querySelectorAll("[data-popup-panel]"));
+    tabs.forEach((tab) => {
+      const active = tab.dataset.popupTab === name;
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+      if (active && focus) tab.focus();
+    });
+    panels.forEach((panel) => { panel.hidden = panel.dataset.popupPanel !== name; });
+  }
+
+  function installPopupTabs() {
+    const tabs = Array.from(document.querySelectorAll("[data-popup-tab]"));
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => activatePopupTab(tab.dataset.popupTab));
+      tab.addEventListener("keydown", (event) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        let next = index;
+        if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+        if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        activatePopupTab(tabs[next].dataset.popupTab, true);
+      });
+    });
+  }
+
+  async function clearData() {
+    if (!confirm("学習項目・アンケート・出欠・時間割・成績のキャッシュ、通知履歴、操作履歴を削除しますか？設定は残ります。")) return;
+    const response = await chrome.runtime.sendMessage({ type: "UNIPA_CLEAR_LOCAL_DATA" }).catch(() => null);
+    setMessage(response?.ok ? "キャッシュと履歴を削除しました" : "削除できませんでした", !response?.ok);
+  }
+
+  $("clearDataButton").addEventListener("click", clearData);
+  $("exportBackupButton")?.addEventListener("click", exportBackup);
+  $("importBackupButton")?.addEventListener("click", () => $("backupFileInput")?.click());
+  $("backupFileInput")?.addEventListener("change", importBackup);
+  $("exportSettingsButton")?.addEventListener("click", exportSettings);
+  $("importSettingsButton")?.addEventListener("click", () => $("settingsFileInput")?.click());
+  $("settingsFileInput")?.addEventListener("change", importSettings);
+  $("openFullSettingsButton")?.addEventListener("click", openFullSettings);
+  $("openPopupButton")?.addEventListener("click", openPopupView);
+  function syncUiScaleLabel() {
+    const input = $("uiScale");
+    const label = $("uiScaleValue");
+    if (input && label) label.textContent = `${input.value}%`;
+  }
+  document.addEventListener("input", (event) => {
+    if (event.target?.id === "uiScale") syncUiScaleLabel();
+  });
+  initializeViewMode();
+  installPopupTabs();
+  loadSettings().then(() => syncUiScaleLabel());
+})();

@@ -1,0 +1,7 @@
+# K-SMAPYII source reference (large + private data, do not commit)
+資料/
+*.har
+
+# OS / editor
+Thumbs.db
+.DS_Store

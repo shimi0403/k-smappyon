@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>k-smappyonへようこそ！</title>
+  <link rel="stylesheet" href="welcome.css">
+</head>
+<body>
+  <main class="welcome-shell">
+    <header class="welcome-header">
+      <img src="../../icons/active/icon-128.png" alt="" width="88" height="88">
+      <div>
+        <p class="eyebrow" id="welcomeEyebrow">はじめまして</p>
+        <h1 id="welcomeTitle">k-smappyonへようこそ</h1>
+        <p id="welcomeLead">K-SMAPYⅡを読みやすく整え、学習情報を確認しやすくする非公式拡張機能です。</p>
+      </div>
+    </header>
+
+    <section id="updateContent" class="welcome-card update-card">
+      <p class="version-line"><span id="previousVersion"></span><span aria-hidden="true">→</span><strong id="currentVersion"></strong></p>
+      <h2>今回の主な変更</h2>
+	<ul> ver.2.0をリリースしました！メンテナンス時に課題入力が可能になりました！<br>
+	さらにクラスプロファイルの機能が拡張され、アンケートの詳細取得が可能になりました！<br>	
+	右上のk-smappyonボタンから設定を確認することを忘れないでください！</ul>
+        <h3>新機能</h3>
+      <ul id="releaseFeatures" class="release-notes"></ul>
+      <h3>修正・改善</h3>
+      <ul id="releaseFixes" class="release-notes"></ul>
+      <div class="final-actions">
+        <button id="openSettingsAfterUpdateButton" class="primary-button" type="button">全画面設定を確認</button>
+        <button id="closeUpdateButton" class="secondary-button" type="button">閉じる</button>
+      </div>
+    </section>
+
+    <p class="disclaimer">k-smappyonは國學院大學およびK-SMAPYⅡの公式・公認拡張機能ではありません。</p>
+  </main>
+  <script src="welcome.js"></script>
+</body>
+</html>

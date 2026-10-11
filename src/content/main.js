@@ -1,0 +1,141 @@
+;(function () {
+  const namespace = globalThis.UnipaExt || {};
+  namespace.build = "20261010-2.0.1";
+  const { messages } = namespace.constants;
+  const { getSettings, sendMessage } = namespace.storage;
+  const { isLikelyUnipaPage } = namespace.selectors;
+  let started = false;
+  let currentSettings = null;
+
+
+  function applyUiScale(settings, enabled) {
+    const html = document.documentElement;
+    const scale = Math.min(115, Math.max(75, Number(settings?.uiScale) || 100));
+    if (enabled) {
+      html.style.setProperty("zoom", String(scale / 100));
+    } else {
+      html.style.removeProperty("zoom");
+    }
+  }
+
+  function applyUiMode(settings) {
+    const enabled = settings?.extensionEnabled !== false;
+    const html = document.documentElement;
+    html.dataset.unipaExtensionEnabled = enabled ? "true" : "false";
+    html.dataset.unipaOriginalUi = enabled ? "false" : "true";
+    applyUiScale(settings, enabled);
+  }
+
+  function stopAllFeatures() {
+    namespace.pageEnhancer?.restoreOriginalUi?.();
+    namespace.pageEnhancer?.stop?.();
+    namespace.deadlineDashboard?.stop?.();
+    namespace.submissionValidator?.stop?.();
+    namespace.questionnaireCounter?.stop?.();
+    namespace.autoSave?.stop?.();
+    namespace.outageDrafts?.stop?.();
+    namespace.syllabusRefine?.stop?.();
+    namespace.externalLinkOpener?.stop?.();
+    namespace.sessionKeeper?.stop?.();
+    namespace.updateWizard?.stop?.();
+  }
+
+  async function applySettings(settings) {
+    currentSettings = settings || {};
+    const enabled = currentSettings.extensionEnabled !== false;
+    namespace.utils.setDebugEnabled?.(currentSettings.debugLoggingEnabled === true);
+    applyUiMode(currentSettings);
+
+    if (!enabled) {
+      stopAllFeatures();
+      return;
+    }
+
+    namespace.externalLinkOpener?.setEnabled?.(currentSettings.externalLinkNewTabEnabled !== false);
+    if (currentSettings.externalLinkNewTabEnabled !== false) namespace.externalLinkOpener?.start?.();
+    else namespace.externalLinkOpener?.stop?.();
+
+    namespace.pageEnhancer?.applySettings?.(currentSettings);
+    namespace.deadlineDashboard?.start?.();
+
+    if (currentSettings.autosaveEnabled) namespace.autoSave?.start?.(currentSettings);
+    else namespace.autoSave?.stop?.();
+
+    // 起案メモは下書き設定とは独立に起動可とする
+    if (currentSettings.outageDraftEnabled !== false || currentSettings.maintenancePanelEnabled !== false) namespace.outageDrafts?.start?.(currentSettings);
+    else namespace.outageDrafts?.stop?.();
+
+    if (currentSettings.submissionValidationEnabled !== false) namespace.submissionValidator?.start?.(currentSettings);
+    else namespace.submissionValidator?.stop?.();
+
+    if (currentSettings.questionnaireCharacterCountEnabled !== false) namespace.questionnaireCounter?.start?.();
+    else namespace.questionnaireCounter?.stop?.();
+    namespace.syllabusRefine?.start?.(currentSettings);
+
+    if (currentSettings.keepaliveEnabled) namespace.sessionKeeper?.start?.(currentSettings);
+    else namespace.sessionKeeper?.stop?.();
+  }
+
+  async function start() {
+    if (started || window.top !== window || !isLikelyUnipaPage()) return;
+    started = true;
+
+    const context = namespace.pageContext?.markDocument?.() || { route: "unknown", pathname: location.pathname };
+    const settings = await getSettings();
+    // wizardより先にlog有効化 (resume内tickはapplySettings前に走り無音になるため)
+    namespace.utils.setDebugEnabled?.(settings?.debugLoggingEnabled === true);
+    const pageSeenResult = await sendMessage({ type: messages.pageSeen, context });
+    // wizardを先に起動しパネルを出す。後続の自動展開がwizard検出で停止できる。
+    if (settings.extensionEnabled !== false) {
+      if (pageSeenResult?.startUpdateGuide) await namespace.updateWizard?.start?.({ source: "automatic-login" });
+      else await namespace.updateWizard?.resume?.();
+    }
+    await applySettings(settings);
+    namespace.utils.debugLog?.("main", "起動", {
+      route: context.route,
+      extensionEnabled: settings.extensionEnabled !== false
+    });
+  }
+
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {    if (!message || !message.type) return false;
+
+    if (message.type === "SETTINGS_UPDATED") {
+      getSettings().then(applySettings).then(() => sendResponse?.({ ok: true }));
+      return true;
+    }
+
+    if (message.type === messages.navigateRoute) {
+      if (currentSettings?.extensionEnabled === false) {
+        sendResponse?.({ ok: false, reason: "extension-disabled" });
+        return false;
+      }
+      Promise.resolve(namespace.pageContext?.activateRoute?.(message.route))
+        .then((result) => sendResponse?.(result || { ok: false }));
+      return true;
+    }
+
+    if (message.type === messages.updateWizardStart) {
+      if (currentSettings?.extensionEnabled === false) {
+        sendResponse?.({ ok: false, reason: "extension-disabled" });
+        return false;
+      }
+      Promise.resolve(namespace.updateWizard?.start?.())
+        .then((result) => sendResponse?.(result || { ok: false }));
+      return true;
+    }
+
+    if (message.type === messages.updateWizardStop) {
+      Promise.resolve(namespace.updateWizard?.stop?.())
+        .then(() => sendResponse?.({ ok: true }));
+      return true;
+    }
+
+    return false;
+  });
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start, { once: true });
+  } else {
+    start();
+  }
+})();

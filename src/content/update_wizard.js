@@ -1,0 +1,769 @@
+(function () {
+  "use strict";
+
+  const namespace = globalThis.UnipaExt || {};
+  const WIZARD_ID = "unipa-update-wizard";
+  const TOKEN_KEY = "unipa.update.wizard.tab-token";
+  const ALL_STEPS = [
+    { route: "questionnaires", label: "アンケート", settingKey: "wizardShowQuestionnaires" },
+    { route: "profile", label: "クラスプロファイル", settingKey: "wizardShowProfile" },
+    { route: "attendance", label: "出欠", settingKey: "wizardShowAttendance" },
+    { route: "portal", label: "ホーム", settingKey: "wizardShowPortal" }
+  ];
+  const STEPS = ALL_STEPS.map(({ route, label }) => ({ route, label }));
+  let scanTimer = null;
+  let autoAdvanceTimer = null;
+  let transitionPending = false;
+  const SCAN_DELAY_MS = 0;
+  const AUTO_ADVANCE_DELAY_MS = 350;
+  const TRANSITION_UNLOCK_MS = 600;
+  const NAVIGATE_TIMEOUT_MS = 3000;
+  const FRESH_CACHE_MS = 10 * 60 * 1000;
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function button(text, className, handler) {
+    const node = el("button", className, text);
+    node.type = "button";
+    node.addEventListener("click", handler);
+    return node;
+  }
+
+  function tabToken() {
+    let token = sessionStorage.getItem(TOKEN_KEY);
+    if (!token) {
+      token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+      sessionStorage.setItem(TOKEN_KEY, token);
+    }
+    return token;
+  }
+
+  async function readState() {
+    const key = namespace.constants.storageKeys.updateWizard;
+    const result = await namespace.storage.read(key);
+    return result[key] || null;
+  }
+
+  function wait(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  // 遷移ロックは取得した側だけが解放する。複数回の解放で二重遷移を防ぐ。
+  function lockTransition() {
+    if (transitionPending) return false;
+    transitionPending = true;
+    return true;
+  }
+
+  function unlockTransitionLater() {
+    setTimeout(() => { transitionPending = false; }, TRANSITION_UNLOCK_MS);
+  }
+
+  function unlockTransition() {
+    transitionPending = false;
+  }
+
+  async function writeState(state) {
+    const key = namespace.constants.storageKeys.updateWizard;
+    await namespace.storage.write({ [key]: state });
+    return state;
+  }
+
+  function stepsOf(state) {
+    if (Array.isArray(state?.steps) && state.steps.length) return state.steps;
+    return STEPS;
+  }
+
+  function currentStep(state) {
+    const steps = stepsOf(state);
+    return steps[Math.min(steps.length - 1, Math.max(0, Number(state?.stepIndex) || 0))];
+  }
+
+  async function resolveSteps() {
+    try {
+      const settings = await namespace.storage?.getSettings?.();
+      const filtered = ALL_STEPS.filter((step) => settings?.[step.settingKey] !== false);
+      return { steps: filtered, settings };
+    } catch (_error) {
+      return { steps: [...STEPS], settings: null };
+    }
+  }
+
+  async function scanCurrentPage(state) {
+    if (!state || state.tabToken !== tabToken()) return state;
+    // 完了・停止済みの書込で復活させない (完了パネル後のゾンビ化防止)
+    if (state.active === false) return state;
+    try {
+      const rescan = namespace.deadlineDashboard?.rescan?.();
+      if (rescan?.catch) rescan.catch(() => null);
+    } catch (_error) {
+      // rescanは裏で継続し、完了記録を先に保存する
+    }
+    const route = namespace.pageContext?.detectPageType?.() || "unknown";
+    const completed = { ...(state.completed || {}), [route]: new Date().toISOString() };
+    return writeState({ ...state, completed, updatedAt: new Date().toISOString() });
+  }
+
+  async function navigateExpected(state, deadline = Date.now() + NAVIGATE_TIMEOUT_MS) {
+    if (transitionPending) {
+      if (Date.now() > deadline) return false;
+      await wait(TRANSITION_UNLOCK_MS);
+      const fresh = await readState().catch(() => null);
+      return navigateExpected(fresh || state, deadline);
+    }
+    const step = currentStep(state);
+    if (!step) return false;
+    if (!lockTransition()) return false;
+    let ownsLock = true;
+    try {
+      const stepIndex = Number(state.stepIndex || 0);
+      const current = namespace.pageContext?.detectPageType?.() || "unknown";
+      // 移動直後の同一手順で対象リンクがある場合は到達扱いとし、再送信せず次へ進む。
+      // (未検出画面での再読み込み連打が「別の画面で操作されました」エラーの原因になるため)
+      const labels = namespace.pageContext?.ROUTES?.[step.route]?.menuLabels || [];
+      if (current === "unknown" && labels.length &&
+          state.lastNavIndex === stepIndex && Date.now() - Number(state.lastNavAt || 0) < 60000 &&
+          namespace.pageContext?.findControlByText?.(labels)) {
+        render(state, `「${step.label}」に到達したため次へ進みます。`);
+        setTimeout(() => next(state).catch(() => null), AUTO_ADVANCE_DELAY_MS);
+        return true;
+      }
+      // クラスプロファイルはポータルからのみ辿れるため、他画面からは一旦ホームを経由する
+      if (step.route === "profile") {
+        const current = namespace.pageContext?.detectPageType?.() || "unknown";
+        const control = namespace.pageContext?.findControlByText?.(["クラスプロファイル", "クラスプロファイルトップ"]);
+        if (current !== "portal" && !control) {
+          render(state, "ホーム経由でクラスプロファイルへ移動します。");
+          const via = await namespace.pageContext?.activateRoute?.("portal");
+          return Boolean(via?.ok);
+        }
+        // ホーム到達直後の遷移は1秒待機する (速すぎるクリックによる操作無効エラーの回避)
+        await wait(1000);
+      }
+      const result = await namespace.pageContext?.activateRoute?.(step.route);
+      if (result?.reason === "navigation-in-progress" && Date.now() < deadline) {
+        // 次の試行へロックを引き継ぐため、ここで同期的に解放する
+        ownsLock = false;
+        unlockTransition();
+        await wait(TRANSITION_UNLOCK_MS);
+        const fresh = await readState().catch(() => null);
+        return navigateExpected(fresh || state, deadline);
+      }
+      if (!result?.ok && result?.reason !== "navigation-in-progress") {
+        render(state, `「${step.label}」へ移動できないため次へ進みます。`, true);
+        setTimeout(() => next(state).catch(() => null), AUTO_ADVANCE_DELAY_MS);
+      }
+      return Boolean(result?.ok);
+    } finally {
+      if (ownsLock) unlockTransitionLater();
+    }
+  }
+
+  async function isFreshStep(route) {
+    try {
+      const keys = namespace.constants.storageKeys;
+      const key = route === "questionnaires" ? keys.questionnaireEntries
+        : route === "attendance" ? keys.attendanceEntries : null;
+      if (!key) return false;
+      const result = await namespace.storage.read(key);
+      const fetchedAt = Date.parse(result?.[key]?.fetchedAt || "");
+      return Number.isFinite(fetchedAt) && Date.now() - fetchedAt < FRESH_CACHE_MS;
+    } catch (_error) {
+      return false;
+    }
+  }
+
+  async function skipFreshSteps(state) {
+    // 手動更新はキャッシュの新鮮さに関わらず必ず訪問する。
+    // 新鮮スキップはログイン直後の自動確認のみに適用する。
+    const allowFreshSkip = state?.source === "automatic-login";
+    let current = state;
+    while (current?.active) {
+      const step = currentStep(current);
+      const steps = stepsOf(current);
+      if (!step) break;
+      if (step.route === "portal") break;
+      if (current.completed?.[step.route]) {
+        const nextIndex = Math.min(steps.length, (Number(current.stepIndex) || 0) + 1);
+        if (nextIndex >= steps.length) break;
+        current = await writeState({ ...current, stepIndex: nextIndex, updatedAt: new Date().toISOString() });
+        continue;
+      }
+      if (!allowFreshSkip) break;
+      if (!(await isFreshStep(step.route))) break;
+      const nextIndex = Math.min(steps.length, (Number(current.stepIndex) || 0) + 1);
+      current = await writeState({ ...current, stepIndex: nextIndex, updatedAt: new Date().toISOString() });
+    }
+    return current;
+  }
+
+  async function next(state) {
+    if (!state?.active) {
+      namespace.utils.debugLog?.("wizard", "次へ抑止", { reason: "inactive" });
+      return;
+    }
+    if (transitionPending) {
+      namespace.utils.debugLog?.("wizard", "次へ待機", { reason: "遷移中" });
+      setTimeout(() => readState().then((fresh) => next(fresh || state)).catch(() => null), TRANSITION_UNLOCK_MS);
+      return;
+    }
+    lockTransition();
+    let ownsLock = true;
+    try {
+      const steps = stepsOf(state);
+      // 並行next()の二重進行を抑止。読直しで他者が進行済みなら何もしない。
+      const myIndex = Number(state.stepIndex || 0);
+      const freshCheck = await readState().catch(() => null);
+      if (freshCheck && freshCheck.tabToken === tabToken() && Number(freshCheck.stepIndex || 0) !== myIndex) {
+        namespace.utils.debugLog?.("wizard", "次へ抑止", { reason: "進行済み", myIndex, current: freshCheck.stepIndex });
+        return;
+      }
+      namespace.utils.debugLog?.("wizard", "次へ", { stepIndex: state?.stepIndex, steps: steps.map((s) => s.route), completed: Object.keys(state?.completed || {}), build: namespace.build });
+      const route = namespace.pageContext?.detectPageType?.() || "unknown";
+      const scanned = route === currentStep(state)?.route ? await scanCurrentPage(state) : state;
+      // 書込直前に再検証。待機中に他者が進行・完了していたら何もしない (二重完了防止)。
+      const verify = await readState().catch(() => null);
+      if (verify && verify.tabToken === tabToken() &&
+          (Number(verify.stepIndex || 0) !== myIndex || verify.active === false)) {
+        namespace.utils.debugLog?.("wizard", "次へ抑止", { reason: "確定前進行", myIndex, current: verify.stepIndex });
+        return;
+      }
+      const nextIndex = Math.min(steps.length, (Number(scanned.stepIndex) || 0) + 1);
+      if (nextIndex >= steps.length) {
+        try {
+          clearActiveFlag();
+          await writeState({ ...scanned, active: false, finishedAt: new Date().toISOString(), stepIndex: steps.length });
+          const verify = await readState().catch(() => null);
+          namespace.utils.debugLog?.("wizard", "完了", { persisted: verify?.active === false });
+        } catch (error) {
+          namespace.utils.debugLog?.("wizard", "完了失敗", { message: error?.message || String(error) });
+          throw error;
+        }
+        renderComplete(steps);
+        return;
+      }
+      const nextState = await writeState({ ...scanned, stepIndex: nextIndex, updatedAt: new Date().toISOString() });
+      const advanced = await skipFreshSteps(nextState);
+      render(advanced, `${currentStep(advanced).label}画面へ移動します。`);
+      // ロックを navigateExpected へ受け渡す（以降は对方が解放する）
+      ownsLock = false;
+      unlockTransition();
+      await navigateExpected(advanced);
+    } finally {
+      if (ownsLock && transitionPending) unlockTransition();
+    }
+  }
+
+  const ACTIVE_FLAG = "unipa.update.wizard.active";
+  function markActiveFlag() {
+    try {
+      sessionStorage.setItem(ACTIVE_FLAG, "1");
+    } catch (_error) {}
+    try {
+      // 案内中はUI倍率のzoomをCSS側で無効化する (適用中のグワつき防止)
+      document.documentElement.dataset.unipaWizardActive = "true";
+    } catch (_error) {}
+  }
+  function clearActiveFlag() {
+    try {
+      sessionStorage.removeItem(ACTIVE_FLAG);
+    } catch (_error) {}
+    try {
+      delete document.documentElement.dataset.unipaWizardActive;
+    } catch (_error) {}
+  }
+
+  async function stop() {
+    clearActiveFlag();
+    const state = await readState();
+    if (state) await writeState({ ...state, active: false, stoppedAt: new Date().toISOString() });
+    clearTimeout(autoAdvanceTimer);
+    clearTimeout(scanTimer);
+    document.getElementById(WIZARD_ID)?.remove();
+  }
+
+  function progressText(state) {
+    const steps = stepsOf(state);
+    const index = Math.min(steps.length - 1, Math.max(0, Number(state?.stepIndex) || 0));
+    return `${index + 1} / ${steps.length}`;
+  }
+
+  function renderComplete(steps = STEPS) {
+    document.getElementById(WIZARD_ID)?.remove();
+    const root = el("aside", "unipa-update-wizard is-complete");
+    root.id = WIZARD_ID;
+    root.dataset.unipaExtension = "true";
+    root.setAttribute("role", "status");
+    const body = el("div", "unipa-update-wizard__body");
+    const names = steps.map((step) => step.label).join("・");
+    body.append(el("strong", "", "更新確認が完了しました"), el("p", "", names ? `${names}を同じタブで順番に確認しました。` : "確認が完了しました。"));
+    root.append(body, button("閉じる", "unipa-update-wizard__button", () => root.remove()));
+    document.body.append(root);
+    // 完了パネルは自動で閉じる (クリック不要)。2秒表示。
+    window.setTimeout(() => {
+      try {
+        document.getElementById(WIZARD_ID)?.remove();
+      } catch (_error) {}
+    }, 2000);
+  }
+
+  function render(state, message = "", error = false) {
+    document.getElementById(WIZARD_ID)?.remove();
+    if (!state?.active || state.tabToken !== tabToken()) return;
+    const step = currentStep(state);
+    const route = namespace.pageContext?.detectPageType?.() || "unknown";
+    const matched = route === step.route;
+    const root = el("aside", `unipa-update-wizard${error ? " is-error" : ""}`);
+    root.id = WIZARD_ID;
+    root.dataset.unipaExtension = "true";
+    root.setAttribute("aria-label", "更新ウィザード");
+
+    const body = el("div", "unipa-update-wizard__body");
+    const heading = el("div", "unipa-update-wizard__heading");
+    heading.append(el("strong", "", `更新ウィザード：${step.label}`), el("span", "", progressText(state)));
+    body.append(heading, el("p", "", message || (matched ? "この画面を確認してから「次へ」を押してください。" : `${step.label}画面へ移動して確認します。`)));
+
+    const actions = el("div", "unipa-update-wizard__actions");
+    const steps = stepsOf(state);
+    const isLast = (Number(state?.stepIndex) || 0) >= steps.length - 1;
+    if (matched) actions.append(button(isLast ? "完了" : "確認して次へ", "unipa-update-wizard__button is-primary", () => readState().then((fresh) => next(fresh || state)).catch(() => null)));
+    else actions.append(button(`${step.label}へ移動`, "unipa-update-wizard__button is-primary", () => readState().then((fresh) => navigateExpected(fresh || state)).catch(() => null)));
+    actions.append(button("中止", "unipa-update-wizard__button", stop));
+    root.append(body, actions);
+    document.body.append(root);
+
+    clearTimeout(scanTimer);
+    clearTimeout(autoAdvanceTimer);
+    if (matched) {
+      scanTimer = setTimeout(() => scanCurrentPage(state).catch(() => null), SCAN_DELAY_MS);
+      // プロファイル手順は科目巡回へ。自動次へは出さない (巡回終了時のみ次へ進む)
+      if (step.route === "profile") {
+        autoAdvanceTimer = setTimeout(() => finishProfileTick(state), AUTO_ADVANCE_DELAY_MS);
+      } else {
+        autoAdvanceTimer = setTimeout(() => next(state).catch(() => null), AUTO_ADVANCE_DELAY_MS);
+      }
+    }
+  }
+
+  async function start(options = {}) {
+    // 展開抑止がawait前に判定できるよう同期で印を付ける
+    markActiveFlag();
+    namespace.utils.debugLog?.("wizard", "起動", { source: options.source || "manual", build: namespace.build });
+    const token = tabToken();
+    const existing = await readState();
+    const manual = !options.source || options.source === "manual";
+    if (existing?.active && existing.tabToken === token && !manual) {
+      render(existing, "更新案内はすでに開始されています。");
+      return { ok: true, alreadyActive: true };
+    }
+    transitionPending = false;
+    clearTimeout(autoAdvanceTimer);
+    clearTimeout(scanTimer);
+
+    const { steps } = await resolveSteps();
+    if (!steps.length) {
+      clearActiveFlag();
+      document.getElementById(WIZARD_ID)?.remove();
+      const root = el("aside", "unipa-update-wizard is-error");
+      root.id = WIZARD_ID;
+      root.dataset.unipaExtension = "true";
+      root.setAttribute("role", "alert");
+      const body = el("div", "unipa-update-wizard__body");
+      body.append(el("strong", "", "確認する画面が選択されていません"), el("p", "", "ポップアップの「確認する画面」で1つ以上選んでください。"));
+      root.append(body, button("閉じる", "unipa-update-wizard__button", () => root.remove()));
+      document.body.append(root);
+      await writeState({ active: false, tabToken: token, stepIndex: 0, steps: [], stoppedAt: new Date().toISOString() });
+      return { ok: false, reason: "no-steps-selected" };
+    }
+    const state = {
+      active: true,
+      id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+      tabToken: token,
+      stepIndex: 0,
+      steps,
+      completed: {},
+      source: options.source || "manual",
+      autoAdvance: true,
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    await writeState(state);
+    const automatic = state.source === "automatic-login";
+    const advanced = await skipFreshSteps(state);
+    const firstLabel = currentStep(advanced)?.label || "";
+    render(advanced, automatic ? `ログインを確認しました。${stepsOf(advanced).map((step) => step.label).join("・")}を自動で確認します。` : `${firstLabel}画面から順番に確認します。`);
+    const route = namespace.pageContext?.detectPageType?.() || "unknown";
+    if (route !== currentStep(advanced)?.route) await navigateExpected(advanced);
+    else if (currentStep(advanced)?.route === "profile") await finishProfileTick(advanced);
+    return { ok: true, automatic };
+  }
+
+  async function resume() {
+    markActiveFlag();
+    const state = await readState();
+    namespace.utils.debugLog?.("wizard", "再開", {
+      active: Boolean(state?.active),
+      stepIndex: state?.stepIndex,
+      step: currentStep(state)?.route,
+      route: namespace.pageContext?.detectPageType?.() || "unknown",
+      own: state?.tabToken === tabToken(),
+      build: namespace.build
+    });
+    if (!state?.active || state.tabToken !== tabToken()) {
+      clearActiveFlag();
+      return;
+    }
+    if (state.autoAdvance !== true) await writeState({ ...state, autoAdvance: true, updatedAt: new Date().toISOString() });
+    // エラー画面では自動巡回を止める (連続送信による悪化を防ぐ)
+    const bodyText = String(document.body?.innerText || "");
+    if (/別の画面で操作|セッション.*(切れ|無効|タイムアウト)/.test(bodyText)) {
+      clearActiveFlag();
+      await writeState({ ...state, active: false, stoppedAt: new Date().toISOString(), stopReason: "error-page" });
+      render({ ...state, active: false }, "エラー画面を検出したため自動確認を中止しました。ホームに戻ってやり直してください。", true);
+      return;
+    }
+    const route = namespace.pageContext?.detectPageType?.() || "unknown";
+    if (route === currentStep(state)?.route) {
+      if (state.navStuck || state.unknownAttempts) {
+        await writeState({ ...state, navStuck: 0, unknownAttempts: 0, updatedAt: new Date().toISOString() });
+      }
+      if (currentStep(state)?.route === "profile") {
+        await finishProfileTick(state);
+        return;
+      }
+      render({ ...state, autoAdvance: true }, "自動確認を続けています。");
+      return;
+    }
+    // 同一手順での連続遷移は打ち切る (往復ループ防止)
+    const index = Number(state.stepIndex || 0);
+    let navStuck = Number(state.navStuck || 0);
+    if (state.lastNavIndex === index && Date.now() - Number(state.lastNavAt || 0) < 60000) navStuck += 1;
+    else navStuck = 0;
+    if (navStuck >= 3) {
+      clearActiveFlag();
+      await writeState({ ...state, active: false, stoppedAt: new Date().toISOString(), stopReason: "nav-loop" });
+      render({ ...state, active: false }, "画面移動を繰り返したため中止しました。手動で移動して「確認して次へ」を押してください。", true);
+      return;
+    }
+    if (route === "unknown") {
+      // 内容の遅延読み込み待ち。3回再判定し、変わらなければ移動を試みる
+      const attempts = Number(state.unknownAttempts || 0) + 1;
+      await writeState({ ...state, lastNavIndex: index, lastNavAt: Date.now(), navStuck, unknownAttempts: attempts, updatedAt: new Date().toISOString() });
+      if (attempts <= 3) {
+        render(state, "画面を確認しています。");
+        setTimeout(() => resume().catch(() => null), 3000);
+        return;
+      }
+    } else {
+      await writeState({ ...state, lastNavIndex: index, lastNavAt: Date.now(), navStuck, updatedAt: new Date().toISOString() });
+    }
+    render({ ...state, autoAdvance: true }, "自動確認を続けています。");
+    setTimeout(() => navigateExpected(state).catch(() => null), 100);
+  }
+
+  function normalizeCourseName(value) {
+    // NFKCで全角数字等を統一後、空白除去・小文字化し、先頭の既読数目印 (×1/0) を剥離する
+    return String(value || "").normalize("NFKC").replace(/[\s　]+/g, "").toLowerCase().replace(/^[×✕✖○●〇◎□◇☆★0-9.・:：\-–ー]+/, "");
+  }
+
+  // プロファイル手順中の科目巡回。true=遷移・待機のため通常進行を止める。
+  // TOP復帰なし。科目表示で取得したら直接次科目リンクを押す。遷移前待機0.5秒。
+  // 記録: mapped=対応済み / empty=回答ゼロ。emptyは未対応集合の変化時のみ解除。
+  async function profileCrawlTick(state) {
+    clearTimeout(autoAdvanceTimer);
+    if (currentStep(state)?.route !== "profile") return false;
+    // 完了・停止済みは即 return (古いtimerの空転防止)
+    if (state.active === false) return false;
+    const debug = (message, extra) => namespace.utils.debugLog?.("course-crawl", message, extra);
+    const keys = namespace.constants.storageKeys;
+    // 巡回移動ではnavStuckの往復検出に当たらないよう鎖を切る
+    await writeState({ ...state, navStuck: 0, lastNavIndex: -1, lastNavAt: 0, updatedAt: new Date().toISOString() });
+    const stored = await namespace.storage.read([keys.questionnaireEntries, keys.questionnaireCourseMap, keys.profileCourseState, keys.deadlineEntries, keys.timetableEntries]);
+    const settings = await namespace.storage.getSettings().catch(() => null);
+    // ONなら取得済みに関わらず全科目を訪問する (既定ON)
+    const forceCheckAll = settings?.profileQuestionnaireCheckAll !== false;
+    const entries = namespace.utils.normalizeStoredList(stored[keys.questionnaireEntries]);
+    const courseMap = stored[keys.questionnaireCourseMap] || {};
+    const unmapped = entries.filter((item) =>
+      ["unanswered", "in_progress"].includes(item?.status) && !courseMap[item.id] &&
+      !(namespace.scanner.isStudentTargeted ? namespace.scanner.isStudentTargeted(item) : item.studentTargeted));
+    const courseState = stored[keys.profileCourseState] || {};
+    const courses = { ...(courseState.courses || {}) };
+    // 全科目ONは毎回全件再訪する。run単位の訪問済みで判定し、過去の記録は無視する。
+    const runId = state.id || "";
+    let runVisited = (courseState.lastRunId === runId && Array.isArray(courseState.runVisited))
+      ? [...courseState.runVisited]
+      : [];
+    // mode印はrun毎にリセットする (先頭でボタン→以降科目のみ、を毎回再現)
+    let enqMode = courseState.lastRunId === runId ? Boolean(courseState.enqMode) : false;
+    const unmappedIds = unmapped.map((item) => item.id).sort();
+    const course = namespace.scanner.getCourseContext?.() || "";
+    debug("開始", {
+      build: namespace.build,
+      unmapped: unmappedIds.length,
+      titles: unmapped.slice(0, 3).map((item) => String(item?.title || "").slice(0, 40)),
+      recorded: Object.keys(courses).length,
+      visited: runVisited.length,
+      course: course || "(TOP)",
+      links: (namespace.scanner.findCourseLinks?.() || []).length,
+      forceCheckAll
+    });
+    const prevUnmapped = Array.isArray(courseState.unmappedIds) ? courseState.unmappedIds : null;
+    const saveCourses = (patch) => namespace.storage.write({
+      [keys.profileCourseState]: { ...courseState, courses, unmappedIds, lastRunId: runId, runVisited, enqMode, updatedAt: new Date().toISOString(), ...patch }
+    });
+    if (prevUnmapped && JSON.stringify(prevUnmapped) !== JSON.stringify(unmappedIds)) {
+      Object.keys(courses).forEach((key) => {
+        if (courses[key]?.status === "empty") delete courses[key];
+      });
+      debug("空mark解除", { before: prevUnmapped.length, now: unmappedIds.length });
+      // 未対応の減少は直前訪問科目の学習成功とみなす
+      if (prevUnmapped.length > unmappedIds.length && courseState.lastCourse) {
+        courses[normalizeCourseName(courseState.lastCourse)] = { status: "mapped", at: new Date().toISOString() };
+        debug("対応確定", { course: courseState.lastCourse });
+      }
+    }
+    const MAPPED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+    const isFreshMapped = (record) => record?.status === "mapped" &&
+      (Date.now() - Date.parse(record.at || "") < MAPPED_TTL_MS);
+    const pickNextLinks = () => {
+      const known = new Set();
+      namespace.utils.normalizeStoredList(stored[keys.timetableEntries]).forEach((item) => {
+        const name = normalizeCourseName(item?.title);
+        if (name) known.add(name);
+      });
+      namespace.utils.normalizeStoredList(stored[keys.deadlineEntries]).forEach((item) => {
+        const name = normalizeCourseName(item?.lessonName);
+        if (name) known.add(name);
+      });
+      const current = normalizeCourseName(namespace.scanner.getCourseContext?.() || "");
+      const last = normalizeCourseName(courseState.lastCourse || "");
+      const all = namespace.scanner.findCourseLinks?.() || [];
+      const links = all
+        // 全科目確認ONなら既知集合で絞らない (表記揺れで全滅するため)。OFFなら既知と厳密照合する。
+        .filter((link) => forceCheckAll || !known.size || known.has(normalizeCourseName(link.label)))
+        // 直前訪問の往復を防ぐため現科目・前科目は除外する
+        .filter((link) => normalizeCourseName(link.label) !== current && normalizeCourseName(link.label) !== last)
+        .filter((link) => {
+          const key = normalizeCourseName(link.label);
+          // 全科目確認ONなら今runの訪問済みのみ除外し、過去の記録は無視して毎回全件見る
+          if (forceCheckAll) return !runVisited.includes(key);
+          const record = courses[key];
+          if (!record) return true;
+          if (isFreshMapped(record) || record.status === "empty") return false;
+          return (record.attempts || 0) < 2;
+        })
+        // 未訪問優先・試行少順で全科目を一巡させる
+        .sort((a, b) => {
+          const ka = normalizeCourseName(a.label);
+          const kb = normalizeCourseName(b.label);
+          const va = forceCheckAll ? (runVisited.includes(ka) ? 1 : 0) : (courses[ka] ? 1 : 0);
+          const vb = forceCheckAll ? (runVisited.includes(kb) ? 1 : 0) : (courses[kb] ? 1 : 0);
+          return (va - vb) || ((courses[ka]?.attempts || 0) - (courses[kb]?.attempts || 0));
+        });
+      // 候補ログは変化時のみ (idle反復の騒音削減)。初出は必ず出す。
+      const candidateSig = `${all.length}:${known.size}:${links.length}:${forceCheckAll}`;
+      if (candidateSig !== lastCandidateSig) {
+        lastCandidateSig = candidateSig;
+        debug("候補", { total: all.length, known: known.size, eligible: links.length, forceCheckAll });
+      }
+      return links;
+    };
+    // javascript: href付きaのclick()はCSP違反で遮断されるため、
+    // 発火中だけhrefを外して既定動作の遷移を抑止する (紐付きハンドラは通常通り実行される)
+    const safeClick = (node) => {
+      const anchor = node.closest?.("a[href^='javascript:']");
+      if (!anchor) {
+        node.click();
+        return;
+      }
+      const href = anchor.getAttribute("href");
+      anchor.removeAttribute("href");
+      try {
+        node.click();
+      } finally {
+        window.setTimeout(() => {
+          try {
+            if (anchor.isConnected) anchor.setAttribute("href", href);
+          } catch (_error) {}
+        }, 0);
+      }
+    };
+    // 候補を順に試し、押下できた時点で真。不一致は次候補へ (全体中止なし)。
+    // ボタンと科目名は遷移開始時に左パネルから確定させる。
+    const clickFirstLink = async (links) => {
+      const clean = (value) => namespace.scanner.cleanCourseLabel
+        ? normalizeCourseName(namespace.scanner.cleanCourseLabel(value))
+        : normalizeCourseName(value);
+      const anchors = Array.from(document.querySelectorAll("#funcLeftContent a"))
+        .filter((node) => !node.closest("[data-unipa-extension='true']"));
+      for (const link of (links || []).slice(0, 5)) {
+        const want = normalizeCourseName(link.label);
+        const anchor = anchors.find((node) => clean(node.textContent) === want)
+          || anchors.find((node) => clean(node.textContent).includes(want) || want.includes(clean(node.textContent)));
+        if (!anchor) {
+          debug("候補skip", { course: link.label });
+          continue;
+        }
+        render(state, `「${link.label}」へ移動します。`);
+        safeClick(anchor);
+        debug("移動", { course: link.label, from: location.pathname });
+        if (!runVisited.includes(want)) runVisited.push(want);
+        await saveCourses({ lastCourse: link.label });
+        return true;
+      }
+      debug("中止", { reason: "対象不一致" });
+      // 進捗不能のため巡回を終え手順を進める (無限再試行の防止)
+      return false;
+    };
+    // 科目表示内の「アンケート回答」ボタンを探す。左の科目リンク・資料リンクは対象外。
+    const findEnqButton = () => Array.from(document.querySelectorAll("#funcHeader button, #funcContent button"))
+      .filter((node) => !node.closest("[data-unipa-extension='true']"))
+      .find((node) => String(node.textContent || "").includes("アンケート回答")) || null;
+    if (course) {
+      const courseKey = normalizeCourseName(course);
+      const prevRecord = courses[courseKey] || {};
+      // 空確定済みは再訪せず終了。ただし全科目ONで今run未訪問なら再訪する (毎回全件)。
+      // 最終科目後の空ループ防止は候補枯渇で担保する。
+      if (prevRecord.status === "empty" && (!forceCheckAll || runVisited.includes(courseKey))) {
+        debug("終了", { reason: "空済み", course });
+        return false;
+      }
+      // 到着直後はAjax完了前に行数0と誤認するため、安定まで待つ (250ms間隔・最大1秒)
+      let rows = document.querySelectorAll(".enqHeaderGrid").length;
+      let last = -1;
+      for (let i = 0; i < 4; i += 1) {
+        await wait(250);
+        rows = document.querySelectorAll(".enqHeaderGrid").length;
+        if (rows === last) break;
+        last = rows;
+      }
+      // 回答の取得順序: 最初に「アンケート回答」を1回だけ開き、以降は科目のみ押下する。
+      // 個別の科目ボタン押下は行わない。
+      if (!rows && !enqMode) {
+        const enqButton = findEnqButton();
+        if (enqButton) {
+          enqMode = true;
+          await saveCourses({ enqMode: true, lastCourse: course });
+          debug("アンケート開", { course, mode: true });
+          safeClick(enqButton);
+          let opened = -1;
+          for (let i = 0; i < 4; i += 1) {
+            await wait(250);
+            rows = document.querySelectorAll(".enqHeaderGrid").length;
+            if (rows === opened) break;
+            opened = rows;
+          }
+        }
+      }
+      // その場で走査し学習させる (dashboardはroute=profileでも走査する)
+      try {
+        await namespace.deadlineDashboard?.rescan?.();
+      } catch (_error) {}
+      rows = document.querySelectorAll(".enqHeaderGrid").length;
+      // 回答行あり＝モード開 confirmation。保存して以降の押下を抑止する。
+      if (rows && !enqMode) {
+        enqMode = true;
+        await saveCourses({ enqMode: true });
+      }
+      if (!rows) {
+        const prev = courses[courseKey] || {};
+        // enqOpenedを保持する (落とすと移行削除が毎回発動し再訪無限ループ)
+        courses[courseKey] = { ...prev, status: "empty", attempts: (prev.attempts || 0) + 1, at: new Date().toISOString() };
+        await saveCourses({ lastCourse: course });
+        debug("空科目", { course });
+        render(state, `「${course}」に回答対象なし。次科目へ移動します。`);
+      } else {
+        const record = courses[courseKey] || {};
+        courses[courseKey] = { ...record, attempts: (record.attempts || 0) + 1, at: new Date().toISOString() };
+        await saveCourses({ lastCourse: course });
+        debug("学習", { course, rows });
+        render(state, `「${course}」を取得。次科目へ移動します。`);
+      }
+      // 取得したらすぐ次科目へ (待機なし)
+      const nextLinks = pickNextLinks();
+      if (!nextLinks.length) {
+        debug("終了", { reason: "巡回対象なし" });
+        return false;
+      }
+      return clickFirstLink(nextLinks);
+    }
+    const nextLinks = pickNextLinks();
+    if (!nextLinks.length) {
+      debug("終了", { reason: "巡回対象なし", unmapped: unmapped.length });
+      await saveCourses({});
+      return false;
+    }
+    // 未対応ゼロかつ全科目記録済みなら新規発見不要。巡回せず手順を進める (全科目確認ONを除く)。
+    if (!unmapped.length && !forceCheckAll && courses[normalizeCourseName(nextLinks[0].label)]) {
+      debug("終了", { reason: "対応済み", unmapped: 0 });
+      await saveCourses({});
+      return false;
+    }
+    return clickFirstLink(nextLinks);
+  }
+
+  // 巡回終了時は次手順へ進める (終了のまま放置すると再tickの空転になる)
+  // 停滞計数: 移動成功・手順外遷移・進行で0に戻る。再読込で消える (module保持)。
+  // 同一stepIndexのまま5回連続で進捗なしなら自動中止する。
+  let profileNoProgress = 0;
+  let lastCandidateSig = "";
+  async function finishProfileTick(state) {
+    // 古いtimer由来の陳腐stateで動かさない。最新を読んで非activeなら即 return (完了後の空転防止)。
+    let fresh = null;
+    try {
+      fresh = await readState();
+    } catch (error) {
+      namespace.utils.debugLog?.("course-crawl", "状態読取失敗", { message: error?.message || String(error) });
+      return;
+    }
+    if (!fresh?.active || fresh.tabToken !== tabToken()) {
+      namespace.utils.debugLog?.("course-crawl", "待機", { reason: !fresh?.active ? "inactive" : "別タブ" });
+      return;
+    }
+    if (currentStep(fresh)?.route !== "profile") {
+      namespace.utils.debugLog?.("course-crawl", "待機", { reason: "手順外", step: currentStep(fresh)?.route });
+      profileNoProgress = 0;
+      return;
+    }
+    let moved = false;
+    try {
+      moved = await profileCrawlTick(fresh);
+    } catch (error) {
+      namespace.utils.debugLog?.("course-crawl", "tick失敗", { message: error?.message || String(error) });
+    }
+    if (moved) {
+      profileNoProgress = 0;
+      return;
+    }
+    const before = Number(fresh.stepIndex || 0);
+    try {
+      await next(fresh);
+    } catch (error) {
+      namespace.utils.debugLog?.("wizard", "次へ失敗", { message: error?.message || String(error) });
+    }
+    let after = null;
+    try {
+      after = await readState();
+    } catch (_error) {}
+    if (after && Number(after.stepIndex || 0) === before && after.active) {
+      profileNoProgress += 1;
+      namespace.utils.debugLog?.("course-crawl", "進行なし", { count: profileNoProgress });
+      if (profileNoProgress >= 5) {
+        clearActiveFlag();
+        await writeState({ ...after, active: false, stoppedAt: new Date().toISOString(), stopReason: "profile-stall" }).catch(() => null);
+        render({ ...after, active: false }, "クラスプロファイルの確認が進まないため中止しました。手動で移動して「確認して次へ」を押してください。", true);
+      }
+    } else {
+      profileNoProgress = 0;
+    }
+  }
+
+  namespace.updateWizard = { start, stop, resume };
+  globalThis.UnipaExt = namespace;
+})();
