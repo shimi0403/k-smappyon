@@ -764,6 +764,143 @@
     }
   }
 
-  namespace.updateWizard = { start, stop, resume };
+  // ダッシュボードからの直接回答遷移。対応表に科目がある場合のみ、
+  // 一覧を経由せずプロファイル→科目→回答行へ直行する。無理ならfalse。
+  async function openAnswerDirect(item) {
+    const debug = (message, extra) => namespace.utils.debugLog?.("course-crawl", message, extra);
+    try {
+      const running = await readState().catch(() => null);
+      if (running?.active && running.tabToken === tabToken()) {
+        debug("直行抑止", { reason: "wizard実行中" });
+        return false;
+      }
+      const keys = namespace.constants.storageKeys;
+      const stored = await namespace.storage.read([keys.questionnaireEntries, keys.questionnaireCourseMap]).catch(() => null);
+      const entries = namespace.utils.normalizeStoredList(stored?.[keys.questionnaireEntries]);
+      const courseMap = stored?.[keys.questionnaireCourseMap] || {};
+      const entry = entries.find((candidate) => candidate?.id === item?.id) || item;
+      if (!entry || !["unanswered", "in_progress"].includes(entry.status)) {
+        debug("直行抑止", { reason: "対象外", status: entry?.status });
+        return false;
+      }
+      const course = courseMap[entry.id];
+      if (!course) {
+        debug("直行抑止", { reason: "対応表なし" });
+        return false;
+      }
+      if (!lockTransition()) {
+        debug("直行抑止", { reason: "遷移中" });
+        return false;
+      }
+      try {
+        const normTitle = String(entry.title || "").normalize("NFKC").replace(/[\s　]+/g, "").toLowerCase();
+        const findAnswerLink = () => {
+          const rows = Array.from(document.querySelectorAll(".enqHeaderGrid"));
+          const hit = rows.find((row) => {
+            const name = row.querySelector(".enqName a, .enqName");
+            if (!name) return false;
+            const rowTitle = String(name.textContent || "").normalize("NFKC").replace(/[\s　]+/g, "").toLowerCase();
+            return rowTitle && (rowTitle === normTitle ||
+              (rowTitle.length >= 8 && normTitle.length >= 8 && (rowTitle.includes(normTitle) || normTitle.includes(rowTitle))));
+          });
+          return hit?.querySelector?.(".enqName a") || null;
+        };
+        const safeClick = (node) => {
+          const anchor = node.closest?.("a[href^='javascript:']");
+          if (!anchor) {
+            node.click();
+            return;
+          }
+          const href = anchor.getAttribute("href");
+          anchor.removeAttribute("href");
+          try {
+            node.click();
+          } finally {
+            window.setTimeout(() => {
+              try {
+                if (anchor.isConnected) anchor.setAttribute("href", href);
+              } catch (_error) {}
+            }, 0);
+          }
+        };
+        // 既に該当科目の表示中なら行を直接開く
+        const currentCourse = namespace.scanner.getCourseContext?.() || "";
+        if (currentCourse && normalizeCourseName(currentCourse) === normalizeCourseName(course)) {
+          const link = findAnswerLink();
+          if (link) {
+            debug("直行", { mode: "行直接", course });
+            safeClick(link);
+            return true;
+          }
+        }
+        // プロファイルへ。他画面からはホーム経由が必須。
+        const route = namespace.pageContext?.detectPageType?.() || "unknown";
+        if (route !== "profile") {
+          if (route !== "portal") {
+            const via = await namespace.pageContext?.activateRoute?.("portal");
+            if (!via?.ok) {
+              debug("直行失敗", { at: "portal経由" });
+              return false;
+            }
+            await wait(1000);
+          }
+          const control = namespace.pageContext?.findControlByText?.(["クラスプロファイル", "クラスプロファイルトップ"]);
+          if (!control) {
+            const via = await namespace.pageContext?.activateRoute?.("profile");
+            if (!via?.ok) {
+              debug("直行失敗", { at: "profile" });
+              return false;
+            }
+          } else {
+            safeClick(control);
+          }
+          await wait(1000);
+        }
+        // 科目リンク押下（最大8秒待機）
+        const want = normalizeCourseName(course);
+        const clean = (value) => namespace.scanner.cleanCourseLabel
+          ? normalizeCourseName(namespace.scanner.cleanCourseLabel(value))
+          : normalizeCourseName(value);
+        let moved = false;
+        for (let i = 0; i < 32; i += 1) {
+          const anchors = Array.from(document.querySelectorAll("#funcLeftContent a"))
+            .filter((node) => !node.closest("[data-unipa-extension='true']"));
+          if (anchors.length) {
+            const anchor = anchors.find((node) => clean(node.textContent) === want)
+              || anchors.find((node) => clean(node.textContent).includes(want) || want.includes(clean(node.textContent)));
+            if (anchor) {
+              safeClick(anchor);
+              moved = true;
+              break;
+            }
+          }
+          await wait(250);
+        }
+        if (!moved) {
+          debug("直行失敗", { at: "科目リンク", course });
+          return false;
+        }
+        // 回答行の安定待機（最大8秒）→行リンク押下
+        for (let i = 0; i < 32; i += 1) {
+          await wait(250);
+          const link = findAnswerLink();
+          if (link) {
+            debug("直行", { course });
+            safeClick(link);
+            return true;
+          }
+        }
+        debug("直行失敗", { at: "回答行", course });
+        return false;
+      } finally {
+        unlockTransitionLater();
+      }
+    } catch (error) {
+      namespace.utils.debugLog?.("course-crawl", "直行失敗", { message: error?.message || String(error) });
+      return false;
+    }
+  }
+
+  namespace.updateWizard = { start, stop, resume, openAnswerDirect };
   globalThis.UnipaExt = namespace;
 })();

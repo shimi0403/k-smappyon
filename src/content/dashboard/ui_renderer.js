@@ -270,7 +270,12 @@
 
     const open = () => {
       if (item.sourceElement?.isConnected) activateOfficialElement(item.sourceElement);
-      else navigateRoute("questionnaires");
+      else {
+        // 対応表ありは一覧を経由せず科目から直接回答を開く。不可時は一覧へ。
+        const direct = namespace.updateWizard?.openAnswerDirect?.(item);
+        if (direct?.then) direct.then((ok) => { if (!ok) navigateRoute("questionnaires"); }).catch(() => navigateRoute("questionnaires"));
+        else if (!direct) navigateRoute("questionnaires");
+      }
     };
     makeCardClickable(card, open);
     return card;
