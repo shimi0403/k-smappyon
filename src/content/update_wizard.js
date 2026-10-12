@@ -779,7 +779,8 @@
       const entries = namespace.utils.normalizeStoredList(stored?.[keys.questionnaireEntries]);
       const courseMap = stored?.[keys.questionnaireCourseMap] || {};
       const entry = entries.find((candidate) => candidate?.id === item?.id) || item;
-      if (!entry || !["unanswered", "in_progress"].includes(entry.status)) {
+      // 未回答・回答中・回答済みが直行対象。対応表ありのみ。
+      if (!entry || !["unanswered", "in_progress", "answered"].includes(entry.status)) {
         debug("直行抑止", { reason: "対象外", status: entry?.status });
         return false;
       }
