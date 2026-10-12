@@ -903,5 +903,199 @@
   }
 
   namespace.updateWizard = { start, stop, resume, openAnswerDirect };
+
+  // 資料一括DL。選択科目を巡回し、行→詳細→添付確認→ファイルDLを順次実行する。
+  const DL_ID = "unipa-material-download";
+  let dlCancelled = false;
+
+  function renderDlPanel(message, done = false, count = 0) {
+    document.getElementById(DL_ID)?.remove();
+    const root = el("aside", `unipa-update-wizard${done ? " is-complete" : ""}`);
+    root.id = DL_ID;
+    root.dataset.unipaExtension = "true";
+    root.setAttribute("role", "status");
+    const body = el("div", "unipa-update-wizard__body");
+    body.append(el("strong", "", done ? `資料DL完了（${count}件）` : "資料DL中"), el("p", "", message));
+    const actions = el("div", "unipa-update-wizard__actions");
+    if (done) {
+      actions.append(button("閉じる", "unipa-update-wizard__button", () => root.remove()));
+      window.setTimeout(() => { try { root.remove(); } catch (_error) {} }, 3000);
+    } else {
+      actions.append(button("中止", "unipa-update-wizard__button", () => { dlCancelled = true; }));
+    }
+    root.append(body, actions);
+    document.body.append(root);
+  }
+
+  function cancelDownload() {
+    dlCancelled = true;
+  }
+
+  async function downloadMaterials(courses) {
+    const debug = (message, extra) => namespace.utils.debugLog?.("course-crawl", message, extra);
+    const list = (courses || []).map((name) => String(name || "").trim()).filter(Boolean);
+    if (!list.length) return { ok: false, reason: "no-courses" };
+    try {
+      const running = await readState().catch(() => null);
+      if (running?.active && running.tabToken === tabToken()) return { ok: false, reason: "wizard実行中" };
+    } catch (_error) {}
+    if (!lockTransition()) return { ok: false, reason: "遷移中" };
+    dlCancelled = false;
+    markActiveFlag();
+    let downloaded = 0;
+    try {
+      const safeClick = (node) => {
+        const anchor = node.closest?.("a[href^='javascript:']");
+        if (!anchor) {
+          node.click();
+          return;
+        }
+        const href = anchor.getAttribute("href");
+        anchor.removeAttribute("href");
+        try {
+          node.click();
+        } finally {
+          window.setTimeout(() => {
+            try {
+              if (anchor.isConnected) anchor.setAttribute("href", href);
+            } catch (_error) {}
+          }, 0);
+        }
+      };
+      const clean = (value) => namespace.scanner.cleanCourseLabel
+        ? normalizeCourseName(namespace.scanner.cleanCourseLabel(value))
+        : normalizeCourseName(value);
+      // 指定科目の表示へ移動する。成功で真。
+      const gotoCourse = async (course) => {
+        const want = normalizeCourseName(course);
+        const current = namespace.scanner.getCourseContext?.() || "";
+        if (current && normalizeCourseName(current) === want) return true;
+        const route = namespace.pageContext?.detectPageType?.() || "unknown";
+        if (route !== "profile") {
+          if (route !== "portal") {
+            const via = await namespace.pageContext?.activateRoute?.("portal");
+            if (!via?.ok) return false;
+            await wait(1000);
+          }
+          const control = namespace.pageContext?.findControlByText?.(["クラスプロファイル", "クラスプロファイルトップ"]);
+          if (!control) {
+            const via = await namespace.pageContext?.activateRoute?.("profile");
+            if (!via?.ok) return false;
+          } else {
+            safeClick(control);
+          }
+          await wait(1000);
+        }
+        for (let i = 0; i < 32; i += 1) {
+          if (dlCancelled) return false;
+          const anchors = Array.from(document.querySelectorAll("#funcLeftContent a"))
+            .filter((node) => !node.closest("[data-unipa-extension='true']"));
+          const anchor = anchors.find((node) => clean(node.textContent) === want)
+            || anchors.find((node) => clean(node.textContent).includes(want) || want.includes(clean(node.textContent)));
+          if (anchor) {
+            safeClick(anchor);
+            for (let j = 0; j < 32; j += 1) {
+              await wait(250);
+              const now = namespace.scanner.getCourseContext?.() || "";
+              if (now && normalizeCourseName(now) === want) return true;
+            }
+            return false;
+          }
+          await wait(250);
+        }
+        return false;
+      };
+      const findTextButton = (label) => Array.from(document.querySelectorAll("button"))
+        .filter((node) => !node.closest("[data-unipa-extension='true']"))
+        .find((node) => String(node.textContent || "").trim() === label) || null;
+      for (const course of list) {
+        if (dlCancelled) break;
+        if (/別の画面で操作/.test(String(document.body?.innerText || ""))) {
+          debug("DL中止", { reason: "操作無効画面" });
+          break;
+        }
+        renderDlPanel(`「${course}」へ移動中…`);
+        if (!await gotoCourse(course)) {
+          debug("DLskip", { course, reason: "科目移動失敗" });
+          continue;
+        }
+        // 授業資料一覧へ
+        const matButton = findTextButton("授業資料");
+        if (!matButton) {
+          debug("DLskip", { course, reason: "授業資料ボタンなし" });
+          continue;
+        }
+        safeClick(matButton);
+        let rows = [];
+        for (let i = 0; i < 32; i += 1) {
+          await wait(250);
+          rows = Array.from(document.querySelectorAll("td.colSizeTitle a")).filter((node) => !node.closest("[data-unipa-extension='true']"));
+          if (rows.length) break;
+        }
+        debug("DL行", { course, rows: rows.length });
+        for (let index = 0; index < rows.length; index += 1) {
+          if (dlCancelled) break;
+          // DOM更新で行が変わるため毎回再取得する
+          const live = Array.from(document.querySelectorAll("td.colSizeTitle a")).filter((node) => !node.closest("[data-unipa-extension='true']"));
+          const rowLink = live[index];
+          if (!rowLink) break;
+          const rowTitle = String(rowLink.textContent || "").replace(/[\s　]+/g, " ").trim().slice(0, 40);
+          renderDlPanel(`「${course}」 ${index + 1}/${rows.length} ${rowTitle}`);
+          safeClick(rowLink);
+          // 詳細の添付確認ボタン待機
+          let attach = null;
+          for (let i = 0; i < 32; i += 1) {
+            await wait(250);
+            attach = findTextButton("添付資料を確認");
+            if (attach) break;
+          }
+          if (!attach) {
+            debug("DLskip", { course, rowTitle, reason: "添付なし" });
+          } else {
+            safeClick(attach);
+            // ファイル一覧ダイアログ待機
+            let files = [];
+            for (let i = 0; i < 32; i += 1) {
+              await wait(250);
+              files = Array.from(document.querySelectorAll(".fileListArea .tableDownloadRow button")).filter((node) =>
+                !node.closest(".dispNone") && !node.classList.contains("dispNone") && node.querySelector(".fa-download"));
+              if (files.length) break;
+            }
+            for (const file of files) {
+              if (dlCancelled) break;
+              file.click();
+              downloaded += 1;
+              await wait(3000);
+            }
+            debug("DL取得", { course, rowTitle, files: files.length });
+          }
+          // 一覧へ戻る
+          const back = findTextButton("授業資料");
+          if (back) {
+            safeClick(back);
+            for (let i = 0; i < 32; i += 1) {
+              await wait(250);
+              if (document.querySelectorAll("td.colSizeTitle a").length) break;
+            }
+          } else {
+            break;
+          }
+        }
+      }
+      renderDlPanel(dlCancelled ? "中止しました。" : `完了。${downloaded}件をダウンロードしました。`, true, downloaded);
+      debug("DL完了", { downloaded, cancelled: dlCancelled });
+      return { ok: true, downloaded, cancelled: dlCancelled };
+    } catch (error) {
+      namespace.utils.debugLog?.("course-crawl", "DL失敗", { message: error?.message || String(error) });
+      renderDlPanel("失敗しました。", true, downloaded);
+      return { ok: false, reason: "exception" };
+    } finally {
+      clearActiveFlag();
+      unlockTransitionLater();
+    }
+  }
+
+  namespace.updateWizard.downloadMaterials = downloadMaterials;
+  namespace.updateWizard.cancelDownload = cancelDownload;
   globalThis.UnipaExt = namespace;
 })();
