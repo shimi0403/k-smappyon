@@ -18,6 +18,7 @@
     grades: { label: "成績照会", menuLabels: ["成績照会"] },
     timetable: { label: "時間割", menuLabels: ["学生時間割表"] },
     bulletin: { label: "掲示板", menuLabels: ["掲示板"] },
+    materials: { label: "授業資料", menuLabels: ["授業資料"] },
     profile: { label: "クラスプロファイル", menuLabels: ["クラスプロファイル", "クラスプロファイルトップ"] },
     unknown: { label: "K-SMAPYⅡ", menuLabels: [] }
   };
@@ -63,6 +64,7 @@
     if (/成績照会/.test(descriptor)) return "grades";
     if (/時間割/.test(descriptor)) return "timetable";
     if (/掲示/.test(descriptor)) return "bulletin";
+    if (/授業資料/.test(descriptor)) return "materials";
     return "unknown";
   }
 

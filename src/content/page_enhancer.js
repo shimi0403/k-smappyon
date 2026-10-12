@@ -803,7 +803,7 @@
     assignmentMarkRunning = true;
     try {
       const keys = namespace.constants.storageKeys;
-      const result = await namespace.storage.read([keys.deadlineEntries, keys.submittedCache, keys.questionnaireEntries, keys.questionnaireCourseMap]);
+      const result = await namespace.storage.read([keys.deadlineEntries, keys.submittedCache, keys.questionnaireEntries, keys.questionnaireCourseMap, keys.courseServerCounts]);
       const assignmentCounts = new Map();
       if (showAssignments) {
         const entries = namespace.utils.normalizeStoredList(result[keys.deadlineEntries]);
@@ -847,6 +847,18 @@
       });
       if (!assignmentCounts.size && !questionnaireCounts.size) {
         debug("データ無し", { reason: "未提出課題・未回答アンケートの取得データが空です。課題画面とアンケート一覧を一度開いてください。" });
+      }
+      // 公式残り件数との突合。不一致は×1類の誤表示検証材料として記録する（表示は変えない）。
+      if (showAssignments) {
+        const serverCounts = result[keys.courseServerCounts] || {};
+        Object.entries(serverCounts).forEach(([course, record]) => {
+          const serverTask = record?.buttons?.["課題提出"];
+          if (!serverTask?.hasBadge) return;
+          const computed = matchCount(assignmentCounts, normalizeCourseKey(course));
+          if (computed !== serverTask.remaining) {
+            debug("server突合不一致", { course, computed, server: serverTask.remaining });
+          }
+        });
       }
       // データが1件も無い場合は「なし」判定ができないため何も付けない
       const hasPendingData = assignmentCounts.size > 0 || questionnaireCounts.size > 0;

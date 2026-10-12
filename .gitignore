@@ -2,6 +2,9 @@
 資料/
 *.har
 
+# abolished userscript bundle
+k-smappyon-userscript.zip
+
 # OS / editor
 Thumbs.db
 .DS_Store

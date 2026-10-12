@@ -113,6 +113,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       storageKeys.attendanceEntries,
       storageKeys.timetableEntries,
       storageKeys.gradeEntries,
+      storageKeys.materialEntries,
+      storageKeys.courseServerCounts,
       storageKeys.submittedCache,
       storageKeys.questionnaireCourseMap,
       storageKeys.outageQueue,

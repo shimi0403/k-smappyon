@@ -276,9 +276,26 @@
     return card;
   }
 
+  function createMaterialCard(item, state) {
+    const card = el("article", "unipa-row-card tone-warning");
+    const body = el("div", "unipa-row-card__body");
+    body.append(el("h4", "", item.title));
+    const detail = [item.lessonName, item.group, item.date].filter(Boolean).join("／");
+    if (detail) body.append(el("p", "", detail));
+    const actions = actionGroup(el("span", "unipa-status is-warning", "未確認"));
+    card.append(body, actions);
+    if (item.sourceElement?.isConnected) {
+      makeCardClickable(card, () => activateOfficialElement(item.sourceElement));
+    }
+    return card;
+  }
+
   function isNoticeRead(state, item) {
+    if (state.readNotices?.[item.id]) return true;
     if (state.settings?.bulletinReadEnabled === false) return false;
-    return Boolean(state.readNotices?.[item.id]);
+    // 一覧の行状態を優先する。「既読にする」表示=未読、「未読にする」表示=既読。
+    if (item.unread === false) return true;
+    return false;
   }
 
   function isNoticeLinkVisible(state, item) {
@@ -363,7 +380,8 @@
     const card = el("article", `unipa-row-card tone-${risky ? "danger" : "success"}`);
     const body = el("div", "unipa-row-card__body");
     body.append(el("h4", "", item.title));
-    body.append(el("p", "", [item.period, item.instructor, projection?.detail].filter(Boolean).join("／")));
+    const cancelled = Number(item.cancelledSessions) || 0;
+    body.append(el("p", "", [item.period, item.instructor, cancelled > 0 ? `休${cancelled}回` : "", projection?.detail].filter(Boolean).join("／")));
     const status = el("div", "unipa-attendance-status");
     status.append(el("span", `unipa-status is-${risky ? "danger" : "success"}`, item.rateText || "未管理"));
     if (projection) status.append(el("span", `unipa-status is-${projection.tone}`, projection.label));
@@ -446,6 +464,16 @@
       wrap.append(accordionSection("重要・お知らせ・リンク", unreadNotices.length ? noticeList : createEmpty("未読の情報はありません", "既読にした情報はここから消えます。一覧は「すべて表示」で確認できます。"), {
         count: unreadNotices.length,
         action: button("すべて表示", "unipa-text-button", () => switchTab("notices"))
+      }));
+    }
+
+    if (state.settings?.dashboardShowMaterials !== false) {
+      const unconfirmed = (state.materials || []).filter((item) => item?.unconfirmed);
+      const materialList = el("div", "unipa-card-list compact");
+      unconfirmed.slice(0, 4).forEach((item) => materialList.append(createMaterialCard(item, state)));
+      wrap.append(accordionSection("未確認資料", unconfirmed.length ? materialList : createEmpty("未確認資料はありません", "授業資料一覧を一度開くと状態を保存できます。"), {
+        count: unconfirmed.length,
+        alert: unconfirmed.length > 0
       }));
     }
 
@@ -689,11 +717,13 @@
     const threshold = attendanceMinimumRate(state.settings);
     const riskCount = state.attendance.filter((item) => item.managed && item.rateValue !== null && item.rateValue < threshold).length;
     const unreadCount = visibleUnreadNotices(state).length;
+    const unconfirmedMaterials = (state.materials || []).filter((item) => item?.unconfirmed).length;
     const metrics = el("div", "unipa-metrics");
     if (state.settings?.dashboardShowTasks !== false) metrics.append(createMetric(tasks.length, "未提出", "blue", () => switchTab("tasks")));
     if (state.settings?.dashboardShowQuestionnaires !== false) metrics.append(createMetric(unansweredCount, "未回答", unansweredCount ? "red" : "green", () => switchTab("questionnaires")));
     if (state.settings?.dashboardShowAttendance !== false) metrics.append(createMetric(riskCount, "出席注意", riskCount ? "amber" : "green", () => switchTab("attendance")));
     if (state.settings?.dashboardShowNotices !== false) metrics.append(createMetric(unreadCount, "未読", unreadCount ? "red" : "slate", () => switchTab("notices")));
+    if (state.settings?.dashboardShowMaterials !== false) metrics.append(createMetric(unconfirmedMaterials, "資料未確認", unconfirmedMaterials ? "amber" : "green", () => switchTab("overview")));
 
     const tabs = [["overview", "重要・期限あり"]];
     if (state.settings?.dashboardShowTasks !== false) tabs.push(["tasks", "課題"]);

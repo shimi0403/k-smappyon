@@ -121,6 +121,8 @@
       const date = dateMatch ? dateMatch[0] : "";
       const category = text(row.querySelector(selectors.bulletinCategory || ".keijiCategory")) || "掲示板";
       const important = Boolean(row.querySelector(".iconColorAttention:not(.hiddenStyle)")) || /重要|緊急/.test(title);
+      // 行ボタンが「既読にする」=現在未読、「未読にする」=現在既読。
+      const unread = /既読にする/.test(body) ? true : /未読にする/.test(body) ? false : null;
       const id = makeId("bulletin", title, category, date);
       found.set(id, {
         id,
@@ -128,6 +130,7 @@
         title,
         date,
         from: category,
+        unread,
         sourceElement: link,
         sourceRoute: "bulletin",
         lastSeenAt: new Date().toISOString()
@@ -135,6 +138,68 @@
     });
 
     return Array.from(found.values());
+  }
+
+  // 授業資料一覧。表頭駆動で列位置を特定する。未確認列の○が未確認資料。
+  function scanMaterialListPage() {
+    const found = new Map();
+    document.querySelectorAll("table[role='grid'], .ui-datatable table").forEach((table) => {
+      const headers = Array.from(table.querySelectorAll("thead th")).map((cell) => text(cell.querySelector(".ui-column-title")) || text(cell));
+      const nameIndex = headers.findIndex((header) => /授業資料名/.test(header));
+      if (nameIndex < 0) return;
+      const groupIndex = headers.findIndex((header) => /授業資料グループ/.test(header));
+      const courseIndex = headers.findIndex((header) => /^コース/.test(header));
+      const unconfirmedIndex = headers.findIndex((header) => /未確認/.test(header));
+      const dateIndex = headers.findIndex((header) => /授業実施日/.test(header));
+      const openIndex = headers.findIndex((header) => /資料公開開始日/.test(header));
+      const course = getCourseContext();
+      table.querySelectorAll("tbody tr").forEach((row) => {
+        const cells = Array.from(row.querySelectorAll("td")).map(text);
+        const title = cells[nameIndex];
+        if (!title) return;
+        const unconfirmedText = unconfirmedIndex >= 0 ? cells[unconfirmedIndex] : "";
+        const date = (dateIndex >= 0 && cells[dateIndex]) || (openIndex >= 0 && cells[openIndex]) || "";
+        const rowCourse = (courseIndex >= 0 && cells[courseIndex]) || course;
+        const id = makeId("material", title, rowCourse, date);
+        found.set(id, {
+          id,
+          type: "資料",
+          title,
+          group: groupIndex >= 0 ? cells[groupIndex] : "",
+          lessonName: rowCourse,
+          date,
+          unconfirmed: /○/.test(unconfirmedText),
+          sourceRoute: "materials",
+          sourceElement: row.querySelector("a[href]"),
+          lastSeenAt: new Date().toISOString()
+        });
+      });
+    });
+    return Array.from(found.values());
+  }
+
+  // 授業TOPの機能ボタン残り件数（残り1/1件）。自前badgeとの突合材料。
+  function scanCourseTopCounts() {
+    const course = getCourseContext();
+    if (!course) return [];
+    const targets = ["課題提出", "コース学習", "テスト", "アンケート回答"];
+    const found = [];
+    const used = new Set();
+    document.querySelectorAll("button").forEach((element) => {
+      const label = text(element);
+      const hit = targets.find((name) => label === name || label.startsWith(name));
+      if (!hit || used.has(hit)) return;
+      used.add(hit);
+      const match = label.match(/残り\s*(\d+)\s*[／/]\s*(\d+)\s*件/);
+      found.push({
+        course,
+        button: hit,
+        remaining: match ? Number(match[1]) : 0,
+        total: match ? Number(match[2]) : 0,
+        hasBadge: Boolean(match)
+      });
+    });
+    return found;
   }
 
   function scanLotteryPage() {
@@ -377,7 +442,15 @@
       const rateText = text(rateCell);
       const rateValue = Number.parseInt(rateText.replace(/[^\d]/g, ""), 10);
       const sessionCells = Array.from(row.querySelectorAll("td.colSizeFixed"));
-      const sessionDates = sessionCells.map((cell) => inferSessionDate(text(cell.querySelector(".jugyoDate")), now)).filter(Boolean);
+      // 休講セルは日付を持っても実施回数に数えない。
+      let cancelledSessions = 0;
+      const sessionDates = sessionCells.map((cell) => {
+        if (/休/.test(text(cell))) {
+          cancelledSessions += 1;
+          return null;
+        }
+        return inferSessionDate(text(cell.querySelector(".jugyoDate")), now);
+      }).filter(Boolean);
       const totalSessions = sessionDates.length;
       const pastSessions = sessionDates.filter((date) => date.getTime() <= now.getTime()).length;
       const presentSessions = Number.isFinite(rateValue) && pastSessions > 0
@@ -396,6 +469,7 @@
         totalSessions,
         pastSessions,
         presentSessions,
+        cancelledSessions,
         lastSeenAt: new Date().toISOString()
       };
       const previous = found.get(id);
@@ -527,6 +601,8 @@
     getCourseContext,
     scanAssignmentDetailPage,
     scanAttendancePage,
+    scanMaterialListPage,
+    scanCourseTopCounts,
     scanTimetablePage,
     scanGradePage,
     stripTransient,
