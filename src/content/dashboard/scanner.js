@@ -140,44 +140,6 @@
     return Array.from(found.values());
   }
 
-  // 授業資料一覧。表頭駆動で列位置を特定する。未確認列の○が未確認資料。
-  function scanMaterialListPage() {
-    const found = new Map();
-    document.querySelectorAll("table[role='grid'], .ui-datatable table").forEach((table) => {
-      const headers = Array.from(table.querySelectorAll("thead th")).map((cell) => text(cell.querySelector(".ui-column-title")) || text(cell));
-      const nameIndex = headers.findIndex((header) => /授業資料名/.test(header));
-      if (nameIndex < 0) return;
-      const groupIndex = headers.findIndex((header) => /授業資料グループ/.test(header));
-      const courseIndex = headers.findIndex((header) => /^コース/.test(header));
-      const unconfirmedIndex = headers.findIndex((header) => /未確認/.test(header));
-      const dateIndex = headers.findIndex((header) => /授業実施日/.test(header));
-      const openIndex = headers.findIndex((header) => /資料公開開始日/.test(header));
-      const course = getCourseContext();
-      table.querySelectorAll("tbody tr").forEach((row) => {
-        const cells = Array.from(row.querySelectorAll("td")).map(text);
-        const title = cells[nameIndex];
-        if (!title) return;
-        const unconfirmedText = unconfirmedIndex >= 0 ? cells[unconfirmedIndex] : "";
-        const date = (dateIndex >= 0 && cells[dateIndex]) || (openIndex >= 0 && cells[openIndex]) || "";
-        const rowCourse = (courseIndex >= 0 && cells[courseIndex]) || course;
-        const id = makeId("material", title, rowCourse, date);
-        found.set(id, {
-          id,
-          type: "資料",
-          title,
-          group: groupIndex >= 0 ? cells[groupIndex] : "",
-          lessonName: rowCourse,
-          date,
-          unconfirmed: /○/.test(unconfirmedText),
-          sourceRoute: "materials",
-          sourceElement: row.querySelector("a[href]"),
-          lastSeenAt: new Date().toISOString()
-        });
-      });
-    });
-    return Array.from(found.values());
-  }
-
   // 授業TOPの機能ボタン残り件数（残り1/1件）。自前badgeとの突合材料。
   function scanCourseTopCounts() {
     const course = getCourseContext();
@@ -601,7 +563,6 @@
     getCourseContext,
     scanAssignmentDetailPage,
     scanAttendancePage,
-    scanMaterialListPage,
     scanCourseTopCounts,
     scanTimetablePage,
     scanGradePage,

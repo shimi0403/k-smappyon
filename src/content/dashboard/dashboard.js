@@ -344,25 +344,6 @@
     await storageSet({ [keys.attendanceEntries]: { entries, fetchedAt: nowIso(), source: "current-page" } });
   }
 
-  // 授業資料一覧。科目別訪問のためID基準で統合する。
-  async function processMaterials() {
-    const keys = namespace.constants.storageKeys;
-    const entries = namespace.scanner.scanMaterialListPage();
-    namespace.utils.debugLog?.("dashboard", `資料走査 ${entries.length}件`, {
-      unconfirmed: entries.filter((entry) => entry?.unconfirmed).length
-    });
-    if (!entries.length) return;
-    const prevEntries = normalizeStoredList((await storageGet(keys.materialEntries))[keys.materialEntries]);
-    const merged = new Map();
-    prevEntries.forEach((item) => {
-      if (item?.id) merged.set(item.id, item);
-    });
-    serializable(entries).forEach((item) => merged.set(item.id, item));
-    await storageSet({
-      [keys.materialEntries]: { entries: Array.from(merged.values()).slice(-300), fetchedAt: nowIso(), source: "current-page" }
-    });
-  }
-
   // 授業TOPの公式残り件数を記録する。自前badgeとの突合材料（表示は変えない）。
   async function processCourseTopCounts() {
     const keys = namespace.constants.storageKeys;
@@ -455,7 +436,6 @@
       keys.timetableEntries,
       keys.gradeEntries,
       keys.bulletinEntries,
-      keys.materialEntries,
       keys.submittedCache,
       keys.hiddenTasks,
       keys.hiddenQuestionnaires,
@@ -501,7 +481,6 @@
       attendance: normalizeStoredList(result[keys.attendanceEntries]),
       timetable: normalizeStoredList(result[keys.timetableEntries]),
       grades: normalizeStoredList(result[keys.gradeEntries]),
-      materials: normalizeStoredList(result[keys.materialEntries]),
       submittedCache: cleaned.submittedCache,
       hiddenTasks: result[keys.hiddenTasks] || {},
       hiddenQuestionnaires: result[keys.hiddenQuestionnaires] || {},
@@ -512,8 +491,7 @@
       questionnaireFetchedAt: result[keys.questionnaireEntries]?.fetchedAt || "",
       attendanceFetchedAt: result[keys.attendanceEntries]?.fetchedAt || "",
       timetableFetchedAt: result[keys.timetableEntries]?.fetchedAt || "",
-      gradeFetchedAt: result[keys.gradeEntries]?.fetchedAt || "",
-      materialFetchedAt: result[keys.materialEntries]?.fetchedAt || ""
+      gradeFetchedAt: result[keys.gradeEntries]?.fetchedAt || ""
     }, target);
   }
 
@@ -535,7 +513,6 @@
       else if (route === "grades") await processGrades();
       else if (route === "bulletin") await processBulletin();
       else if (route === "lottery") await processLottery();
-      else if (route === "materials") await processMaterials();
       await processCourseTopCounts();
       await processQuestionnaireAnswer();
     } catch (error) {

@@ -4,15 +4,13 @@
   const UPDATE_NOTICE_KEY = "ksmappyon.update.notice";
   const RELEASE_NOTES = Object.freeze({
     "2.1": Object.freeze({
-      message: "k-smappyon 2.1 をお届けします！授業資料の未確認検出と表示の精度向上が中心です。",
+      message: "k-smappyon 2.1 をお届けします！表示の精度向上が中心です。",
       features: Object.freeze([
-        "授業資料一覧の未確認○を検出しダッシュボードに表示（件数パネル＋概要欄）",
         "掲示の既読／未読を行状態から直接判定し未読計数を改善",
         "授業TOPの公式残り件数を記録し自前バッジと突合（不一致を記録）"
       ]),
       fixes: Object.freeze([
-        "出欠の休講回を集計から除外し欠席可能回数の推定を改善",
-        "授業資料ルートの判定を追加"
+        "出欠の休講回を集計から除外し欠席可能回数の推定を改善"
       ])
     }),
     "2.0": Object.freeze({
