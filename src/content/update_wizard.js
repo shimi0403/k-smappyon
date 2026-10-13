@@ -593,24 +593,7 @@
     };
     // javascript: href付きaのclick()はCSP違反で遮断されるため、
     // 発火中だけhrefを外して既定動作の遷移を抑止する (紐付きハンドラは通常通り実行される)
-    const safeClick = (node) => {
-      const anchor = node.closest?.("a[href^='javascript:']");
-      if (!anchor) {
-        node.click();
-        return;
-      }
-      const href = anchor.getAttribute("href");
-      anchor.removeAttribute("href");
-      try {
-        node.click();
-      } finally {
-        window.setTimeout(() => {
-          try {
-            if (anchor.isConnected) anchor.setAttribute("href", href);
-          } catch (_error) {}
-        }, 0);
-      }
-    };
+    const safeClick = namespace.utils.safeClick;
     // 候補を順に試し、押下できた時点で真。不一致は次候補へ (全体中止なし)。
     // ボタンと科目名は遷移開始時に左パネルから確定させる。
     const clickFirstLink = async (links) => {
@@ -835,24 +818,7 @@
           });
           return hit?.querySelector?.(".enqName a") || null;
         };
-        const safeClick = (node) => {
-          const anchor = node.closest?.("a[href^='javascript:']");
-          if (!anchor) {
-            node.click();
-            return;
-          }
-          const href = anchor.getAttribute("href");
-          anchor.removeAttribute("href");
-          try {
-            node.click();
-          } finally {
-            window.setTimeout(() => {
-              try {
-                if (anchor.isConnected) anchor.setAttribute("href", href);
-              } catch (_error) {}
-            }, 0);
-          }
-        };
+        const safeClick = namespace.utils.safeClick;
         // 既に該当科目の表示中なら行を直接開く
         const currentCourse = namespace.scanner.getCourseContext?.() || "";
         if (currentCourse && normalizeCourseName(currentCourse) === normalizeCourseName(course)) {
@@ -1062,24 +1028,7 @@
       const groupFilter = st.groupFilter || null;
       const materialFilter = st.materialFilter || null;
       downloaded = Number(st.downloaded || 0);
-      const safeClick = (node) => {
-        const anchor = node.closest?.("a[href^='javascript:']");
-        if (!anchor) {
-          node.click();
-          return;
-        }
-        const href = anchor.getAttribute("href");
-        anchor.removeAttribute("href");
-        try {
-          node.click();
-        } finally {
-          window.setTimeout(() => {
-            try {
-              if (anchor.isConnected) anchor.setAttribute("href", href);
-            } catch (_error) {}
-          }, 0);
-        }
-      };
+      const safeClick = namespace.utils.safeClick;
       const clean = (value) => namespace.scanner.cleanCourseLabel
         ? normalizeCourseName(namespace.scanner.cleanCourseLabel(value))
         : normalizeCourseName(value);

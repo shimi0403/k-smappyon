@@ -33,9 +33,7 @@
   let listenersInstalled = false;
   let applying = false;
 
-  function normalize(value) {
-    return String(value || "").replace(/[\s　]+/g, " ").trim();
-  }
+  const normalize = namespace.utils.normalizeText;
 
   function pageDescriptor() {
     return normalize([
@@ -953,25 +951,7 @@
 
   // javascript: href付き要素のclick()はCSP違反ログを出すため、
   // 発火中だけhrefを外して既定動作の遷移を抑止する (紐付きハンドラは通常通り実行される)
-  function clickWithoutJavascriptNav(control) {
-    if (!control?.click) return;
-    const anchor = control.closest?.("a[href^='javascript:']");
-    if (!anchor) {
-      control.click();
-      return;
-    }
-    const href = anchor.getAttribute("href");
-    anchor.removeAttribute("href");
-    try {
-      control.click();
-    } finally {
-      window.setTimeout(() => {
-        try {
-          if (anchor.isConnected) anchor.setAttribute("href", href);
-        } catch (_error) {}
-      }, 0);
-    }
-  }
+  const clickWithoutJavascriptNav = namespace.utils.safeClick;
 
   function expandClassProfileAccordions(settings) {    if (settings.classProfileAutoExpandEnabled !== true || !isClassProfilePage()) return;
     const days = WEEKDAY_EXPAND_RULES.filter((rule) => settings[rule.setting] !== false).map((rule) => rule.day);

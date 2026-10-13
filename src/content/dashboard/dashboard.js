@@ -29,9 +29,7 @@
     return namespace.utils.normalizeStoredList(value);
   }
 
-  function normalizeKey(value) {
-    return String(value || "").normalize("NFKC").replace(/[\s　]+/g, "").toLowerCase();
-  }
+  const normalizeKey = namespace.utils.normalizeKey;
 
   function isStudentEntry(entry) {
     if (!entry) return false;

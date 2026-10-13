@@ -9,9 +9,7 @@
   let started = false;
   const trackedFields = [];
 
-  function normalize(value) {
-    return String(value || "").replace(/[\s　]+/g, " ").trim();
-  }
+  const normalize = namespace.utils.normalizeText;
 
   function isQuestionnairePage() {
     const route = namespace.pageContext?.detectPageType?.();

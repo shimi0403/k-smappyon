@@ -3,6 +3,30 @@
   function normalizeText(text) {
     return String(text || "").replace(/\s+/g, " ").trim();
   }
+  function normalizeKey(value) {
+    return String(value || "").normalize("NFKC").replace(/[\s　]+/g, "").toLowerCase();
+  }
+  // javascript: href付き要素のclick()はCSP違反で遮断されるため、
+  // 発火中だけhrefを外して既定動作の遷移を抑止する (紐付きハンドラは通常通り実行される)
+  function safeClick(node) {
+    if (!node?.click) return;
+    const anchor = node.closest?.("a[href^='javascript:']");
+    if (!anchor) {
+      node.click();
+      return;
+    }
+    const href = anchor.getAttribute("href");
+    anchor.removeAttribute("href");
+    try {
+      node.click();
+    } finally {
+      window.setTimeout(() => {
+        try {
+          if (anchor.isConnected) anchor.setAttribute("href", href);
+        } catch (_error) {}
+      }, 0);
+    }
+  }
   function pad2(value) {
     return String(value).padStart(2, "0");
   }
@@ -86,6 +110,8 @@
   }
   namespace.utils = {
     normalizeText,
+    normalizeKey,
+    safeClick,
     formatDateTime,
     getJstParts,
     isJstMaintenanceWindow,

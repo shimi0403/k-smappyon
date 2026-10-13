@@ -22,9 +22,7 @@
     unknown: { label: "K-SMAPYⅡ", menuLabels: [] }
   };
 
-  function normalize(value) {
-    return String(value || "").replace(/[\s　]+/g, " ").trim();
-  }
+  const normalize = namespace.utils.normalizeText;
 
   function isProfileCourseDetail(root) {
     try {

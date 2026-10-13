@@ -348,9 +348,7 @@
     return /サービス停止中/.test(bodyText) && !document.querySelector("#funcContent");
   }
 
-  function normalizeItemTitle(value) {
-    return String(value || "").normalize("NFKC").replace(/[\s　]+/g, "").toLowerCase();
-  }
+  const normalizeItemTitle = namespace.utils.normalizeKey;
 
   // 操作継続不能画面 (「この画面を閉じてください」系) にも起案パネルを出す。
   // 既知の画面 (profile/assignment等) では出さない。不明画面かつ入力欄なしに限定する。
