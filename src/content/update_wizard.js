@@ -1195,10 +1195,26 @@
                 debug("DL注意", { course, rowTitle, reason: "ダイアログ残留" });
               }
             }
+            Array.from(document.querySelectorAll(".ui-widget-overlay"))
+              .filter((overlay) => getComputedStyle(overlay).display !== "none" &&
+                !Array.from(document.querySelectorAll(".ui-dialog")).some((dialog) => dialog.offsetParent !== null))
+              .forEach((overlay) => overlay.remove());
             doneTitles.add(wantTitle);
           }
-          const back = findTextButton("授業資料");
-          if (back) safeClick(back);
+          let listed = false;
+          for (let retry = 0; retry < 2 && !listed; retry += 1) {
+            const back = findTextButton("授業資料");
+            if (!back) break;
+            safeClick(back);
+            for (let i = 0; i < 40; i += 1) {
+              await wait(250);
+              if (document.querySelectorAll("td.colSizeTitle a").length) {
+                listed = true;
+                break;
+              }
+            }
+          }
+          if (!listed) debug("DL注意", { course, rowTitle, reason: "一覧復帰は次周回の再同期に委任" });
         }
         debug("DL科目完了", { course, done: doneTitles.size });
       }
