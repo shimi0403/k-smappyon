@@ -105,57 +105,7 @@
     return node;
   }
 
-  // 資料DLの科目選択ダイアログ。時間割から候補を作り、現在科目を初期選択する。
-  function openMaterialDialog(state) {
-    document.getElementById("unipa-material-dialog")?.remove();
-    const seen = new Set();
-    const courses = [];
-    (state.timetable || []).forEach((item) => {
-      const title = String(item?.title || "").trim();
-      if (!title || seen.has(title)) return;
-      seen.add(title);
-      courses.push(title);
-    });
-    const current = namespace.scanner?.getCourseContext?.() || "";
-    const root = el("div", "unipa-material-dialog");
-    root.id = "unipa-material-dialog";
-    root.dataset.unipaExtension = "true";
-    root.setAttribute("role", "dialog");
-    root.setAttribute("aria-label", "資料ダウンロードの科目選択");
-    const body = el("div", "unipa-material-dialog__body");
-    body.append(el("strong", "", "資料DLする科目"));
-    body.append(el("p", "", "選択科目の授業資料を順に開き、添付ファイルをダウンロードします。同じタブで移動します。"));
-    const list = el("div", "unipa-material-dialog__list");
-    const boxes = courses.map((title) => {
-      const label = el("label", "unipa-material-dialog__item");
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.checked = current ? title === current : true;
-      box.value = title;
-      label.append(box, el("span", "", title));
-      list.append(label);
-      return box;
-    });
-    body.append(list);
-    const actions = el("div", "unipa-material-dialog__actions");
-    actions.append(button("全選択", "unipa-text-button", () => boxes.forEach((box) => { box.checked = true; })));
-    actions.append(button("全解除", "unipa-text-button", () => boxes.forEach((box) => { box.checked = false; })));
-    actions.append(button("閉じる", "unipa-text-button", () => root.remove()));
-    actions.append(button("DL開始", "unipa-button is-primary", () => {
-      const selected = boxes.filter((box) => box.checked).map((box) => box.value);
-      if (!selected.length) return;
-      root.remove();
-      try {
-        const result = namespace.updateWizard?.downloadMaterials?.(selected);
-        if (result?.catch) result.catch((error) => console.error("[k-smappyon] material download failed", error));
-      } catch (error) {
-        console.error("[k-smappyon] material download failed", error);
-      }
-    }));
-    body.append(actions);
-    root.append(body);
-    document.body.append(root);
-  }
+  // 資料一括DLの科目選択ダイアログは廃止。一覧ページ内ボタン方式へ移行した。
 
 
   function activateOfficialElement(element) {
@@ -743,7 +693,6 @@
     actions.append(routeButton("出欠", "unipa-button", "attendance"));
     actions.append(routeButton("時間割", "unipa-button", "timetable"));
     actions.append(routeButton("成績", "unipa-button", "grades"));
-    actions.append(button("資料DL", "unipa-button", () => openMaterialDialog(state)));
     actions.append(button(collapsed ? "展開" : "折りたたむ", "unipa-button is-primary", () => toggleDashboardCollapsed(state)));
     header.append(titleGroup, actions);
     const tasks = visibleTasks(state);

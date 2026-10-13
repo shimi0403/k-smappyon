@@ -1166,6 +1166,39 @@
     });
   }
 
+  // 授業資料一覧に一括DLボタンを追加する。表頭に授業資料名がある画面のみ。
+  function injectMaterialBulkButton() {
+    if (document.getElementById("unipa-material-bulk")) return;
+    const tables = Array.from(document.querySelectorAll("#funcContent table, .ui-datatable table"));
+    const isMaterialList = tables.some((table) =>
+      Array.from(table.querySelectorAll("thead th")).some((cell) => /授業資料名/.test(cell.textContent || "")));
+    if (!isMaterialList) return;
+    const searchButton = Array.from(document.querySelectorAll("#funcContent button"))
+      .filter((node) => !node.closest("[data-unipa-extension='true']"))
+      .find((node) => String(node.textContent || "").trim() === "検索");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = "unipa-material-bulk";
+    button.className = "ui-button ui-widget ui-state-default ui-corner-all";
+    button.dataset.unipaExtension = "true";
+    button.textContent = "一括DL";
+    button.title = "この一覧の添付資料を順にダウンロードします";
+    button.addEventListener("click", () => {
+      if (button.disabled) return;
+      button.disabled = true;
+      const run = namespace.updateWizard?.downloadMaterials?.([]);
+      if (run?.catch) {
+        run.catch(() => {}).finally(() => { button.disabled = false; });
+      } else if (run?.finally) {
+        run.finally(() => { button.disabled = false; });
+      } else {
+        button.disabled = false;
+      }
+    });
+    if (searchButton?.parentElement) searchButton.insertAdjacentElement("afterend", button);
+    else document.body.append(button);
+  }
+
   function repairDialogControls() {
     document.querySelectorAll(".ui-dialog .ui-dialog-titlebar").forEach((titlebar) => {
       const dialog = titlebar.closest(".ui-dialog");
@@ -1374,6 +1407,7 @@
       expandClassProfileAccordions(currentSettings);
       applyCourseColors(currentSettings);
       markCoursesWithAssignments(currentSettings).catch(() => null);
+      injectMaterialBulkButton();
       applyHeaderLogoReplacement(currentSettings);
       filterAssignmentList(currentSettings);
       applyFunctionHeaderVisibility();

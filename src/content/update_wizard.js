@@ -934,7 +934,12 @@
   async function downloadMaterials(courses) {
     const debug = (message, extra) => namespace.utils.debugLog?.("course-crawl", message, extra);
     const list = (courses || []).map((name) => String(name || "").trim()).filter(Boolean);
-    if (!list.length) return { ok: false, reason: "no-courses" };
+    // 空指定=現在の一覧のみ処理する（一覧内ボタン用）。科目移動は行わない。
+    const targets = list.length ? list : [null];
+    if (!list.length) {
+      const rowsNow = document.querySelectorAll("td.colSizeTitle a").length;
+      if (!rowsNow) return { ok: false, reason: "not-material-list" };
+    }
     try {
       const running = await readState().catch(() => null);
       if (running?.active && running.tabToken === tabToken()) return { ok: false, reason: "wizard実行中" };
@@ -1011,28 +1016,35 @@
         || Array.from(document.querySelectorAll("button"))
           .filter((node) => !node.closest("[data-unipa-extension='true']"))
           .find((node) => String(node.textContent || "").replace(/[\s　]+/g, " ").includes(label)) || null;
-      for (const course of list) {
+      for (const course of targets) {
         if (dlCancelled) break;
         if (/別の画面で操作/.test(String(document.body?.innerText || ""))) {
           debug("DL中止", { reason: "操作無効画面" });
           break;
         }
-        renderDlPanel(`「${course}」へ移動中…`);
-        if (!await gotoCourse(course)) {
-          debug("DLskip", { course, reason: "科目移動失敗" });
-          renderDlPanel(`「${course}」へ移動失敗。次科目へ…`);
-          await wait(1200);
-          continue;
+        if (course) {
+          renderDlPanel(`「${course}」へ移動中…`);
+          if (!await gotoCourse(course)) {
+            debug("DLskip", { course, reason: "科目移動失敗" });
+            renderDlPanel(`「${course}」へ移動失敗。次科目へ…`);
+            await wait(1200);
+            continue;
+          }
+        } else {
+          renderDlPanel("この一覧を処理中…");
         }
-        // 授業資料一覧へ
-        const matButton = findTextButton("授業資料");
-        if (!matButton) {
-          debug("DLskip", { course, reason: "授業資料ボタンなし" });
-          renderDlPanel(`「${course}」に授業資料ボタンなし。次科目へ…`);
-          await wait(1200);
-          continue;
+        // 既に一覧表示中なら授業資料ボタン押下を省略する
+        let preRows = Array.from(document.querySelectorAll("td.colSizeTitle a")).filter((node) => !node.closest("[data-unipa-extension='true']"));
+        if (!preRows.length) {
+          const matButton = findTextButton("授業資料");
+          if (!matButton) {
+            debug("DLskip", { course, reason: "授業資料ボタンなし" });
+            renderDlPanel(`「${course}」に授業資料ボタンなし。次科目へ…`);
+            await wait(1200);
+            continue;
+          }
+          safeClick(matButton);
         }
-        safeClick(matButton);
         let rows = [];
         for (let i = 0; i < 32; i += 1) {
           await wait(250);
