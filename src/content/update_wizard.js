@@ -471,12 +471,6 @@
     return String(value || "").normalize("NFKC").replace(/[\s　]+/g, "").toLowerCase().replace(/^[×✕✖○●〇◎□◇☆★0-9.・:：\-–ー]+/, "");
   }
 
-  // 保存先フォルダ名用に禁止文字を除去する
-  function sanitizeSegment(value) {
-    const cleaned = String(value || "").replace(/[\s　]+/g, "").replace(/[<>:"/\\|?*]/g, "_").slice(0, 60);
-    return cleaned || "未分類";
-  }
-
   // プロファイル手順中の科目巡回。true=遷移・待機のため通常進行を止める。
   // TOP復帰なし。科目表示で取得したら直接次科目リンクを押す。遷移前待機0.5秒。
   // 記録: mapped=対応済み / empty=回答ゼロ。emptyは未対応集合の変化時のみ解除。
@@ -1101,53 +1095,6 @@
         }
         return false;
       };
-      // 添付ファイルを自前取得し、常駐経由で指定名保存する。不可時は偽を返す。
-      const fetchRowFile = async (fileButton, wantTitle, course) => {
-        try {
-          const form = fileButton.closest("form");
-          if (!form) return false;
-          const data = new FormData(form);
-          const hidden = form.querySelector("button.dispNone[type='submit'], input.dispNone[type='submit']");
-          const source = hidden || fileButton;
-          const buttonName = source.getAttribute("name") || source.id;
-          if (buttonName) data.append(buttonName, source.getAttribute("value") || "1");
-          const action = form.getAttribute("action") || location.pathname;
-          const response = await fetch(action, { method: "POST", body: data, credentials: "include" });
-          const contentType = response.headers.get("content-type") || "";
-          if (!response.ok || /text\/html/i.test(contentType)) return false;
-          const blob = await response.blob();
-          if (!blob.size) return false;
-          let filename = "";
-          const disposition = response.headers.get("content-disposition") || "";
-          const match = disposition.match(/filename\*=UTF-8''([^;]+)|filename="([^"]+)"|filename=([^;]+)/i);
-          if (match) {
-            const raw = (match[1] || match[2] || match[3] || "").trim();
-            try {
-              filename = decodeURIComponent(raw);
-            } catch (_error) {
-              filename = raw;
-            }
-          }
-          if (!filename) {
-            const row = fileButton.closest(".tableDownloadRow");
-            filename = String(row?.querySelector(".downLoadCellFilNm")?.textContent || "").replace(/\(.*?\)/g, "").trim() || `${wantTitle}.bin`;
-          }
-          const materialName = sanitizeSegment(wantTitle);
-          const prefix = ["k-smappyon", sanitizeSegment(course || namespace.scanner.getCourseContext?.() || "授業"), materialName].join("/");
-          const buffer = await blob.arrayBuffer();
-          const result = await namespace.storage.sendMessage({
-            type: namespace.constants.messages.downloadFile,
-            prefix,
-            filePrefix: materialName,
-            filename,
-            mime: (blob.type || contentType.split(";")[0] || "").trim(),
-            data: buffer
-          });
-          return Boolean(result?.ok);
-        } catch (_error) {
-          return false;
-        }
-      };
       const findTextButton = (label) => Array.from(document.querySelectorAll("button"))
         .filter((node) => !node.closest("[data-unipa-extension='true']"))
         .find((node) => String(node.textContent || "").trim() === label)
@@ -1308,15 +1255,9 @@
                 await wait(DL_POLL_MS);
               }
             }
-            try {
-              const materialName = sanitizeSegment(wantTitle);
-              const prefix = ["k-smappyon", sanitizeSegment(course || namespace.scanner.getCourseContext?.() || "授業"), materialName].join("/");
-              await namespace.storage.write({ [namespace.constants.storageKeys.dlFolderPrefix]: { prefix, filePrefix: materialName, active: true, updatedAt: new Date().toISOString() } });
-            } catch (_error) {}
             for (const file of files) {
               if (dlCancelled) break;
-              const fetched = await fetchRowFile(file, wantTitle, course);
-              if (!fetched) file.click();
+              file.click();
               downloaded += 1;
               await persist({ done: Array.from(doneTitles), downloaded });
               await wait(2000);

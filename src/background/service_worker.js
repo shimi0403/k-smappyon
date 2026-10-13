@@ -67,42 +67,6 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === REMINDER_ALARM) runReminderCheck();
 });
 
-// 資料一括DLの保存先振分け。k-smappyon/科目/授業資料名/授業資料名_ファイル名へ誘導する。
-// 自サイトのDLのみ対象にする（他サイトへ影響させない）。
-if (chrome.downloads?.onDeterminingFilename) {
-  chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
-    try {
-      const url = String(item?.url || "");
-      const referrer = String(item?.referrer || "");
-      const own = url.startsWith("https://ksmapy.kokugakuin.ac.jp/") || referrer.startsWith("https://ksmapy.kokugakuin.ac.jp/");
-      if (!own) {
-        suggest();
-        return;
-      }
-    } catch (_error) {
-      suggest();
-      return;
-    }
-    read(storageKeys.dlFolderPrefix).then((result) => {
-      const record = result?.[storageKeys.dlFolderPrefix];
-      const prefix = String(record?.prefix || "").replace(/^\/+|\/+$/g, "");
-      if (!record?.active || !prefix || !item?.filename) {
-        suggest();
-        return;
-      }
-      const base = String(item.filename).split(/[\\/]/).pop() || item.filename;
-      const filePrefix = String(record?.filePrefix || "").replace(/^\/+|\/+$/g, "");
-      const name = filePrefix && !base.startsWith(`${filePrefix}_`) ? `${filePrefix}_${base}` : base;
-      console.log("[k-smappyon]", "[download-route]", `${prefix}/${name}`);
-      suggest({ filename: `${prefix}/${name}`, conflictAction: "uniquify" });
-    }).catch(() => {
-      try {
-        suggest();
-      } catch (_error) {}
-    });
-  });
-}
-
 chrome.notifications.onClicked.addListener(async (notificationId) => {
   if (!notificationId.startsWith("unipa-")) return;
   const tab = await findTargetTab();
@@ -130,11 +94,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
 
-  if (message.type === messages.downloadFile) {
-    handleDownloadFile(message).then(sendResponse);
-    return true;
-  }
-
   if (message.type === messages.clearLocalData) {
     chrome.storage.local.remove([
       storageKeys.autosaveEntries,
@@ -155,7 +114,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       storageKeys.timetableEntries,
       storageKeys.gradeEntries,
       storageKeys.courseServerCounts,
-      storageKeys.dlFolderPrefix,
       storageKeys.materialDownload,
       storageKeys.submittedCache,
       storageKeys.questionnaireCourseMap,
@@ -465,27 +423,4 @@ async function runReminderCheck() {
 async function handleDeadlinesUpdated(message) {
   await handleLearningItemsUpdated({ kind: "assignments", entries: message.entries || [] });
   return runReminderCheck();
-}
-
-// 資料バイナリを受取り、指定フォルダ名で保存する。ページDOWNLOAD経由を使わない。
-async function handleDownloadFile(message) {
-  try {
-    const sanitize = (value) => String(value || "").replace(/[<>:"/\\|?*]/g, "_").replace(/^\/+|\/+$/g, "").slice(0, 120);
-    const prefix = String(message.prefix || "").split("/").map(sanitize).filter(Boolean).join("/");
-    const base = String(message.filename || "資料").split(/[\\/]/).pop();
-    const filePrefix = sanitize(message.filePrefix || "");
-    const name = filePrefix && !base.startsWith(`${filePrefix}_`) ? `${filePrefix}_${base}` : base;
-    const buffer = message.data;
-    if (!buffer || !prefix || !chrome.downloads?.download) return { ok: false, reason: "bad-request" };
-    const bytes = buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : Uint8Array.from(buffer);
-    const blob = new Blob([bytes], { type: message.mime || "application/octet-stream" });
-    const url = URL.createObjectURL(blob);
-    try {
-      const id = await chrome.downloads.download({ url, filename: `${prefix}/${name}`, conflictAction: "uniquify", saveAs: false });
-      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_error) {} }, 60000);
-      return { ok: true, id };
-    } finally {}
-  } catch (error) {
-    return { ok: false, reason: error?.message || String(error) };
-  }
 }

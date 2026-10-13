@@ -23,7 +23,6 @@
       bulletinReadItems: "unipa.bulletin.read",
       bulletinEntries: "unipa.bulletin.entries",
       courseServerCounts: "unipa.course.server-counts",
-      dlFolderPrefix: "unipa.dl.folder-prefix",
       materialDownload: "unipa.material.download",
       submittedCache: "submittedCache",
       outageQueue: "unipa.outage.queue",
@@ -155,7 +154,6 @@
       learningItemsUpdated: "UNIPA_LEARNING_ITEMS_UPDATED",
       navigateRoute: "UNIPA_NAVIGATE_ROUTE",
       keepalivePing: "UNIPA_KEEPALIVE_PING",
-      downloadFile: "UNIPA_DOWNLOAD_FILE",
       updateWizardStart: "UNIPA_UPDATE_WIZARD_START",
       updateWizardStop: "UNIPA_UPDATE_WIZARD_STOP"
     }

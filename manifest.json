@@ -7,7 +7,6 @@
   "description": "K-SMAPYⅡの表示改善、学習ダッシュボード、通知、空きコマ、ショートカットを提供する非公式学習支援拡張です。",
   "permissions": [
     "alarms",
-    "downloads",
     "notifications",
     "storage"
   ],
