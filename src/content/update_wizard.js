@@ -1216,16 +1216,25 @@
               .forEach((overlay) => overlay.remove());
             doneTitles.add(wantTitle);
           }
+          // DL後は一覧へ自動復帰するため、まず行の再表示を待つ。戻らない場合のみ手動で戻す。
           let listed = false;
-          for (let retry = 0; retry < 2 && !listed; retry += 1) {
+          for (let i = 0; i < 40; i += 1) {
+            await wait(250);
+            if (document.querySelectorAll("td.colSizeTitle a").length) {
+              listed = true;
+              break;
+            }
+          }
+          if (!listed) {
             const back = findTextButton("授業資料");
-            if (!back) break;
-            safeClick(back);
-            for (let i = 0; i < 40; i += 1) {
-              await wait(250);
-              if (document.querySelectorAll("td.colSizeTitle a").length) {
-                listed = true;
-                break;
+            if (back) {
+              safeClick(back);
+              for (let i = 0; i < 40; i += 1) {
+                await wait(250);
+                if (document.querySelectorAll("td.colSizeTitle a").length) {
+                  listed = true;
+                  break;
+                }
               }
             }
           }
