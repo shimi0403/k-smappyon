@@ -55,18 +55,8 @@ html.unipa-ext-active nav#mainMenu.isFixed {
   top: auto !important;
 }
 
-html.unipa-ext-active.unipa-no-sidebar #mainWrapBottom {
-  grid-template-columns: minmax(0, 1fr) !important;
-}
 html.unipa-ext-active #mainWrapBottom {
   min-height: 0 !important;
-}
-html.unipa-ext-active.unipa-no-sidebar #funcContent {
-  float: none !important;
-  width: 100% !important;
-  max-width: 100% !important;
-  margin-left: 0 !important;
-  margin-right: 0 !important;
 }
 /* Squared UI: extension components use square corners. */
 html.unipa-ext-active .unipa-dashboard,

@@ -347,6 +347,22 @@ async function runKeepalive() {
     return { ok: false, status };
   }
 
+  // 更新案内・資料DLの実行中は並行通信を避ける (ViewState競合による操作無効防止)
+  try {
+    const flow = await read([storageKeys.updateWizard, storageKeys.materialDownload]);
+    const fresh = (state) => state?.active && Number.isFinite(Date.parse(state.updatedAt || "")) &&
+      Date.now() - Date.parse(state.updatedAt || "") < 15 * 60 * 1000;
+    if (fresh(flow[storageKeys.updateWizard]) || fresh(flow[storageKeys.materialDownload])) {
+      const status = await writeKeepaliveStatus({
+        ok: true,
+        state: "待機",
+        detail: "更新案内または資料DLの実行中のため、別画面エラーを避けて通信しませんでした。",
+        method: "公式通知確認"
+      }, null);
+      return { ok: true, status };
+    }
+  } catch (_error) {}
+
   try {
     const result = await chrome.tabs.sendMessage(tab.id, { type: messages.keepalivePing });
     const status = await writeKeepaliveStatus(result, tab);

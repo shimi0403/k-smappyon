@@ -105,9 +105,17 @@
     });
     if (!entries.length) return;
     const settings = await namespace.storage.getSettings();
-    const result = await storageGet([keys.submittedCache, keys.revertedTasks]);
-    const submittedCache = result[keys.submittedCache] || {};
-    const revertedTasks = result[keys.revertedTasks] || {};
+    // 関連キーを一括取得し、下流へ共有する（逐次読書の削減）
+    const snapshot = await storageGet([
+      keys.submittedCache,
+      keys.revertedTasks,
+      keys.questionnaireEntries,
+      keys.questionnaireCourseMap,
+      keys.profileCourseState,
+      keys.timetableEntries
+    ]);
+    const submittedCache = snapshot[keys.submittedCache] || {};
+    const revertedTasks = snapshot[keys.revertedTasks] || {};
 
     entries.forEach((entry) => {
       if (entry.status === "answered" && !revertedTasks[entry.id]) {
@@ -125,32 +133,46 @@
     });
 
     // 絞り込み一覧は部分集合のためID基準で統合する (全件上書きで全体が欠ける不具合の対策)
-    const prevEntries = normalizeStoredList((await storageGet(keys.questionnaireEntries))[keys.questionnaireEntries]);
+    const prevEntries = normalizeStoredList(snapshot[keys.questionnaireEntries]);
     const merged = new Map();
     prevEntries.forEach((item) => {
       if (item?.id) merged.set(item.id, item);
     });
     serializable(entries).forEach((item) => merged.set(item.id, item));
-    const allEntries = Array.from(merged.values());
+    const allEntries = Array.from(merged.values()).slice(-500);
 
     await storageSet({
       [keys.questionnaireEntries]: { entries: allEntries, fetchedAt: nowIso(), source: "current-page" },
       [keys.submittedCache]: submittedCache
     });
-    await learnCourseContext(allEntries);
-    await purgeStudentMappings(allEntries);
-    await carryOverQuestionnaireState(allEntries);
-    await inferQuestionnaireCourses(allEntries);
+    // 共有スナップショット上で順に処理し、書込は最後に集約する
+    const shared = {
+      courseMap: { ...(snapshot[keys.questionnaireCourseMap] || {}) },
+      state: snapshot[keys.profileCourseState] || {},
+      courses: normalizeStoredList(snapshot[keys.timetableEntries]),
+      mapDirty: false,
+      entriesDirty: false
+    };
+    shared.seen = { ...(shared.state.seen || {}) };
+    learnCourseContext(allEntries, shared);
+    purgeStudentMappings(allEntries, shared);
+    carryOverQuestionnaireState(allEntries, shared);
+    inferQuestionnaireCourses(allEntries, shared);
+    const writes = {};
+    if (shared.mapDirty) writes[keys.questionnaireCourseMap] = shared.courseMap;
+    writes[keys.profileCourseState] = { ...(shared.state || {}), seen: shared.trimmedSeen, updatedAt: new Date().toISOString() };
+    if (shared.entriesDirty) {
+      writes[keys.questionnaireEntries] = { entries: serializable(allEntries), fetchedAt: nowIso(), source: "current-page" };
+    }
+    await storageSet(writes);
     await notifyLearningItems("questionnaires", entries, settings);
   }
 
   // 学生向けの既存対応を破棄する (文脈学習で誤紐付けされた分の一掃)
-  async function purgeStudentMappings(allEntries) {
-    const keys = namespace.constants.storageKeys;
+  function purgeStudentMappings(allEntries, shared) {
+    const courseMap = shared?.courseMap || {};
     const targets = (allEntries || []).filter(isStudentEntry);
     if (!targets.length) return;
-    const stored = await storageGet(keys.questionnaireCourseMap);
-    const courseMap = { ...(stored[keys.questionnaireCourseMap] || {}) };
     let purged = 0;
     targets.forEach((entry) => {
       if (courseMap[entry.id]) {
@@ -160,16 +182,14 @@
     });
     if (!purged) return;
     namespace.utils.debugLog?.("dashboard", "学生向け対応を除外", { purged });
-    await storageSet({ [keys.questionnaireCourseMap]: courseMap });
+    if (shared) shared.mapDirty = true;
   }
 
   // 科目文脈のある画面では、その場で対応表へ記録する。文脈は正として上書きする。
-  async function learnCourseContext(allEntries) {
-    const keys = namespace.constants.storageKeys;
+  function learnCourseContext(allEntries, shared) {
     const course = namespace.scanner.getCourseContext?.();
     if (!course) return;
-    const stored = await storageGet(keys.questionnaireCourseMap);
-    const courseMap = { ...(stored[keys.questionnaireCourseMap] || {}) };
+    const courseMap = shared?.courseMap || {};
     let purged = 0;
     Object.keys(courseMap).forEach((id) => {
       if (/ui-button/i.test(String(courseMap[id] || ""))) {
@@ -188,18 +208,15 @@
     });
     if (!added && !purged) return;
     namespace.utils.debugLog?.("dashboard", "文脈で対応表を更新", { course, added, purged });
-    await storageSet({ [keys.questionnaireCourseMap]: courseMap });
+    if (shared) shared.mapDirty = true;
   }
 
   // 既見アンケートとの部分一致・定期配信の継承。新規IDでも同一件名なら旧状態を引き継ぎ、
   // 他科目のmarkに波及させない。seen登録簿は profileCourseState.seen に保持する。
-  async function carryOverQuestionnaireState(allEntries) {
-    const keys = namespace.constants.storageKeys;
+  function carryOverQuestionnaireState(allEntries, shared) {
     const normalize = normalizeKey;
-    const stored = await storageGet([keys.questionnaireCourseMap, keys.profileCourseState]);
-    const courseMap = { ...(stored[keys.questionnaireCourseMap] || {}) };
-    const state = stored[keys.profileCourseState] || {};
-    const seen = { ...(state.seen || {}) };
+    const courseMap = shared?.courseMap || {};
+    const seen = shared?.seen || {};
     let inherited = 0;
     (allEntries || []).forEach((entry) => {
       if (!entry?.id || courseMap[entry.id] || isStudentEntry(entry)) return;
@@ -237,25 +254,25 @@
     const seenIds = Object.keys(seen).slice(-40);
     const trimmed = {};
     seenIds.forEach((id) => { trimmed[id] = seen[id]; });
-    await storageSet({ [keys.profileCourseState]: { ...(state || {}), seen: trimmed, updatedAt: new Date().toISOString() } });
+    if (shared) {
+      shared.trimmedSeen = trimmed;
+      if (inherited) shared.mapDirty = true;
+    }
     if (!inherited) return;
     namespace.utils.debugLog?.("dashboard", "既見から対応を継承", { inherited });
-    await storageSet({ [keys.questionnaireCourseMap]: courseMap });
   }
 
   // 題名末の（）名と履修授業カードの担当教員を突合し、科目を自動推定する。
   // 学習済み対応表は優先し、推定分のみ {ID: 科目名} で追記する。
-  async function inferQuestionnaireCourses(entries) {
-    const keys = namespace.constants.storageKeys;
+  function inferQuestionnaireCourses(entries, shared) {
     const normalize = normalizeKey;
     const isOrgName = (name) => /(事務課|事務部|センター|課|部|室|委員会|事務室|サポート)/.test(name);
     const targets = (entries || []).filter((entry) =>
       entry?.id && entry?.title && !isStudentEntry(entry) && ["unanswered", "in_progress"].includes(entry.status));
     if (!targets.length) return;
-    const stored = await storageGet([keys.timetableEntries, keys.questionnaireCourseMap]);
-    const courses = normalizeStoredList(stored[keys.timetableEntries]).filter((course) =>
+    const courses = (shared?.courses || []).filter((course) =>
       course?.title && (course.values?.担当 || (course.source === "course-card" && (course.cells || []).length >= 4)));
-    const courseMap = { ...(stored[keys.questionnaireCourseMap] || {}) };
+    const courseMap = shared?.courseMap || {};
     namespace.utils.debugLog?.("dashboard", "科目推定の材料", {
       targets: targets.length,
       courses: courses.length,
@@ -293,8 +310,10 @@
     });
     if (!added) return;
     namespace.utils.debugLog?.("dashboard", `アンケート科目推定 ${added}件`);
-    await storageSet({ [keys.questionnaireCourseMap]: courseMap });
-    await storageSet({ [keys.questionnaireEntries]: { entries: serializable(entries), fetchedAt: nowIso(), source: "current-page" } });
+    if (shared) {
+      shared.mapDirty = true;
+      shared.entriesDirty = true;
+    }
   }
 
   // アンケート回答画面: 設問を抽出し、一覧キャッシュの同名件名へ紐付ける。
@@ -329,6 +348,11 @@
       const result = await storageGet(keys.assignmentDetails);
       const details = result[keys.assignmentDetails] || {};
       details[detail.id] = detail;
+      // 無制限増殖の防止。上限100件で古い記録から整理する。
+      const ids = Object.keys(details);
+      if (ids.length > 100) {
+        ids.slice(0, ids.length - 100).forEach((id) => { delete details[id]; });
+      }
       await storageSet({ [keys.assignmentDetails]: details });
     }
     namespace.submissionValidator?.render?.();
@@ -359,6 +383,14 @@
       merged[item.course] = record;
     });
     namespace.utils.debugLog?.("dashboard", "公式残り件数を記録", { courses: counts.length });
+    // 無制限増殖の防止。上限30科目で古い記録から整理する。
+    const names = Object.keys(merged);
+    if (names.length > 30) {
+      names
+        .sort((a, b) => String(merged[a]?.fetchedAt || "") < String(merged[b]?.fetchedAt || "") ? -1 : 1)
+        .slice(0, names.length - 30)
+        .forEach((name) => { delete merged[name]; });
+    }
     await storageSet({ [keys.courseServerCounts]: merged });
   }
 

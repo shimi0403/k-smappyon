@@ -212,7 +212,12 @@
       setTimeout(() => readState().then((fresh) => next(fresh || state)).catch(() => null), TRANSITION_UNLOCK_MS);
       return;
     }
-    lockTransition();
+    // ロック取得失敗は再試行する (戻り値無視の二重進行を防ぐ)
+    if (!lockTransition()) {
+      namespace.utils.debugLog?.("wizard", "次へ待機", { reason: "遷移中" });
+      setTimeout(() => readState().then((fresh) => next(fresh || state)).catch(() => null), TRANSITION_UNLOCK_MS);
+      return;
+    }
     let ownsLock = true;
     try {
       const steps = stepsOf(state);
@@ -364,6 +369,18 @@
     transitionPending = false;
     clearTimeout(autoAdvanceTimer);
     clearTimeout(scanTimer);
+
+    // 資料DL実行中は開始しない (並行遷移による操作無効防止)
+    try {
+      const dlKey = namespace.constants.storageKeys.materialDownload;
+      const dlStored = await namespace.storage.read(dlKey).catch(() => null);
+      const dl = dlStored?.[dlKey];
+      if (dl?.active && dl.tabToken === token &&
+          Date.now() - Date.parse(dl.updatedAt || "") < DL_STATE_TTL_MS) {
+        namespace.utils.debugLog?.("wizard", "起動抑止", { reason: "download実行中" });
+        return { ok: false, reason: "download-running" };
+      }
+    } catch (_error) {}
 
     const { steps } = await resolveSteps();
     if (!steps.length) {
@@ -709,9 +726,20 @@
   }
 
   // 巡回終了時は次手順へ進める (終了のまま放置すると再tickの空転になる)
-  // 停滞計数: 移動成功・手順外遷移・進行で0に戻る。再読込で消える (module保持)。
-  // 同一stepIndexのまま5回連続で進捗なしなら自動中止する。
-  let profileNoProgress = 0;
+  // 停滞計数: 移動成功・手順外遷移・進行で0に戻る。再読込で消えないようsession保持。
+  const NO_PROGRESS_KEY = "unipa.profile.no-progress";
+  const getNoProgress = () => {
+    try {
+      return Number(sessionStorage.getItem(NO_PROGRESS_KEY) || 0) || 0;
+    } catch (_error) {
+      return 0;
+    }
+  };
+  const setNoProgress = (count) => {
+    try {
+      sessionStorage.setItem(NO_PROGRESS_KEY, String(count));
+    } catch (_error) {}
+  };
   let lastCandidateSig = "";
   async function finishProfileTick(state) {
     // 古いtimer由来の陳腐stateで動かさない。最新を読んで非activeなら即 return (完了後の空転防止)。
@@ -728,7 +756,7 @@
     }
     if (currentStep(fresh)?.route !== "profile") {
       namespace.utils.debugLog?.("course-crawl", "待機", { reason: "手順外", step: currentStep(fresh)?.route });
-      profileNoProgress = 0;
+      setNoProgress(0);
       return;
     }
     let moved = false;
@@ -738,7 +766,7 @@
       namespace.utils.debugLog?.("course-crawl", "tick失敗", { message: error?.message || String(error) });
     }
     if (moved) {
-      profileNoProgress = 0;
+      setNoProgress(0);
       return;
     }
     const before = Number(fresh.stepIndex || 0);
@@ -752,15 +780,16 @@
       after = await readState();
     } catch (_error) {}
     if (after && Number(after.stepIndex || 0) === before && after.active) {
-      profileNoProgress += 1;
-      namespace.utils.debugLog?.("course-crawl", "進行なし", { count: profileNoProgress });
-      if (profileNoProgress >= 5) {
+      const count = getNoProgress() + 1;
+      setNoProgress(count);
+      namespace.utils.debugLog?.("course-crawl", "進行なし", { count });
+      if (count >= 5) {
         clearActiveFlag();
         await writeState({ ...after, active: false, stoppedAt: new Date().toISOString(), stopReason: "profile-stall" }).catch(() => null);
         render({ ...after, active: false }, "クラスプロファイルの確認が進まないため中止しました。手動で移動して「確認して次へ」を押してください。", true);
       }
     } else {
-      profileNoProgress = 0;
+      setNoProgress(0);
     }
   }
 

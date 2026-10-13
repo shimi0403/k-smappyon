@@ -1092,80 +1092,6 @@
     toggler.querySelector(".ui-icon")?.classList.toggle("ui-icon-minusthick", nextVisible);
   }
 
-  function auditHiddenElements(scope) {
-    const root = scope || document;
-    const seen = new Map();
-    const collect = (list) => {
-      Array.from(list || []).forEach((element) => {
-        if (!element || seen.has(element)) return;
-        seen.set(element, {
-          tag: String(element.tagName || "").toLowerCase(),
-          id: element.id || "",
-          hiddenAttr: Boolean(element.hasAttribute?.("hidden")),
-          helperHidden: Boolean(element.classList?.contains("ui-helper-hidden")),
-          ours: Boolean(element.classList?.contains(HIDDEN_CLASS)),
-          reason: element.dataset?.unipaHiddenReason || "",
-          inlineDisplayNone: element.style?.display === "none",
-          text: String(element.innerText || element.textContent || "").replace(/[\s　]+/g, " ").trim().slice(0, 40)
-        });
-      });
-    };
-    collect(root.querySelectorAll?.("[hidden], .ui-helper-hidden, .unipa-user-hidden"));
-    collect(Array.from(root.querySelectorAll?.("[style]") || []).filter((element) => element.style?.display === "none"));
-    return Array.from(seen.values())
-      .filter((entry) => entry.hiddenAttr || entry.helperHidden || entry.ours || entry.inlineDisplayNone)
-      .slice(0, 60);
-  }
-
-  function auditTabWhitespace() {
-    const extActive = document.documentElement?.classList.contains("unipa-ext-active") === true;
-    const boxOf = (style) => ({
-      top: style.paddingTop,
-      right: style.paddingRight,
-      bottom: style.paddingBottom,
-      left: style.paddingLeft
-    });
-    const marginOf = (style) => ({
-      top: style.marginTop,
-      right: style.marginRight,
-      bottom: style.marginBottom,
-      left: style.marginLeft
-    });
-    return Array.from(document.querySelectorAll(".ui-tabs")).map((tabs, index) => {
-      const container = tabs.querySelector(":scope > .ui-tabs-panels");
-      const containerStyle = container ? getComputedStyle(container) : null;
-      const containerPadding = containerStyle ? boxOf(containerStyle) : null;
-      const containerMargin = containerStyle ? marginOf(containerStyle) : null;
-      const panels = container ? Array.from(container.querySelectorAll(":scope > .ui-tabs-panel")) : [];
-      const panelInfos = panels.map((panel) => {
-        const style = getComputedStyle(panel);
-        const hidden = Boolean(panel.hidden) || panel.classList.contains("ui-helper-hidden") || style.display === "none";
-        return {
-          id: panel.id || "",
-          hidden,
-          padding: boxOf(style),
-          margin: marginOf(style)
-        };
-      });
-      const visible = panelInfos.filter((panel) => !panel.hidden);
-      const allZero = (paddings) => ["top", "right", "bottom", "left"].every((side) => paddings[side] === "0px");
-      const trimmed = extActive
-        && (!containerPadding || allZero(containerPadding))
-        && visible.every((panel) => allZero(panel.padding));
-      return {
-        index,
-        tabsId: tabs.id || "",
-        extActive,
-        containerPadding,
-        containerMargin,
-        totalPanels: panelInfos.length,
-        visiblePanels: visible.length,
-        panels: panelInfos,
-        trimmed
-      };
-    });
-  }
-
   // 授業資料一覧のページネータ（一括DLは列保存の横）。表頭に授業資料名がある画面のみ。既定OFF。
   function injectMaterialBulkButton() {
     if (currentSettings?.materialBulkDownloadEnabled !== true) {
@@ -1506,11 +1432,25 @@
     startMaintenanceTimer();
     applyNow();
     if (!observer && document.documentElement) {
-      observer = new MutationObserver(() => {
-        if (!applying) scheduleApply();
+      observer = new MutationObserver((mutations) => {
+        if (!applying && !mutationsEveryExtension(mutations)) scheduleApply();
       });
       observeDocument();
     }
+  }
+
+  // 自身の挿入による再適用連鎖を抑止する
+  function mutationsEveryExtension(mutations) {
+    return (mutations || []).every((mutation) => {
+      if (mutation.type === "childList") {
+        const nodes = [...(mutation.addedNodes || []), ...(mutation.removedNodes || [])];
+        if (!nodes.length) return true;
+        return nodes.every((node) => node.nodeType !== 1 ||
+          node.closest?.("[data-unipa-extension='true'], #unipa-update-wizard, #unipa-material-download, #unipa-material-group-dialog"));
+      }
+      const target = mutation.target?.nodeType === 1 ? mutation.target : mutation.target?.parentElement;
+      return Boolean(target?.closest?.("[data-unipa-extension='true'], #unipa-update-wizard, #unipa-material-download, #unipa-material-group-dialog"));
+    });
   }
 
   function applySettings(settings) {
@@ -1560,6 +1500,6 @@
     observer = null;
   }
 
-  namespace.pageEnhancer = { applySettings, stop, restoreOriginalUi, auditTabWhitespace, auditHiddenElements };
+  namespace.pageEnhancer = { applySettings, stop, restoreOriginalUi };
   globalThis.UnipaExt = namespace;
 })();
