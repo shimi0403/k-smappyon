@@ -67,7 +67,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === REMINDER_ALARM) runReminderCheck();
 });
 
-// 資料一括DLの保存先振分け。k-smappyon/科目/グループ/へ誘導する。
+// 資料一括DLの保存先振分け。k-smappyon/科目/授業資料名/授業資料名_ファイル名へ誘導する。
 if (chrome.downloads?.onDeterminingFilename) {
   chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
     read(storageKeys.dlFolderPrefix).then((result) => {
@@ -78,7 +78,9 @@ if (chrome.downloads?.onDeterminingFilename) {
         return;
       }
       const base = String(item.filename).split(/[\\/]/).pop() || item.filename;
-      suggest({ filename: `${prefix}/${base}`, conflictAction: "uniquify" });
+      const filePrefix = String(record?.filePrefix || "").replace(/^\/+|\/+$/g, "");
+      const name = filePrefix && !base.startsWith(`${filePrefix}_`) ? `${filePrefix}_${base}` : base;
+      suggest({ filename: `${prefix}/${name}`, conflictAction: "uniquify" });
     }).catch(() => {
       try {
         suggest();

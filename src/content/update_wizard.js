@@ -940,6 +940,7 @@
   async function downloadMaterials(courses, options = {}) {
     const debug = (message, extra) => namespace.utils.debugLog?.("course-crawl", message, extra);
     const groupFilter = Array.isArray(options.groups) ? options.groups.map((name) => String(name || "")) : null;
+    const materialFilter = Array.isArray(options.materials) ? options.materials.map((name) => String(name || "")) : null;
     const list = (courses || []).map((name) => String(name || "").trim()).filter(Boolean);
     // 空指定=現在の一覧のみ処理する（一覧内ボタン用）。科目移動は行わない。
     const targets = list.length ? list : [null];
@@ -1060,7 +1061,12 @@
         }
         debug("DL行", { course, rows: rows.length });
         const rowGroup = (link) => String(link.closest("tr")?.querySelector("td:first-child")?.textContent || "").replace(/[\s　]+/g, " ").trim() || "未分類";
-        const queue = rows.filter((link) => !groupFilter || groupFilter.includes(rowGroup(link)));
+        const queue = rows.filter((link) => {
+          if (materialFilter) {
+            return materialFilter.includes(String(link.textContent || "").replace(/[\s　]+/g, " ").trim());
+          }
+          return !groupFilter || groupFilter.includes(rowGroup(link));
+        });
         debug("DL対象", { course, queue: queue.length });
         for (let index = 0; index < queue.length; index += 1) {
           if (dlCancelled) break;
@@ -1097,10 +1103,11 @@
                 !node.closest(".dispNone") && !node.classList.contains("dispNone") && node.querySelector(".fa-download"));
               if (files.length) break;
             }
-            // 保存先フォルダを通知する (k-smappyon/科目/グループ)。service workerが振り分ける。
+            // 保存先フォルダと接頭辞を通知する (k-smappyon/科目/授業資料名/授業資料名_ファイル名)。service workerが振り分ける。
             try {
-              const prefix = ["k-smappyon", sanitizeSegment(course || namespace.scanner.getCourseContext?.() || "授業"), sanitizeSegment(wantGroup)].join("/");
-              await namespace.storage.write({ [namespace.constants.storageKeys.dlFolderPrefix]: { prefix, active: true, updatedAt: new Date().toISOString() } });
+              const materialName = sanitizeSegment(wantTitle);
+              const prefix = ["k-smappyon", sanitizeSegment(course || namespace.scanner.getCourseContext?.() || "授業"), materialName].join("/");
+              await namespace.storage.write({ [namespace.constants.storageKeys.dlFolderPrefix]: { prefix, filePrefix: materialName, active: true, updatedAt: new Date().toISOString() } });
             } catch (_error) {}
             for (const file of files) {
               if (dlCancelled) break;

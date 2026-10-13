@@ -1191,42 +1191,43 @@
     });
   }
 
-  // 資料グループ選択ダイアログ。行の第1セルから候補を作る。
+  // 資料名選択ダイアログ。行の授業資料名から候補を作る。
   function openMaterialGroupDialog() {
     document.getElementById("unipa-material-group-dialog")?.remove();
     const seen = new Map();
     document.querySelectorAll("td.colSizeTitle a").forEach((link) => {
       if (link.closest("[data-unipa-extension='true']")) return;
+      const title = String(link.textContent || "").replace(/[\s　]+/g, " ").trim();
+      if (!title || seen.has(title)) return;
       const row = link.closest("tr");
-      const group = String(row?.querySelector("td:first-child")?.textContent || "").replace(/[\s　]+/g, " ").trim() || "未分類";
-      if (!seen.has(group)) seen.set(group, 0);
-      seen.set(group, seen.get(group) + 1);
+      const group = String(row?.querySelector("td:first-child")?.textContent || "").replace(/[\s　]+/g, " ").trim();
+      seen.set(title, group);
     });
-    const groups = Array.from(seen.keys());
+    const titles = Array.from(seen.keys());
     const root = document.createElement("div");
     root.id = "unipa-material-group-dialog";
     root.dataset.unipaExtension = "true";
     root.setAttribute("role", "dialog");
-    root.setAttribute("aria-label", "ダウンロードする資料グループの選択");
+    root.setAttribute("aria-label", "ダウンロードする授業資料の選択");
     const body = document.createElement("div");
     body.className = "unipa-material-group-dialog__body";
     const heading = document.createElement("strong");
-    heading.textContent = "DLする資料グループ";
+    heading.textContent = "DLする授業資料";
     body.append(heading);
     const note = document.createElement("p");
-    note.textContent = "選択グループの資料を「k-smappyon/科目/グループ」フォルダに分けて保存します。複数保存の許可を求められたら許可してください。";
+    note.textContent = "選択資料を「k-smappyon/科目/授業資料名」フォルダに分け、「授業資料名_ファイル名」で保存します。複数保存の許可を求められたら許可してください。";
     body.append(note);
     const list = document.createElement("div");
     list.className = "unipa-material-group-dialog__list";
-    const boxes = groups.map((group) => {
+    const boxes = titles.map((title) => {
       const item = document.createElement("label");
       item.className = "unipa-material-group-dialog__item";
       const box = document.createElement("input");
       box.type = "checkbox";
       box.checked = true;
-      box.value = group;
+      box.value = title;
       const caption = document.createElement("span");
-      caption.textContent = `${group}（${seen.get(group)}件）`;
+      caption.textContent = seen.get(title) ? `${title}（${seen.get(title)}）` : title;
       item.append(box, caption);
       list.append(item);
       return box;
@@ -1248,7 +1249,7 @@
       if (!selected.length) return;
       root.remove();
       try {
-        const run = namespace.updateWizard?.downloadMaterials?.([], { groups: selected });
+        const run = namespace.updateWizard?.downloadMaterials?.([], { materials: selected });
         if (run?.catch) run.catch((error) => console.error("[k-smappyon] material download failed", error));
       } catch (error) {
         console.error("[k-smappyon] material download failed", error);
