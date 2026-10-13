@@ -15,7 +15,7 @@
   let autoAdvanceTimer = null;
   let transitionPending = false;
   const SCAN_DELAY_MS = 0;
-  const AUTO_ADVANCE_DELAY_MS = 350;
+  const AUTO_ADVANCE_DELAY_MS = 250;
   const TRANSITION_UNLOCK_MS = 600;
   const NAVIGATE_TIMEOUT_MS = 3000;
   const FRESH_CACHE_MS = 10 * 60 * 1000;
@@ -473,7 +473,7 @@
       await writeState({ ...state, lastNavIndex: index, lastNavAt: Date.now(), navStuck, unknownAttempts: attempts, updatedAt: new Date().toISOString() });
       if (attempts <= 3) {
         render(state, "画面を確認しています。");
-        setTimeout(() => resume().catch(() => null), 3000);
+        setTimeout(() => resume().catch(() => null), 2000);
         return;
       }
     } else {
@@ -872,7 +872,7 @@
               debug("直行失敗", { at: "portal経由" });
               return false;
             }
-            await wait(1000);
+            await wait(600);
           }
           const control = namespace.pageContext?.findControlByText?.(["クラスプロファイル", "クラスプロファイルトップ"]);
           if (!control) {
@@ -884,7 +884,7 @@
           } else {
             safeClick(control);
           }
-          await wait(1000);
+          await wait(600);
         }
         // 科目リンク押下（最大8秒待機）
         const want = normalizeCourseName(course);
@@ -904,7 +904,7 @@
               break;
             }
           }
-          await wait(250);
+          await wait(100);
         }
         if (!moved) {
           debug("直行失敗", { at: "科目リンク", course });
@@ -912,7 +912,7 @@
         }
         // 回答行の安定待機（最大8秒）→行リンク押下
         for (let i = 0; i < 32; i += 1) {
-          await wait(250);
+          await wait(100);
           const link = findAnswerLink();
           if (link) {
             debug("直行", { course });

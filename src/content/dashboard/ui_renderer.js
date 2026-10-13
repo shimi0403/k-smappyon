@@ -115,7 +115,7 @@
       return false;
     }
     if (!element?.isConnected) return false;
-    directNavigationLockedUntil = now + 3200;
+    directNavigationLockedUntil = now + 2000;
     element.click();
     return true;
   }
@@ -332,7 +332,7 @@
           announceNavigation("画面を移動中です。連続操作せず、そのままお待ちください。", "info");
           return;
         }
-        directNavigationLockedUntil = now + 3200;
+        directNavigationLockedUntil = now + 2000;
         if (readEnabled && !read) await markNoticeRead(state, item, true);
         if (item.sourceElement?.isConnected) item.sourceElement.click();
       };
