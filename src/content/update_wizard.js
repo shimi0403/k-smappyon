@@ -1007,7 +1007,10 @@
       };
       const findTextButton = (label) => Array.from(document.querySelectorAll("button"))
         .filter((node) => !node.closest("[data-unipa-extension='true']"))
-        .find((node) => String(node.textContent || "").trim() === label) || null;
+        .find((node) => String(node.textContent || "").trim() === label)
+        || Array.from(document.querySelectorAll("button"))
+          .filter((node) => !node.closest("[data-unipa-extension='true']"))
+          .find((node) => String(node.textContent || "").replace(/[\s　]+/g, " ").includes(label)) || null;
       for (const course of list) {
         if (dlCancelled) break;
         if (/別の画面で操作/.test(String(document.body?.innerText || ""))) {
@@ -1017,12 +1020,16 @@
         renderDlPanel(`「${course}」へ移動中…`);
         if (!await gotoCourse(course)) {
           debug("DLskip", { course, reason: "科目移動失敗" });
+          renderDlPanel(`「${course}」へ移動失敗。次科目へ…`);
+          await wait(1200);
           continue;
         }
         // 授業資料一覧へ
         const matButton = findTextButton("授業資料");
         if (!matButton) {
           debug("DLskip", { course, reason: "授業資料ボタンなし" });
+          renderDlPanel(`「${course}」に授業資料ボタンなし。次科目へ…`);
+          await wait(1200);
           continue;
         }
         safeClick(matButton);
