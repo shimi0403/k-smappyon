@@ -68,8 +68,21 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 // 資料一括DLの保存先振分け。k-smappyon/科目/授業資料名/授業資料名_ファイル名へ誘導する。
+// 自サイトのDLのみ対象にする（他サイトへ影響させない）。
 if (chrome.downloads?.onDeterminingFilename) {
   chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+    try {
+      const url = String(item?.url || "");
+      const referrer = String(item?.referrer || "");
+      const own = url.startsWith("https://ksmapy.kokugakuin.ac.jp/") || referrer.startsWith("https://ksmapy.kokugakuin.ac.jp/");
+      if (!own) {
+        suggest();
+        return;
+      }
+    } catch (_error) {
+      suggest();
+      return;
+    }
     read(storageKeys.dlFolderPrefix).then((result) => {
       const record = result?.[storageKeys.dlFolderPrefix];
       const prefix = String(record?.prefix || "").replace(/^\/+|\/+$/g, "");
