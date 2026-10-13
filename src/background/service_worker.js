@@ -130,6 +130,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
 
+  if (message.type === messages.downloadFile) {
+    handleDownloadFile(message).then(sendResponse);
+    return true;
+  }
+
   if (message.type === messages.clearLocalData) {
     chrome.storage.local.remove([
       storageKeys.autosaveEntries,
@@ -151,6 +156,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       storageKeys.gradeEntries,
       storageKeys.courseServerCounts,
       storageKeys.dlFolderPrefix,
+      storageKeys.materialDownload,
       storageKeys.submittedCache,
       storageKeys.questionnaireCourseMap,
       storageKeys.outageQueue,
@@ -459,4 +465,27 @@ async function runReminderCheck() {
 async function handleDeadlinesUpdated(message) {
   await handleLearningItemsUpdated({ kind: "assignments", entries: message.entries || [] });
   return runReminderCheck();
+}
+
+// 資料バイナリを受取り、指定フォルダ名で保存する。ページDOWNLOAD経由を使わない。
+async function handleDownloadFile(message) {
+  try {
+    const sanitize = (value) => String(value || "").replace(/[<>:"/\\|?*]/g, "_").replace(/^\/+|\/+$/g, "").slice(0, 120);
+    const prefix = String(message.prefix || "").split("/").map(sanitize).filter(Boolean).join("/");
+    const base = String(message.filename || "資料").split(/[\\/]/).pop();
+    const filePrefix = sanitize(message.filePrefix || "");
+    const name = filePrefix && !base.startsWith(`${filePrefix}_`) ? `${filePrefix}_${base}` : base;
+    const buffer = message.data;
+    if (!buffer || !prefix || !chrome.downloads?.download) return { ok: false, reason: "bad-request" };
+    const bytes = buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : Uint8Array.from(buffer);
+    const blob = new Blob([bytes], { type: message.mime || "application/octet-stream" });
+    const url = URL.createObjectURL(blob);
+    try {
+      const id = await chrome.downloads.download({ url, filename: `${prefix}/${name}`, conflictAction: "uniquify", saveAs: false });
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_error) {} }, 60000);
+      return { ok: true, id };
+    } finally {}
+  } catch (error) {
+    return { ok: false, reason: error?.message || String(error) };
+  }
 }
