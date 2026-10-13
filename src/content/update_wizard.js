@@ -913,6 +913,7 @@
   // 資料一括DL。選択科目を巡回し、行→詳細→添付確認→ファイルDLを順次実行する。
   const DL_ID = "unipa-material-download";
   let dlCancelled = false;
+  let dlExpired = false;
 
   function renderDlPanel(message, done = false, count = 0) {
     document.getElementById(DL_ID)?.remove();
@@ -954,6 +955,7 @@
     } catch (_error) {}
     if (!lockTransition()) return { ok: false, reason: "遷移中" };
     dlCancelled = false;
+    dlExpired = false;
     markActiveFlag();
     let downloaded = 0;
     try {
@@ -1026,8 +1028,17 @@
           .find((node) => String(node.textContent || "").replace(/[\s　]+/g, " ").includes(label)) || null;
       for (const course of targets) {
         if (dlCancelled) break;
-        if (/別の画面で操作/.test(String(document.body?.innerText || ""))) {
+        const bodyNow = String(document.body?.innerText || "");
+        if (/別の画面で操作/.test(bodyNow)) {
           debug("DL中止", { reason: "操作無効画面" });
+          break;
+        }
+        // 取得後の確定ログアウト画面では中断する（閉じて再ログインが必要）
+        if (/自動的にログアウト/.test(bodyNow)) {
+          debug("DL中止", { reason: "セッション切れ" });
+          renderDlPanel("セッション切れ画面のため中断。この画面を閉じて再ログインしてください。", true, downloaded);
+          dlExpired = true;
+          dlCancelled = true;
           break;
         }
         if (course) {
@@ -1116,6 +1127,14 @@
               await wait(3000);
             }
             debug("DL取得", { course, rowTitle, files: files.length });
+            // ファイル一覧ダイアログを×で閉じてから一覧へ戻る（開いたままだと次行へ進めない）
+            const fileDialog = Array.from(document.querySelectorAll(".ui-dialog"))
+              .find((dialog) => /ファイル一覧/.test(dialog.textContent || ""));
+            const closer = fileDialog?.querySelector(".ui-dialog-titlebar-close");
+            if (closer) {
+              closer.click();
+              await wait(800);
+            }
           }
           // 一覧へ戻る。失敗時は再試行せず次行へ（行再特定で復帰する）
           const back = findTextButton("授業資料");
@@ -1130,7 +1149,7 @@
           }
         }
       }
-      renderDlPanel(dlCancelled ? "中止しました。" : `完了。${downloaded}件をダウンロードしました。`, true, downloaded);
+      if (!dlExpired) renderDlPanel(dlCancelled ? "中止しました。" : `完了。${downloaded}件をダウンロードしました。`, true, downloaded);
       debug("DL完了", { downloaded, cancelled: dlCancelled });
       return { ok: true, downloaded, cancelled: dlCancelled };
     } catch (error) {
