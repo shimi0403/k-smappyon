@@ -944,6 +944,7 @@
 
   // DL実行状態。遷移で文脈が死ぬためstorageに保持し、再読込後に再開する。
   const DL_STATE_TTL_MS = 10 * 60 * 1000;
+  const DL_POLL_MS = 100;
   let dlRunning = false;
 
   async function readDlState() {
@@ -1068,7 +1069,7 @@
           if (route !== "portal") {
             const via = await namespace.pageContext?.activateRoute?.("portal");
             if (!via?.ok) return false;
-            await wait(1000);
+            await wait(500);
           }
           const control = namespace.pageContext?.findControlByText?.(["クラスプロファイル", "クラスプロファイルトップ"]);
           if (!control) {
@@ -1077,7 +1078,7 @@
           } else {
             safeClick(control);
           }
-          await wait(1000);
+          await wait(500);
         }
         for (let i = 0; i < 32; i += 1) {
           if (dlCancelled) return false;
@@ -1089,14 +1090,14 @@
             if (anchor) {
               safeClick(anchor);
               for (let j = 0; j < 32; j += 1) {
-                await wait(250);
+                await wait(DL_POLL_MS);
                 const now = namespace.scanner.getCourseContext?.() || "";
                 if (now && normalizeCourseName(now) === want) return true;
               }
               return false;
             }
           }
-          await wait(250);
+          await wait(DL_POLL_MS);
         }
         return false;
       };
@@ -1133,7 +1134,7 @@
           if (!await gotoCourse(course)) {
             debug("DLskip", { course, reason: "科目移動失敗" });
             renderDlPanel(`「${course}」へ移動失敗。次科目へ…`);
-            await wait(1200);
+            await wait(600);
             await persist({ courseIndex: courseIndex + 1, downloaded });
             continue;
           }
@@ -1146,7 +1147,7 @@
           if (!matButton) {
             debug("DLskip", { course, reason: "授業資料ボタンなし" });
             renderDlPanel(`「${course}」に授業資料ボタンなし。次科目へ…`);
-            await wait(1200);
+            await wait(600);
             await persist({ courseIndex: courseIndex + 1, downloaded });
             continue;
           }
@@ -1154,7 +1155,7 @@
         }
         let rows = [];
         for (let i = 0; i < 32; i += 1) {
-          await wait(250);
+          await wait(DL_POLL_MS);
           rows = Array.from(document.querySelectorAll("td.colSizeTitle a")).filter((node) => !node.closest("[data-unipa-extension='true']"));
           if (rows.length) break;
         }
@@ -1169,14 +1170,14 @@
         const failedTitles = new Map();
         const syncToList = async () => {
           for (let i = 0; i < 32; i += 1) {
-            await wait(250);
+            await wait(DL_POLL_MS);
             if (document.querySelectorAll("td.colSizeTitle a").length) return true;
           }
           const back = findTextButton("授業資料");
           if (back) {
             safeClick(back);
             for (let i = 0; i < 32; i += 1) {
-              await wait(250);
+              await wait(DL_POLL_MS);
               if (document.querySelectorAll("td.colSizeTitle a").length) return true;
             }
           }
@@ -1185,7 +1186,7 @@
             if (matButton) {
               safeClick(matButton);
               for (let i = 0; i < 32; i += 1) {
-                await wait(250);
+                await wait(DL_POLL_MS);
                 if (document.querySelectorAll("td.colSizeTitle a").length) return true;
               }
             }
@@ -1230,7 +1231,7 @@
           }
           let attach = null;
           for (let i = 0; i < 32; i += 1) {
-            await wait(250);
+            await wait(DL_POLL_MS);
             attach = findTextButton("添付資料を確認");
             if (attach) break;
           }
@@ -1247,7 +1248,7 @@
             };
             let fileDialog = null;
             for (let i = 0; i < 32; i += 1) {
-              await wait(250);
+              await wait(DL_POLL_MS);
               fileDialog = findFileDialog();
               if (fileDialog) break;
             }
@@ -1257,7 +1258,7 @@
                 files = Array.from(fileDialog.querySelectorAll(".fileListArea .tableDownloadRow button")).filter((node) =>
                   !node.closest(".dispNone") && !node.classList.contains("dispNone") && node.querySelector(".fa-download"));
                 if (files.length) break;
-                await wait(250);
+                await wait(DL_POLL_MS);
               }
             }
             try {
@@ -1270,14 +1271,14 @@
               file.click();
               downloaded += 1;
               await persist({ done: Array.from(doneTitles), downloaded });
-              await wait(3000);
+              await wait(2000);
             }
             debug("DL取得", { course, rowTitle, files: files.length });
             if (fileDialog) {
               const closer = fileDialog.querySelector(".ui-dialog-titlebar-close");
               if (closer) closer.click();
               for (let i = 0; i < 8; i += 1) {
-                await wait(250);
+                await wait(DL_POLL_MS);
                 if (!isShown(fileDialog)) break;
               }
               if (isShown(fileDialog)) {
@@ -1307,7 +1308,7 @@
             if (back) {
               safeClick(back);
               for (let i = 0; i < 40; i += 1) {
-                await wait(250);
+                await wait(DL_POLL_MS);
                 if (document.querySelectorAll("td.colSizeTitle a").length) {
                   listed = true;
                   break;
