@@ -93,6 +93,7 @@ if (chrome.downloads?.onDeterminingFilename) {
       const base = String(item.filename).split(/[\\/]/).pop() || item.filename;
       const filePrefix = String(record?.filePrefix || "").replace(/^\/+|\/+$/g, "");
       const name = filePrefix && !base.startsWith(`${filePrefix}_`) ? `${filePrefix}_${base}` : base;
+      console.log("[k-smappyon]", "[download-route]", `${prefix}/${name}`);
       suggest({ filename: `${prefix}/${name}`, conflictAction: "uniquify" });
     }).catch(() => {
       try {
