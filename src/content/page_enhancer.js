@@ -1166,8 +1166,13 @@
     });
   }
 
-  // 授業資料一覧のページネータ（一括DLは列保存の横）。表頭に授業資料名がある画面のみ。
+  // 授業資料一覧のページネータ（一括DLは列保存の横）。表頭に授業資料名がある画面のみ。既定OFF。
   function injectMaterialBulkButton() {
+    if (currentSettings?.materialBulkDownloadEnabled !== true) {
+      document.querySelectorAll("[data-unipa-material-bulk='true']").forEach((element) => element.remove());
+      document.getElementById("unipa-material-group-dialog")?.remove();
+      return;
+    }
     const tables = Array.from(document.querySelectorAll("#funcContent table, .ui-datatable table"));
     const isMaterialList = tables.some((table) =>
       Array.from(table.querySelectorAll("thead th")).some((cell) => /授業資料名/.test(cell.textContent || "")));

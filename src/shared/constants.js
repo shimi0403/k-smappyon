@@ -101,6 +101,7 @@
       showTopMenuCareer: true,
       showAssignmentSearchPanel: true,
       showMaterialsSearchPanel: true,
+      materialBulkDownloadEnabled: false,
       showHeaderActionButtons: true,
       replaceHeaderLogoEnabled: true,
       showLegacyLoginForm: false,
