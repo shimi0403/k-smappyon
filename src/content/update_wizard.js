@@ -471,6 +471,12 @@
     return String(value || "").normalize("NFKC").replace(/[\s　]+/g, "").toLowerCase().replace(/^[×✕✖○●〇◎□◇☆★0-9.・:：\-–ー]+/, "");
   }
 
+  // 保存先フォルダ名用に禁止文字を除去する
+  function sanitizeSegment(value) {
+    const cleaned = String(value || "").replace(/[\s　]+/g, "").replace(/[<>:"/\\|?*]/g, "_").slice(0, 60);
+    return cleaned || "未分類";
+  }
+
   // プロファイル手順中の科目巡回。true=遷移・待機のため通常進行を止める。
   // TOP復帰なし。科目表示で取得したら直接次科目リンクを押す。遷移前待機0.5秒。
   // 記録: mapped=対応済み / empty=回答ゼロ。emptyは未対応集合の変化時のみ解除。
@@ -931,8 +937,9 @@
     dlCancelled = true;
   }
 
-  async function downloadMaterials(courses) {
+  async function downloadMaterials(courses, options = {}) {
     const debug = (message, extra) => namespace.utils.debugLog?.("course-crawl", message, extra);
+    const groupFilter = Array.isArray(options.groups) ? options.groups.map((name) => String(name || "")) : null;
     const list = (courses || []).map((name) => String(name || "").trim()).filter(Boolean);
     // 空指定=現在の一覧のみ処理する（一覧内ボタン用）。科目移動は行わない。
     const targets = list.length ? list : [null];
@@ -1052,14 +1059,24 @@
           if (rows.length) break;
         }
         debug("DL行", { course, rows: rows.length });
-        for (let index = 0; index < rows.length; index += 1) {
+        const rowGroup = (link) => String(link.closest("tr")?.querySelector("td:first-child")?.textContent || "").replace(/[\s　]+/g, " ").trim() || "未分類";
+        const queue = rows.filter((link) => !groupFilter || groupFilter.includes(rowGroup(link)));
+        debug("DL対象", { course, queue: queue.length });
+        for (let index = 0; index < queue.length; index += 1) {
           if (dlCancelled) break;
-          // DOM更新で行が変わるため毎回再取得する
+          // DOM更新で行が変わるため group+title で再特定する
+          const wantTitle = String(queue[index].textContent || "").replace(/[\s　]+/g, " ").trim();
+          const wantGroup = rowGroup(queue[index]);
           const live = Array.from(document.querySelectorAll("td.colSizeTitle a")).filter((node) => !node.closest("[data-unipa-extension='true']"));
-          const rowLink = live[index];
-          if (!rowLink) break;
-          const rowTitle = String(rowLink.textContent || "").replace(/[\s　]+/g, " ").trim().slice(0, 40);
-          renderDlPanel(`「${course}」 ${index + 1}/${rows.length} ${rowTitle}`);
+          const rowLink = live.find((node) =>
+            String(node.textContent || "").replace(/[\s　]+/g, " ").trim() === wantTitle &&
+            rowGroup(node) === wantGroup) || null;
+          if (!rowLink) {
+            debug("DLskip", { course, rowTitle: wantTitle.slice(0, 40), reason: "行再特定失敗" });
+            continue;
+          }
+          const rowTitle = wantTitle.slice(0, 40);
+          renderDlPanel(`「${course || "この一覧"}」 ${index + 1}/${queue.length} ${rowTitle}`);
           safeClick(rowLink);
           // 詳細の添付確認ボタン待機
           let attach = null;
@@ -1080,6 +1097,11 @@
                 !node.closest(".dispNone") && !node.classList.contains("dispNone") && node.querySelector(".fa-download"));
               if (files.length) break;
             }
+            // 保存先フォルダを通知する (k-smappyon/科目/グループ)。service workerが振り分ける。
+            try {
+              const prefix = ["k-smappyon", sanitizeSegment(course || namespace.scanner.getCourseContext?.() || "授業"), sanitizeSegment(wantGroup)].join("/");
+              await namespace.storage.write({ [namespace.constants.storageKeys.dlFolderPrefix]: { prefix, active: true, updatedAt: new Date().toISOString() } });
+            } catch (_error) {}
             for (const file of files) {
               if (dlCancelled) break;
               file.click();
@@ -1088,7 +1110,7 @@
             }
             debug("DL取得", { course, rowTitle, files: files.length });
           }
-          // 一覧へ戻る
+          // 一覧へ戻る。失敗時は再試行せず次行へ（行再特定で復帰する）
           const back = findTextButton("授業資料");
           if (back) {
             safeClick(back);
@@ -1097,7 +1119,7 @@
               if (document.querySelectorAll("td.colSizeTitle a").length) break;
             }
           } else {
-            break;
+            debug("DLskip", { course, rowTitle, reason: "一覧復帰失敗" });
           }
         }
       }
@@ -1111,6 +1133,9 @@
     } finally {
       clearActiveFlag();
       unlockTransitionLater();
+      try {
+        await namespace.storage.write({ [namespace.constants.storageKeys.dlFolderPrefix]: { prefix: "", active: false, updatedAt: new Date().toISOString() } });
+      } catch (_error) {}
     }
   }
 

@@ -1166,37 +1166,98 @@
     });
   }
 
-  // 授業資料一覧に一括DLボタンを追加する。表頭に授業資料名がある画面のみ。
+  // 授業資料一覧のページネータ（一括DLは列保存の横）。表頭に授業資料名がある画面のみ。
   function injectMaterialBulkButton() {
-    if (document.getElementById("unipa-material-bulk")) return;
     const tables = Array.from(document.querySelectorAll("#funcContent table, .ui-datatable table"));
     const isMaterialList = tables.some((table) =>
       Array.from(table.querySelectorAll("thead th")).some((cell) => /授業資料名/.test(cell.textContent || "")));
     if (!isMaterialList) return;
-    const searchButton = Array.from(document.querySelectorAll("#funcContent button"))
-      .filter((node) => !node.closest("[data-unipa-extension='true']"))
-      .find((node) => String(node.textContent || "").trim() === "検索");
-    const button = document.createElement("button");
-    button.type = "button";
-    button.id = "unipa-material-bulk";
-    button.className = "ui-button ui-widget ui-state-default ui-corner-all";
-    button.dataset.unipaExtension = "true";
-    button.textContent = "一括DL";
-    button.title = "この一覧の添付資料を順にダウンロードします";
-    button.addEventListener("click", () => {
-      if (button.disabled) return;
-      button.disabled = true;
-      const run = namespace.updateWizard?.downloadMaterials?.([]);
-      if (run?.catch) {
-        run.catch(() => {}).finally(() => { button.disabled = false; });
-      } else if (run?.finally) {
-        run.finally(() => { button.disabled = false; });
-      } else {
-        button.disabled = false;
+    document.querySelectorAll(".ui-paginator .btnSelectColLocation").forEach((slot) => {
+      if (slot.querySelector("[data-unipa-material-bulk='true']")) return;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only";
+      button.dataset.unipaMaterialBulk = "true";
+      button.dataset.unipaExtension = "true";
+      button.title = "この一覧の添付資料をグループ別フォルダに分けてダウンロードします";
+      const label = document.createElement("span");
+      label.className = "ui-button-text ui-c";
+      label.textContent = "一括DL";
+      button.append(label);
+      button.addEventListener("click", openMaterialGroupDialog);
+      const toggler = slot.querySelector("#funcForm\\:jgdocList\\:toggler, [id$=':toggler']");
+      if (toggler) toggler.insertAdjacentElement("afterend", button);
+      else slot.append(button);
+    });
+  }
+
+  // 資料グループ選択ダイアログ。行の第1セルから候補を作る。
+  function openMaterialGroupDialog() {
+    document.getElementById("unipa-material-group-dialog")?.remove();
+    const seen = new Map();
+    document.querySelectorAll("td.colSizeTitle a").forEach((link) => {
+      if (link.closest("[data-unipa-extension='true']")) return;
+      const row = link.closest("tr");
+      const group = String(row?.querySelector("td:first-child")?.textContent || "").replace(/[\s　]+/g, " ").trim() || "未分類";
+      if (!seen.has(group)) seen.set(group, 0);
+      seen.set(group, seen.get(group) + 1);
+    });
+    const groups = Array.from(seen.keys());
+    const root = document.createElement("div");
+    root.id = "unipa-material-group-dialog";
+    root.dataset.unipaExtension = "true";
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-label", "ダウンロードする資料グループの選択");
+    const body = document.createElement("div");
+    body.className = "unipa-material-group-dialog__body";
+    const heading = document.createElement("strong");
+    heading.textContent = "DLする資料グループ";
+    body.append(heading);
+    const note = document.createElement("p");
+    note.textContent = "選択グループの資料を「k-smappyon/科目/グループ」フォルダに分けて保存します。複数保存の許可を求められたら許可してください。";
+    body.append(note);
+    const list = document.createElement("div");
+    list.className = "unipa-material-group-dialog__list";
+    const boxes = groups.map((group) => {
+      const item = document.createElement("label");
+      item.className = "unipa-material-group-dialog__item";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = true;
+      box.value = group;
+      const caption = document.createElement("span");
+      caption.textContent = `${group}（${seen.get(group)}件）`;
+      item.append(box, caption);
+      list.append(item);
+      return box;
+    });
+    body.append(list);
+    const actions = document.createElement("div");
+    actions.className = "unipa-material-group-dialog__actions";
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only";
+    close.textContent = "閉じる";
+    close.addEventListener("click", () => root.remove());
+    const start = document.createElement("button");
+    start.type = "button";
+    start.className = "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only";
+    start.textContent = "DL開始";
+    start.addEventListener("click", () => {
+      const selected = boxes.filter((box) => box.checked).map((box) => box.value);
+      if (!selected.length) return;
+      root.remove();
+      try {
+        const run = namespace.updateWizard?.downloadMaterials?.([], { groups: selected });
+        if (run?.catch) run.catch((error) => console.error("[k-smappyon] material download failed", error));
+      } catch (error) {
+        console.error("[k-smappyon] material download failed", error);
       }
     });
-    if (searchButton?.parentElement) searchButton.insertAdjacentElement("afterend", button);
-    else document.body.append(button);
+    actions.append(close, start);
+    body.append(actions);
+    root.append(body);
+    document.body.append(root);
   }
 
   function repairDialogControls() {

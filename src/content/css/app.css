@@ -1435,3 +1435,42 @@ html.unipa-ext-active details.unipa-accordion-section:not([open]) > .unipa-accor
 html.unipa-ext-active details.unipa-accordion-section[open] > .unipa-accordion-summary {
   border-bottom: 1px solid var(--unipa-line) !important;
 }
+
+html.unipa-ext-active #unipa-material-group-dialog {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1300;
+  max-width: min(420px, calc(100vw - 32px));
+  background: #ffffff;
+  color: #111111;
+  border: 1px solid #cccccc;
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+}
+
+html.unipa-ext-active .unipa-material-group-dialog__body {
+  padding: 14px 16px;
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+
+html.unipa-ext-active .unipa-material-group-dialog__list {
+  display: grid;
+  gap: 4px;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+html.unipa-ext-active .unipa-material-group-dialog__item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+html.unipa-ext-active .unipa-material-group-dialog__actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

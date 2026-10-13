@@ -23,6 +23,7 @@
       bulletinReadItems: "unipa.bulletin.read",
       bulletinEntries: "unipa.bulletin.entries",
       courseServerCounts: "unipa.course.server-counts",
+      dlFolderPrefix: "unipa.dl.folder-prefix",
       submittedCache: "submittedCache",
       outageQueue: "unipa.outage.queue",
       revertedTasks: "revertedTasks",

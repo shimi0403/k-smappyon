@@ -67,6 +67,26 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === REMINDER_ALARM) runReminderCheck();
 });
 
+// 資料一括DLの保存先振分け。k-smappyon/科目/グループ/へ誘導する。
+if (chrome.downloads?.onDeterminingFilename) {
+  chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+    read(storageKeys.dlFolderPrefix).then((result) => {
+      const record = result?.[storageKeys.dlFolderPrefix];
+      const prefix = String(record?.prefix || "").replace(/^\/+|\/+$/g, "");
+      if (!record?.active || !prefix || !item?.filename) {
+        suggest();
+        return;
+      }
+      const base = String(item.filename).split(/[\\/]/).pop() || item.filename;
+      suggest({ filename: `${prefix}/${base}`, conflictAction: "uniquify" });
+    }).catch(() => {
+      try {
+        suggest();
+      } catch (_error) {}
+    });
+  });
+}
+
 chrome.notifications.onClicked.addListener(async (notificationId) => {
   if (!notificationId.startsWith("unipa-")) return;
   const tab = await findTargetTab();
@@ -114,6 +134,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       storageKeys.timetableEntries,
       storageKeys.gradeEntries,
       storageKeys.courseServerCounts,
+      storageKeys.dlFolderPrefix,
       storageKeys.submittedCache,
       storageKeys.questionnaireCourseMap,
       storageKeys.outageQueue,
