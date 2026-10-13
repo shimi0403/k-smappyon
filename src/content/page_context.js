@@ -133,6 +133,8 @@
     questionnaires: "0_1_0_0",
     attendance: "3_1_0_0"
   };
+  // 同一文書内の再解決を省略する
+  const menuidCache = new Map();
 
   function extractMenuid(onclick) {
     const text = String(onclick || "");
@@ -166,11 +168,14 @@
 
   async function resolveMenuid(route) {
     if (MENU_IDS[route]) return MENU_IDS[route];
+    if (menuidCache.has(route)) return menuidCache.get(route);
     try {
       const key = namespace.constants.storageKeys.menuMap;
       const result = await namespace.storage.read(key);
       const map = await learnMenuIds(result[key] || {});
-      return map[route] || "";
+      const menuid = map[route] || "";
+      if (menuid) menuidCache.set(route, menuid);
+      return menuid;
     } catch (_error) {
       return "";
     }
@@ -209,7 +214,7 @@
     // navigation command is submitted twice. Acquire the lock before any
     // asynchronous work so double-clicks and popup actions share
     // the same protection.
-    navigationLockedUntil = now + 1000;
+    navigationLockedUntil = now + 600;
 
     // file:// and local test pages do not load the MAIN-world bridge.
     if (!location.hostname.endsWith("kokugakuin.ac.jp")) {
@@ -238,7 +243,7 @@
         }
         if (response?.id === requestId) finish(response);
       };
-      const timeout = setTimeout(() => finish(fallbackActivate(route)), 700);
+      const timeout = setTimeout(() => finish(fallbackActivate(route)), 500);
       document.addEventListener(RESPONSE_EVENT, onResponse);
       // menuid判明時は番号指定遷移 (非同期解決後に送信)
       resolveMenuid(route).then((menuid) => {

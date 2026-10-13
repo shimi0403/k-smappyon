@@ -142,8 +142,8 @@
           const via = await namespace.pageContext?.activateRoute?.("portal");
           return Boolean(via?.ok);
         }
-        // ホーム到達直後の遷移は1秒待機する (速すぎるクリックによる操作無効エラーの回避)
-        await wait(1000);
+        // ホーム到達直後の遷移は待機する (速すぎるクリックによる操作無効エラーの回避)
+        await wait(600);
       }
       const result = await namespace.pageContext?.activateRoute?.(step.route);
       if (result?.reason === "navigation-in-progress" && Date.now() < deadline) {
