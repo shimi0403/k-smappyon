@@ -1136,15 +1136,21 @@
               await wait(800);
             }
           }
-          // 一覧へ戻る。失敗時は再試行せず次行へ（行再特定で復帰する）
-          const back = findTextButton("授業資料");
-          if (back) {
+          // 一覧へ戻る。行が戻るまで最大2回試す。
+          let backOk = false;
+          for (let attempt = 0; attempt < 2 && !backOk; attempt += 1) {
+            const back = findTextButton("授業資料");
+            if (!back) break;
             safeClick(back);
             for (let i = 0; i < 32; i += 1) {
               await wait(250);
-              if (document.querySelectorAll("td.colSizeTitle a").length) break;
+              if (document.querySelectorAll("td.colSizeTitle a").length) {
+                backOk = true;
+                break;
+              }
             }
-          } else {
+          }
+          if (!backOk) {
             debug("DLskip", { course, rowTitle, reason: "一覧復帰失敗" });
           }
         }
