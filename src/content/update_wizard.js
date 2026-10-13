@@ -1072,30 +1072,70 @@
         }
         debug("DL行", { course, rows: rows.length });
         const rowGroup = (link) => String(link.closest("tr")?.querySelector("td:first-child")?.textContent || "").replace(/[\s　]+/g, " ").trim() || "未分類";
-        const queue = rows.filter((link) => {
-          if (materialFilter) {
-            return materialFilter.includes(String(link.textContent || "").replace(/[\s　]+/g, " ").trim());
-          }
+        const rowTitleOf = (link) => String(link.textContent || "").replace(/[\s　]+/g, " ").trim();
+        const isWanted = (link) => {
+          if (materialFilter) return materialFilter.includes(rowTitleOf(link));
           return !groupFilter || groupFilter.includes(rowGroup(link));
-        });
-        debug("DL対象", { course, queue: queue.length });
-        for (let index = 0; index < queue.length; index += 1) {
+        };
+        // 完了集合駆動。一覧へ戻るたび行を再取得し、未済の先頭から処理する。
+        const doneTitles = new Set();
+        const failedTitles = new Map();
+        const syncToList = async () => {
+          for (let i = 0; i < 32; i += 1) {
+            await wait(250);
+            if (document.querySelectorAll("td.colSizeTitle a").length) return true;
+          }
+          const back = findTextButton("授業資料");
+          if (back) {
+            safeClick(back);
+            for (let i = 0; i < 32; i += 1) {
+              await wait(250);
+              if (document.querySelectorAll("td.colSizeTitle a").length) return true;
+            }
+          }
+          if (course && await gotoCourse(course)) {
+            const matButton = findTextButton("授業資料");
+            if (matButton) {
+              safeClick(matButton);
+              for (let i = 0; i < 32; i += 1) {
+                await wait(250);
+                if (document.querySelectorAll("td.colSizeTitle a").length) return true;
+              }
+            }
+          }
+          return false;
+        };
+        let guard = 0;
+        while (guard++ < 60) {
           if (dlCancelled) break;
-          // DOM更新で行が変わるため group+title で再特定する
-          const wantTitle = String(queue[index].textContent || "").replace(/[\s　]+/g, " ").trim();
-          const wantGroup = rowGroup(queue[index]);
+          const bodyNow = String(document.body?.innerText || "");
+          if (/別の画面で操作|自動的にログアウト/.test(bodyNow)) {
+            debug("DL中止", { reason: "エラー画面" });
+            dlCancelled = true;
+            break;
+          }
           const live = Array.from(document.querySelectorAll("td.colSizeTitle a")).filter((node) => !node.closest("[data-unipa-extension='true']"));
-          const rowLink = live.find((node) =>
-            String(node.textContent || "").replace(/[\s　]+/g, " ").trim() === wantTitle &&
-            rowGroup(node) === wantGroup) || null;
+          const rowLink = live.find((node) => isWanted(node) && !doneTitles.has(rowTitleOf(node)) && (failedTitles.get(rowTitleOf(node)) || 0) < 2) || null;
           if (!rowLink) {
-            debug("DLskip", { course, rowTitle: wantTitle.slice(0, 40), reason: "行再特定失敗" });
+            if (!live.length) {
+              debug("DL再同期", { course });
+              if (!await syncToList()) {
+                debug("DLskip", { course, reason: "一覧復帰失敗" });
+                break;
+              }
+              continue;
+            }
+            break;
+          }
+          const wantTitle = rowTitleOf(rowLink);
+          const rowTitle = wantTitle.slice(0, 40);
+          renderDlPanel(`「${course || "この一覧"}」 済${doneTitles.size} ${rowTitle}`);
+          try {
+            safeClick(rowLink);
+          } catch (_error) {
+            failedTitles.set(wantTitle, (failedTitles.get(wantTitle) || 0) + 1);
             continue;
           }
-          const rowTitle = wantTitle.slice(0, 40);
-          renderDlPanel(`「${course || "この一覧"}」 ${index + 1}/${queue.length} ${rowTitle}`);
-          safeClick(rowLink);
-          // 詳細の添付確認ボタン待機
           let attach = null;
           for (let i = 0; i < 32; i += 1) {
             await wait(250);
@@ -1104,30 +1144,16 @@
           }
           if (!attach) {
             debug("DLskip", { course, rowTitle, reason: "添付なし" });
+            doneTitles.add(wantTitle);
           } else {
             safeClick(attach);
-            // ファイル一覧ダイアログ待機（可視のものを掴む。同名の非表示が複数ある）
-            const findFileDialog = () => {
-              const dialogs = Array.from(document.querySelectorAll(".ui-dialog"))
-                .filter((dialog) => /ファイル一覧/.test(dialog.textContent || ""));
-              return dialogs.find((dialog) => dialog.offsetParent !== null) || dialogs[0] || null;
-            };
-            let fileDialog = null;
+            let files = [];
             for (let i = 0; i < 32; i += 1) {
               await wait(250);
-              fileDialog = findFileDialog();
-              if (fileDialog) break;
+              files = Array.from(document.querySelectorAll(".fileListArea .tableDownloadRow button")).filter((node) =>
+                !node.closest(".dispNone") && !node.classList.contains("dispNone") && node.querySelector(".fa-download"));
+              if (files.length) break;
             }
-            let files = [];
-            if (fileDialog) {
-              for (let i = 0; i < 32; i += 1) {
-                files = Array.from(fileDialog.querySelectorAll(".fileListArea .tableDownloadRow button")).filter((node) =>
-                  !node.closest(".dispNone") && !node.classList.contains("dispNone") && node.querySelector(".fa-download"));
-                if (files.length) break;
-                await wait(250);
-              }
-            }
-            // 保存先フォルダと接頭辞を通知する (k-smappyon/科目/授業資料名/授業資料名_ファイル名)。service workerが振り分ける。
             try {
               const materialName = sanitizeSegment(wantTitle);
               const prefix = ["k-smappyon", sanitizeSegment(course || namespace.scanner.getCourseContext?.() || "授業"), materialName].join("/");
@@ -1140,37 +1166,19 @@
               await wait(3000);
             }
             debug("DL取得", { course, rowTitle, files: files.length });
-            // ファイル一覧ダイアログを×で閉じてから一覧へ戻る（開いたままだと次行へ進めない）
-            if (fileDialog) {
-              const closer = fileDialog.querySelector(".ui-dialog-titlebar-close");
-              if (closer) closer.click();
-              for (let i = 0; i < 8; i += 1) {
-                await wait(250);
-                if (fileDialog.offsetParent === null || fileDialog.style.display === "none") break;
-              }
-              if (fileDialog.offsetParent !== null && fileDialog.style.display !== "none") {
-                debug("DL注意", { course, rowTitle, reason: "ダイアログ残存" });
-              }
+            const fileDialog = Array.from(document.querySelectorAll(".ui-dialog"))
+              .find((dialog) => /ファイル一覧/.test(dialog.textContent || ""));
+            const closer = fileDialog?.querySelector(".ui-dialog-titlebar-close");
+            if (closer) {
+              closer.click();
+              await wait(800);
             }
+            doneTitles.add(wantTitle);
           }
-          // 一覧へ戻る。行が戻るまで最大2回試す。
-          let backOk = false;
-          for (let attempt = 0; attempt < 2 && !backOk; attempt += 1) {
-            const back = findTextButton("授業資料");
-            if (!back) break;
-            safeClick(back);
-            for (let i = 0; i < 32; i += 1) {
-              await wait(250);
-              if (document.querySelectorAll("td.colSizeTitle a").length) {
-                backOk = true;
-                break;
-              }
-            }
-          }
-          if (!backOk) {
-            debug("DLskip", { course, rowTitle, reason: "一覧復帰失敗" });
-          }
+          const back = findTextButton("授業資料");
+          if (back) safeClick(back);
         }
+        debug("DL科目完了", { course, done: doneTitles.size });
       }
       if (!dlExpired) renderDlPanel(dlCancelled ? "中止しました。" : `完了。${downloaded}件をダウンロードしました。`, true, downloaded);
       debug("DL完了", { downloaded, cancelled: dlCancelled });
