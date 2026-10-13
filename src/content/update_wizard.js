@@ -1125,6 +1125,11 @@
               }
               continue;
             }
+            debug("DL残判定", {
+              course,
+              live: live.map((node) => rowTitleOf(node).slice(0, 30)),
+              done: Array.from(doneTitles).map((title) => String(title).slice(0, 30))
+            });
             break;
           }
           const wantTitle = rowTitleOf(rowLink);
