@@ -1147,12 +1147,25 @@
             doneTitles.add(wantTitle);
           } else {
             safeClick(attach);
-            let files = [];
+            const findFileDialog = () => {
+              const dialogs = Array.from(document.querySelectorAll(".ui-dialog"))
+                .filter((dialog) => /ファイル一覧/.test(dialog.textContent || ""));
+              return dialogs.find((dialog) => dialog.offsetParent !== null) || dialogs[0] || null;
+            };
+            let fileDialog = null;
             for (let i = 0; i < 32; i += 1) {
               await wait(250);
-              files = Array.from(document.querySelectorAll(".fileListArea .tableDownloadRow button")).filter((node) =>
-                !node.closest(".dispNone") && !node.classList.contains("dispNone") && node.querySelector(".fa-download"));
-              if (files.length) break;
+              fileDialog = findFileDialog();
+              if (fileDialog) break;
+            }
+            let files = [];
+            if (fileDialog) {
+              for (let i = 0; i < 32; i += 1) {
+                files = Array.from(fileDialog.querySelectorAll(".fileListArea .tableDownloadRow button")).filter((node) =>
+                  !node.closest(".dispNone") && !node.classList.contains("dispNone") && node.querySelector(".fa-download"));
+                if (files.length) break;
+                await wait(250);
+              }
             }
             try {
               const materialName = sanitizeSegment(wantTitle);
@@ -1166,12 +1179,16 @@
               await wait(3000);
             }
             debug("DL取得", { course, rowTitle, files: files.length });
-            const fileDialog = Array.from(document.querySelectorAll(".ui-dialog"))
-              .find((dialog) => /ファイル一覧/.test(dialog.textContent || ""));
-            const closer = fileDialog?.querySelector(".ui-dialog-titlebar-close");
-            if (closer) {
-              closer.click();
-              await wait(800);
+            if (fileDialog) {
+              const closer = fileDialog.querySelector(".ui-dialog-titlebar-close");
+              if (closer) closer.click();
+              for (let i = 0; i < 8; i += 1) {
+                await wait(250);
+                if (fileDialog.offsetParent === null || fileDialog.style.display === "none") break;
+              }
+              if (fileDialog.offsetParent !== null && fileDialog.style.display !== "none") {
+                debug("DL注意", { course, rowTitle, reason: "ダイアログ残留" });
+              }
             }
             doneTitles.add(wantTitle);
           }
