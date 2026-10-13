@@ -1300,15 +1300,8 @@
             doneTitles.add(wantTitle);
             await persist({ done: Array.from(doneTitles), downloaded });
           }
-          // DL後は一覧へ自動復帰するため、まず行の再表示を待つ。戻らない場合のみ手動で戻す。
-          let listed = false;
-          for (let i = 0; i < 40; i += 1) {
-            await wait(250);
-            if (document.querySelectorAll("td.colSizeTitle a").length) {
-              listed = true;
-              break;
-            }
-          }
+          // 詳細にいるため即時で一覧へ戻す。既に戻っている場合のみ待機を省略する。
+          let listed = document.querySelectorAll("td.colSizeTitle a").length > 0;
           if (!listed) {
             const back = findTextButton("授業資料");
             if (back) {
