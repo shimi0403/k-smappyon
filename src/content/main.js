@@ -1,6 +1,6 @@
 ;(function () {
   const namespace = globalThis.UnipaExt || {};
-  namespace.build = "20261013-2.1.12";
+  namespace.build = "20261013-2.1.13";
   const { messages } = namespace.constants;
   const { getSettings, sendMessage } = namespace.storage;
   const { isLikelyUnipaPage } = namespace.selectors;
