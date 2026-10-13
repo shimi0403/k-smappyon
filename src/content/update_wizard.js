@@ -1152,10 +1152,17 @@
             doneTitles.add(wantTitle);
           } else {
             safeClick(attach);
+            const isShown = (node) => {
+              try {
+                return getComputedStyle(node).display !== "none";
+              } catch (_error) {
+                return node.style?.display !== "none";
+              }
+            };
             const findFileDialog = () => {
               const dialogs = Array.from(document.querySelectorAll(".ui-dialog"))
                 .filter((dialog) => /ファイル一覧/.test(dialog.textContent || ""));
-              return dialogs.find((dialog) => dialog.offsetParent !== null) || dialogs[0] || null;
+              return dialogs.find(isShown) || dialogs[0] || null;
             };
             let fileDialog = null;
             for (let i = 0; i < 32; i += 1) {
@@ -1189,15 +1196,23 @@
               if (closer) closer.click();
               for (let i = 0; i < 8; i += 1) {
                 await wait(250);
-                if (fileDialog.offsetParent === null || fileDialog.style.display === "none") break;
+                if (!isShown(fileDialog)) break;
               }
-              if (fileDialog.offsetParent !== null && fileDialog.style.display !== "none") {
+              if (isShown(fileDialog)) {
                 debug("DL注意", { course, rowTitle, reason: "ダイアログ残留" });
               }
             }
             Array.from(document.querySelectorAll(".ui-widget-overlay"))
-              .filter((overlay) => getComputedStyle(overlay).display !== "none" &&
-                !Array.from(document.querySelectorAll(".ui-dialog")).some((dialog) => dialog.offsetParent !== null))
+              .filter((overlay) => {
+                if (getComputedStyle(overlay).display === "none") return false;
+                return !Array.from(document.querySelectorAll(".ui-dialog")).some((dialog) => {
+                  try {
+                    return getComputedStyle(dialog).display !== "none";
+                  } catch (_error) {
+                    return false;
+                  }
+                });
+              })
               .forEach((overlay) => overlay.remove());
             doneTitles.add(wantTitle);
           }
