@@ -928,7 +928,10 @@
       actions.append(button("閉じる", "unipa-update-wizard__button", () => root.remove()));
       window.setTimeout(() => { try { root.remove(); } catch (_error) {} }, 3000);
     } else {
-      actions.append(button("中止", "unipa-update-wizard__button", () => { dlCancelled = true; }));
+      actions.append(button("中止", "unipa-update-wizard__button", () => {
+        dlCancelled = true;
+        writeDlState({ active: false, tabToken: tabToken(), targets: [], courseIndex: 0, done: [], downloaded: 0, updatedAt: new Date().toISOString() });
+      }));
     }
     root.append(body, actions);
     document.body.append(root);
@@ -936,13 +939,35 @@
 
   function cancelDownload() {
     dlCancelled = true;
+    writeDlState({ active: false, tabToken: tabToken(), targets: [], courseIndex: 0, done: [], downloaded: 0, updatedAt: new Date().toISOString() });
+  }
+
+  // DL実行状態。遷移で文脈が死ぬためstorageに保持し、再読込後に再開する。
+  const DL_STATE_TTL_MS = 10 * 60 * 1000;
+  let dlRunning = false;
+
+  async function readDlState() {
+    try {
+      const key = namespace.constants.storageKeys.materialDownload;
+      const result = await namespace.storage.read(key);
+      return result?.[key] || null;
+    } catch (_error) {
+      return null;
+    }
+  }
+
+  async function writeDlState(value) {
+    try {
+      const key = namespace.constants.storageKeys.materialDownload;
+      await namespace.storage.write({ [key]: value });
+    } catch (_error) {}
   }
 
   async function downloadMaterials(courses, options = {}) {
     const debug = (message, extra) => namespace.utils.debugLog?.("course-crawl", message, extra);
+    const list = (courses || []).map((name) => String(name || "").trim()).filter(Boolean);
     const groupFilter = Array.isArray(options.groups) ? options.groups.map((name) => String(name || "")) : null;
     const materialFilter = Array.isArray(options.materials) ? options.materials.map((name) => String(name || "")) : null;
-    const list = (courses || []).map((name) => String(name || "").trim()).filter(Boolean);
     // 空指定=現在の一覧のみ処理する（一覧内ボタン用）。科目移動は行わない。
     const targets = list.length ? list : [null];
     if (!list.length) {
@@ -953,12 +978,66 @@
       const running = await readState().catch(() => null);
       if (running?.active && running.tabToken === tabToken()) return { ok: false, reason: "wizard実行中" };
     } catch (_error) {}
+    if (dlRunning) return { ok: false, reason: "実行中" };
+    await writeDlState({
+      active: true,
+      tabToken: tabToken(),
+      targets,
+      courseIndex: 0,
+      done: [],
+      downloaded: 0,
+      groupFilter,
+      materialFilter,
+      updatedAt: new Date().toISOString()
+    });
+    debug("DL開始", { targets });
+    return runDlLoop();
+  }
+
+  async function resumeDownload() {
+    if (dlRunning) return;
+    const st = await readDlState();
+    if (!st?.active || st.tabToken !== tabToken()) return;
+    if (Date.now() - Date.parse(st.updatedAt || "") > DL_STATE_TTL_MS) {
+      await writeDlState({ ...(st || {}), active: false, updatedAt: new Date().toISOString() });
+      return;
+    }
+    try {
+      const running = await readState().catch(() => null);
+      if (running?.active && running.tabToken === tabToken()) return;
+    } catch (_error) {}
+    namespace.utils.debugLog?.("course-crawl", "DL再開", { done: (st.done || []).length });
+    return runDlLoop();
+  }
+
+  async function runDlLoop() {
+    const debug = (message, extra) => namespace.utils.debugLog?.("course-crawl", message, extra);
+    if (dlRunning) return { ok: false, reason: "実行中" };
     if (!lockTransition()) return { ok: false, reason: "遷移中" };
+    dlRunning = true;
     dlCancelled = false;
     dlExpired = false;
     markActiveFlag();
+    const persist = async (patch) => {
+      const st = await readDlState();
+      if (!st || st.tabToken !== tabToken()) return null;
+      const next = { ...st, ...patch, updatedAt: new Date().toISOString() };
+      await writeDlState(next);
+      return next;
+    };
     let downloaded = 0;
     try {
+      let st = await readDlState();
+      if (!st?.active || st.tabToken !== tabToken()) {
+        dlRunning = false;
+        unlockTransitionLater();
+        return { ok: false, reason: "no-state" };
+      }
+      const targets = Array.isArray(st.targets) && st.targets.length ? st.targets : [null];
+      let courseIndex = Number(st.courseIndex || 0);
+      const groupFilter = st.groupFilter || null;
+      const materialFilter = st.materialFilter || null;
+      downloaded = Number(st.downloaded || 0);
       const safeClick = (node) => {
         const anchor = node.closest?.("a[href^='javascript:']");
         if (!anchor) {
@@ -980,7 +1059,6 @@
       const clean = (value) => namespace.scanner.cleanCourseLabel
         ? normalizeCourseName(namespace.scanner.cleanCourseLabel(value))
         : normalizeCourseName(value);
-      // 指定科目の表示へ移動する。成功で真。
       const gotoCourse = async (course) => {
         const want = normalizeCourseName(course);
         const current = namespace.scanner.getCourseContext?.() || "";
@@ -1005,16 +1083,18 @@
           if (dlCancelled) return false;
           const anchors = Array.from(document.querySelectorAll("#funcLeftContent a"))
             .filter((node) => !node.closest("[data-unipa-extension='true']"));
-          const anchor = anchors.find((node) => clean(node.textContent) === want)
-            || anchors.find((node) => clean(node.textContent).includes(want) || want.includes(clean(node.textContent)));
-          if (anchor) {
-            safeClick(anchor);
-            for (let j = 0; j < 32; j += 1) {
-              await wait(250);
-              const now = namespace.scanner.getCourseContext?.() || "";
-              if (now && normalizeCourseName(now) === want) return true;
+          if (anchors.length) {
+            const anchor = anchors.find((node) => clean(node.textContent) === want)
+              || anchors.find((node) => clean(node.textContent).includes(want) || want.includes(clean(node.textContent)));
+            if (anchor) {
+              safeClick(anchor);
+              for (let j = 0; j < 32; j += 1) {
+                await wait(250);
+                const now = namespace.scanner.getCourseContext?.() || "";
+                if (now && normalizeCourseName(now) === want) return true;
+              }
+              return false;
             }
-            return false;
           }
           await wait(250);
         }
@@ -1026,14 +1106,21 @@
         || Array.from(document.querySelectorAll("button"))
           .filter((node) => !node.closest("[data-unipa-extension='true']"))
           .find((node) => String(node.textContent || "").replace(/[\s　]+/g, " ").includes(label)) || null;
-      for (const course of targets) {
+      const isShown = (node) => {
+        try {
+          return getComputedStyle(node).display !== "none";
+        } catch (_error) {
+          return node.style?.display !== "none";
+        }
+      };
+      for (; courseIndex < targets.length; courseIndex += 1) {
+        const course = targets[courseIndex];
         if (dlCancelled) break;
         const bodyNow = String(document.body?.innerText || "");
         if (/別の画面で操作/.test(bodyNow)) {
           debug("DL中止", { reason: "操作無効画面" });
           break;
         }
-        // 取得後の確定ログアウト画面では中断する（閉じて再ログインが必要）
         if (/自動的にログアウト/.test(bodyNow)) {
           debug("DL中止", { reason: "セッション切れ" });
           renderDlPanel("セッション切れ画面のため中断。この画面を閉じて再ログインしてください。", true, downloaded);
@@ -1047,12 +1134,12 @@
             debug("DLskip", { course, reason: "科目移動失敗" });
             renderDlPanel(`「${course}」へ移動失敗。次科目へ…`);
             await wait(1200);
+            await persist({ courseIndex: courseIndex + 1, downloaded });
             continue;
           }
         } else {
           renderDlPanel("この一覧を処理中…");
         }
-        // 既に一覧表示中なら授業資料ボタン押下を省略する
         let preRows = Array.from(document.querySelectorAll("td.colSizeTitle a")).filter((node) => !node.closest("[data-unipa-extension='true']"));
         if (!preRows.length) {
           const matButton = findTextButton("授業資料");
@@ -1060,6 +1147,7 @@
             debug("DLskip", { course, reason: "授業資料ボタンなし" });
             renderDlPanel(`「${course}」に授業資料ボタンなし。次科目へ…`);
             await wait(1200);
+            await persist({ courseIndex: courseIndex + 1, downloaded });
             continue;
           }
           safeClick(matButton);
@@ -1077,8 +1165,7 @@
           if (materialFilter) return materialFilter.includes(rowTitleOf(link));
           return !groupFilter || groupFilter.includes(rowGroup(link));
         };
-        // 完了集合駆動。一覧へ戻るたび行を再取得し、未済の先頭から処理する。
-        const doneTitles = new Set();
+        const doneTitles = new Set((await readDlState())?.done || []);
         const failedTitles = new Map();
         const syncToList = async () => {
           for (let i = 0; i < 32; i += 1) {
@@ -1108,8 +1195,8 @@
         let guard = 0;
         while (guard++ < 60) {
           if (dlCancelled) break;
-          const bodyNow = String(document.body?.innerText || "");
-          if (/別の画面で操作|自動的にログアウト/.test(bodyNow)) {
+          const innerBody = String(document.body?.innerText || "");
+          if (/別の画面で操作|自動的にログアウト/.test(innerBody)) {
             debug("DL中止", { reason: "エラー画面" });
             dlCancelled = true;
             break;
@@ -1150,15 +1237,9 @@
           if (!attach) {
             debug("DLskip", { course, rowTitle, reason: "添付なし" });
             doneTitles.add(wantTitle);
+            await persist({ done: Array.from(doneTitles), downloaded });
           } else {
             safeClick(attach);
-            const isShown = (node) => {
-              try {
-                return getComputedStyle(node).display !== "none";
-              } catch (_error) {
-                return node.style?.display !== "none";
-              }
-            };
             const findFileDialog = () => {
               const dialogs = Array.from(document.querySelectorAll(".ui-dialog"))
                 .filter((dialog) => /ファイル一覧/.test(dialog.textContent || ""));
@@ -1188,6 +1269,7 @@
               if (dlCancelled) break;
               file.click();
               downloaded += 1;
+              await persist({ done: Array.from(doneTitles), downloaded });
               await wait(3000);
             }
             debug("DL取得", { course, rowTitle, files: files.length });
@@ -1202,6 +1284,7 @@
                 debug("DL注意", { course, rowTitle, reason: "ダイアログ残留" });
               }
             }
+            // 残留オーバーレイは次行の押下を塞ぐため除去する
             Array.from(document.querySelectorAll(".ui-widget-overlay"))
               .filter((overlay) => {
                 if (getComputedStyle(overlay).display === "none") return false;
@@ -1215,6 +1298,7 @@
               })
               .forEach((overlay) => overlay.remove());
             doneTitles.add(wantTitle);
+            await persist({ done: Array.from(doneTitles), downloaded });
           }
           // DL後は一覧へ自動復帰するため、まず行の再表示を待つ。戻らない場合のみ手動で戻す。
           let listed = false;
@@ -1241,24 +1325,26 @@
           if (!listed) debug("DL注意", { course, rowTitle, reason: "一覧復帰は次周回の再同期に委任" });
         }
         debug("DL科目完了", { course, done: doneTitles.size });
+        await persist({ courseIndex: courseIndex + 1, downloaded, done: [] });
       }
       if (!dlExpired) renderDlPanel(dlCancelled ? "中止しました。" : `完了。${downloaded}件をダウンロードしました。`, true, downloaded);
       debug("DL完了", { downloaded, cancelled: dlCancelled });
+      await writeDlState({ active: false, tabToken: tabToken(), targets: [], courseIndex: 0, done: [], downloaded, updatedAt: new Date().toISOString() });
       return { ok: true, downloaded, cancelled: dlCancelled };
     } catch (error) {
       namespace.utils.debugLog?.("course-crawl", "DL失敗", { message: error?.message || String(error) });
       renderDlPanel("失敗しました。", true, downloaded);
+      await writeDlState({ active: false, tabToken: tabToken(), targets: [], courseIndex: 0, done: [], downloaded, updatedAt: new Date().toISOString() });
       return { ok: false, reason: "exception" };
     } finally {
+      dlRunning = false;
       clearActiveFlag();
       unlockTransitionLater();
-      try {
-        await namespace.storage.write({ [namespace.constants.storageKeys.dlFolderPrefix]: { prefix: "", active: false, updatedAt: new Date().toISOString() } });
-      } catch (_error) {}
     }
   }
 
   namespace.updateWizard.downloadMaterials = downloadMaterials;
+  namespace.updateWizard.resumeDownload = resumeDownload;
   namespace.updateWizard.cancelDownload = cancelDownload;
   globalThis.UnipaExt = namespace;
 })();

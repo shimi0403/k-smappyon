@@ -24,6 +24,7 @@
       bulletinEntries: "unipa.bulletin.entries",
       courseServerCounts: "unipa.course.server-counts",
       dlFolderPrefix: "unipa.dl.folder-prefix",
+      materialDownload: "unipa.material.download",
       submittedCache: "submittedCache",
       outageQueue: "unipa.outage.queue",
       revertedTasks: "revertedTasks",

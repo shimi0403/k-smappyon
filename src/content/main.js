@@ -1,6 +1,6 @@
 ;(function () {
   const namespace = globalThis.UnipaExt || {};
-  namespace.build = "20261013-2.1.15";
+  namespace.build = "20261013-2.1.16";
   const { messages } = namespace.constants;
   const { getSettings, sendMessage } = namespace.storage;
   const { isLikelyUnipaPage } = namespace.selectors;
@@ -89,6 +89,8 @@
     if (settings.extensionEnabled !== false) {
       if (pageSeenResult?.startUpdateGuide) await namespace.updateWizard?.start?.({ source: "automatic-login" });
       else await namespace.updateWizard?.resume?.();
+      // DL実行中の遷移で文脈が死ぬため、再読込後に再開する
+      await namespace.updateWizard?.resumeDownload?.();
     }
     await applySettings(settings);
     namespace.utils.debugLog?.("main", "起動", {
