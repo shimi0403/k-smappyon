@@ -24,6 +24,7 @@ const FAKE_PORTAL = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <div class="ui-dialog" id="e2e-ui-dialog">公式ダイアログ</div>
 <input class="ui-inputfield" id="e2e-ui-input" type="text">
 <div id="headerForm"><header><a href="#"><img id="e2e-header-logo" src="https://ksmapy.kokugakuin.ac.jp/img/upLogo.png" width="120" height="40" alt="logo"><img id="e2e-upex-logo" src="https://ksmapy.kokugakuin.ac.jp/errpage/upex-logo.gif" width="300&quot;" height="40" alt="logo"></a></header><nav><a class="headerBtn" href="#">設定</a></nav></div>
+<aside class="unipa-update-wizard" id="e2e-wizard" data-unipa-extension="true">更新ウィザード</aside>
 <div id="funcForm:remainingTimeArea"><span id="fake-dispTestTime">00:02</span></div>
 <script>
   // 実ページ (Jga00703.xhtml) の回答時間制限タイマーを模した再現スクリプト
@@ -142,7 +143,9 @@ test("content script が注入され、モダンUIがマットに効く", async 
       uiButtonRadius: getComputedStyle(document.getElementById("e2e-ui-button")).borderTopLeftRadius,
       uiButtonShadow: getComputedStyle(document.getElementById("e2e-ui-button")).boxShadow,
       uiDialogRadius: getComputedStyle(document.getElementById("e2e-ui-dialog")).borderTopLeftRadius,
-      uiInputRadius: getComputedStyle(document.getElementById("e2e-ui-input")).borderTopLeftRadius
+      uiInputRadius: getComputedStyle(document.getElementById("e2e-ui-input")).borderTopLeftRadius,
+      wizardRadius: getComputedStyle(document.getElementById("e2e-wizard")).borderTopLeftRadius,
+      wizardShadow: getComputedStyle(document.getElementById("e2e-wizard")).boxShadow
     };
   });
   await page.close();
@@ -157,6 +160,27 @@ test("content script が注入され、モダンUIがマットに効く", async 
   assert.equal(state.uiButtonShadow, "none", "公式ボタンの影が残っている (マット)");
   assert.equal(state.uiDialogRadius, "20px", "公式ダイアログの角丸が効いていない");
   assert.equal(state.uiInputRadius, "12px", "公式入力欄の角丸が効いていない");
+  assert.equal(state.wizardRadius, "20px", "更新ウィザードが角丸(20px)になっていない (legacy見た目)");
+  assert.equal(state.wizardShadow, "none", "更新ウィザードに影が残っている (マット)");
+});
+
+test("モダンUIは document_start から効く (DOMContentLoaded時点で modern)", async () => {
+  const page = await openFakePortal({
+    init: (p) => p.addInitScript(() => {
+      window.__themeAtReady = null;
+      document.addEventListener("DOMContentLoaded", () => {
+        window.__themeAtReady = document.documentElement.dataset.unipaTheme ?? null;
+      });
+    })
+  });
+  const state = await page.evaluate(() => ({
+    themeAtReady: window.__themeAtReady,
+    themeNow: document.documentElement.dataset.unipaTheme ?? null
+  }));
+  await page.close();
+  // 遷移直後に描画される自前UI (更新ウィザード等) が legacy にならないこと
+  assert.equal(state.themeAtReady, "modern", "DOMContentLoaded時点でまだテーマが未適用 (自前UIが一度だけlegacyになる)");
+  assert.equal(state.themeNow, "modern");
 });
 
 test("ロゴ差し替え: 公式ロゴを拡張画像へ (停止画面は添付画像・比率保持) + 設定ボタン", async (t) => {

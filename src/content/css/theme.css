@@ -214,6 +214,13 @@ html.unipa-ext-active[data-unipa-darkreader="true"] #unipa-maintenance-banner {
   border-bottom-color: unset !important;
 }
 
+/* タブの非選択チップも Dark Reader に配色を渡す (上のmodernルールで色を固定しているため) */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] .ui-tabs .ui-tabs-nav > li:not(.ui-tabs-selected):not(.ui-state-active) {
+  background: unset !important;
+  color: unset !important;
+  border-color: unset !important;
+}
+
 /* ---- 更新案内バナー (新規UI。legacy でも使うため非スコープ、角丸は modern のみ上で付与) ---- */
 .unipa-update-notice {
   position: fixed;
@@ -308,6 +315,13 @@ html.unipa-ext-active[data-unipa-theme="modern"] .ui-tabs .ui-tabs-nav {
 
 html.unipa-ext-active[data-unipa-theme="modern"] .ui-tabs .ui-tabs-nav > li {
   border-radius: 999px !important;
+}
+
+/* 非選択タブは公式の白枠が白背景に消えて角丸が見えないため、MD3のチップ状に塗り直す */
+html.unipa-ext-active[data-unipa-theme="modern"] .ui-tabs .ui-tabs-nav > li:not(.ui-tabs-selected):not(.ui-state-active) {
+  border: 1px solid var(--unipa-line) !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
 }
 
 html.unipa-ext-active[data-unipa-theme="modern"] :is(.ui-inputfield, .ui-inputtextarea) {

@@ -16,6 +16,7 @@
   const STYLE_ID = "unipa-early-logo-hide";
   const SNAPSHOT_KEYS = [
     "extensionEnabled",
+    "modernUiEnabled",
     "replaceHeaderLogoEnabled",
     "showHeaderActionButtons",
     "courseColorCodingEnabled"
@@ -76,6 +77,7 @@
     // 設定が確定したのでロゴ状態を反映 (無効なら元に戻し、隠しフラグも解除)
     namespace.headerLogo?.apply?.(currentSettings);
     namespace.headerLogo?.setHideFlag?.(currentSettings.replaceHeaderLogoEnabled !== false, "header");
+    applyThemeEarly(currentSettings);
     if (currentSettings.extensionEnabled === false) {
       stop();
     }
@@ -119,11 +121,25 @@
     observer?.disconnect();
     observer = null;
     started = false;
+    // 拡張が無効なら自前UIの表示フラグも外す
+    document.documentElement?.classList?.remove("unipa-ext-active");
     namespace.headerLogo?.setHideFlag?.(false, "header");
     namespace.headerLogo?.setHideFlag?.(false, "stop");
     namespace.headerLogo?.restoreAll?.();
     document.getElementById("unipa-ksmappyon-settings-button")?.remove();
     namespace.courseColoring?.clearForeignCourseColors?.();
+  }
+
+  // モダンUIのテーマ属性を document_start で先行付与する。
+  // main.js (document_idle) まで待っていると、遷移直後に描画される
+  // 自前UI (更新ウィザード等) が一度だけ legacy 見た目になる。
+  // 実設定 (main.js / style_sanitizer) が確定した時点で上書きされる。
+  function applyThemeEarly(settings) {
+    const html = document.documentElement;
+    if (!html?.dataset) return;
+    const modern = settings?.modernUiEnabled !== false;
+    html.dataset.unipaTheme = modern ? "modern" : "legacy";
+    if (modern) html.classList.add("unipa-ext-active");
   }
 
   function start() {
@@ -135,6 +151,7 @@
     }
     stopped = false;
     started = true;
+    applyThemeEarly(currentSettings);
     injectHideStyle();
     // 差し替えが有効なら、描画前から公式ロゴを隠す (差し替え完了|data属性| で解除される)
     namespace.headerLogo?.setHideFlag?.(currentSettings.replaceHeaderLogoEnabled !== false, "header");
