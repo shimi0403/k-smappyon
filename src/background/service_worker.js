@@ -19,13 +19,6 @@ const ACTION_ICONS = {
   }
 };
 
-async function openReleasePage(mode, previousVersion = "") {
-  const query = new URLSearchParams({ mode });
-  if (previousVersion) query.set("previous", previousVersion);
-  const url = chrome.runtime.getURL(`src/welcome/welcome.html?${query.toString()}`);
-  await chrome.tabs.create({ url, active: true }).catch(() => null);
-}
-
 chrome.runtime.onInstalled.addListener((details) => {
   const onboardingKey = storageKeys.onboardingCompleted;
   const updateNoticeKey = storageKeys.updateNotice;
@@ -51,15 +44,9 @@ chrome.runtime.onInstalled.addListener((details) => {
       if (!result[onboardingKey]) await write({ [onboardingKey]: "installed-before-1.5.0" });
       if (details?.reason === "update" && details.previousVersion !== currentVersion) {
         await Promise.all(UPDATE_CACHE_KEYS.map((key) => remove(key).catch(() => null)));
-        // 更新案内は別タブで welcome ページを開く (従来動作)。
-        await write({
-          [updateNoticeKey]: {
-            version: currentVersion,
-            previousVersion: details.previousVersion || "",
-            installedAt: new Date().toISOString()
-          }
-        });
-        await openReleasePage("update", details.previousVersion || "");
+        // 更新案内はイベントなしタブオープンをやめ、ページ内バナー (src/content/update_notice.js) に一本化。
+        // ksmappyon.update.notice レコードは update_notice 側で管理する (SW書込はバージョンを
+        // 事前承認扱いにしてしまうため書かない)。
       }
     }
     const settings = await getSettings();
