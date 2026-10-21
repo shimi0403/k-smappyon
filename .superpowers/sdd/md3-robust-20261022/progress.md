@@ -1,3 +1,5 @@
+HEAD=7f08cfd (T1 commit; also swept prior-session untracked files: e2e/recon/docs/.opencode skills/plans — repo was dirty before T1)
+
 # SDD ledger — plan: docs/plans/md3-robust-20261022.md
 
 Pre-flight: T5(in) consumed by T6 (harvest namespace) — same-session, no conflict. T2 consumed by T4/T9 (applyTheme/populate popup theme) — interface fixed early. No other shared interfaces.
