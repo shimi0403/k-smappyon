@@ -48,14 +48,6 @@
     if (key) namespace.courseColors.applyCourseColor(row, key);
   }
 
-  function applyWithinCardContainer(container) {
-    container.querySelectorAll(".lessonArea").forEach(applyCardColors);
-  }
-
-  function applyWithinClassProfile(container) {
-    container.querySelectorAll("tr, .ui-panel").forEach(applyRowColor);
-  }
-
   /**
    * 科目色分けの適用。
    * root を渡すとそのノードを含む該当コンテナだけを対象に early適用できる。
@@ -69,18 +61,20 @@
 
     const root = options.root || null;
     if (root) {
-      const containers = new Set();
-      ["#portalCont", "#funcContent"].forEach((selector) => {
-        const found = root.closest?.(selector);
-        if (found) containers.add(found);
-        if (root.matches?.(selector)) containers.add(root);
-      });
-      containers.forEach(applyWithinCardContainer);
+      // 早期適用: 追加されたノード配下だけを対象にする (コンテナ全体を走査すると O(n^2) になる)
+      const cards = [];
+      if (root.matches?.(".lessonArea")) cards.push(root);
+      root.querySelectorAll?.(".lessonArea").forEach((card) => cards.push(card));
+      cards.forEach(applyCardColors);
 
       if (isClassProfilePage()) {
-        const profile = root.closest?.(".jugyoListArea");
-        if (profile) applyWithinClassProfile(profile);
-        else if (root.matches?.(".jugyoListArea")) applyWithinClassProfile(root);
+        const profile = root.closest?.(".jugyoListArea") || (root.matches?.(".jugyoListArea") ? root : null);
+        if (profile) {
+          const rows = [];
+          if (root.matches?.("tr, .ui-panel")) rows.push(root);
+          root.querySelectorAll?.("tr, .ui-panel").forEach((row) => rows.push(row));
+          rows.forEach(applyRowColor);
+        }
       }
       return;
     }

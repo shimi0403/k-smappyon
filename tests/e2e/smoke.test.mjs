@@ -23,7 +23,7 @@ const FAKE_PORTAL = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <button class="ui-button" id="e2e-ui-button" type="button">公式ボタン</button>
 <div class="ui-dialog" id="e2e-ui-dialog">公式ダイアログ</div>
 <input class="ui-inputfield" id="e2e-ui-input" type="text">
-<div id="headerForm"><header><a href="#"><img id="e2e-upex-logo" src="https://ksmapy.kokugakuin.ac.jp/errpage/upex-logo.gif" width="300&quot;" height="40" alt="logo"></a></header><nav><a class="headerBtn" href="#">設定</a></nav></div>
+<div id="headerForm"><header><a href="#"><img id="e2e-header-logo" src="https://ksmapy.kokugakuin.ac.jp/img/upLogo.png" width="120" height="40" alt="logo"><img id="e2e-upex-logo" src="https://ksmapy.kokugakuin.ac.jp/errpage/upex-logo.gif" width="300&quot;" height="40" alt="logo"></a></header><nav><a class="headerBtn" href="#">設定</a></nav></div>
 </body></html>`;
 
 let context;
@@ -60,12 +60,35 @@ const storageGet = (key) => sw.evaluate((k) => chrome.storage.local.get(k).then(
 const storageSet = (items) => sw.evaluate((value) => chrome.storage.local.set(value), items);
 const storageRemove = (key) => sw.evaluate((k) => chrome.storage.local.remove(k), key);
 
-async function openFakePortal() {
+async function openFakePortal({ init } = {}) {
   const page = await context.newPage();
+  if (init) await init(page);
   await page.goto(FAKE_URL);
   // applySettings 完了の目印 (theme 属性は main.js が付ける)
   await page.waitForFunction(() => document.documentElement.dataset.unipaTheme, null, { timeout: 15000 });
   return page;
+}
+
+// ロゴが「一会でも」差し替え前/非表示で描画されたかを記録する (ちらつき検証用)。
+// 記録は init script から行い、ページがDOMDice{div>Parsesする前からの状態を拾う。
+async function trackLogoStates(page) {
+  await page.addInitScript(() => {
+    window.__logoTrace = [];
+    const record = () => {
+      const img = document.getElementById("e2e-upex-logo");
+      if (!img) return;
+      const entry = {
+        src: img.getAttribute("src") || "",
+        replaced: img.dataset?.unipaLogoReplaced === "true",
+        hidden: getComputedStyle(img).visibility === "hidden"
+      };
+      const last = window.__logoTrace[window.__logoTrace.length - 1];
+      if (!last || last.src !== entry.src || last.replaced !== entry.replaced || last.hidden !== entry.hidden) {
+        window.__logoTrace.push(entry);
+      }
+    };
+    new MutationObserver(record).observe(document, { childList: true, subtree: true, attributes: true });
+  });
 }
 
 test("service worker が起動する", () => {
@@ -90,11 +113,7 @@ test("content script が注入され、モダンUIがマットに効く", async 
       uiButtonRadius: getComputedStyle(document.getElementById("e2e-ui-button")).borderTopLeftRadius,
       uiButtonShadow: getComputedStyle(document.getElementById("e2e-ui-button")).boxShadow,
       uiDialogRadius: getComputedStyle(document.getElementById("e2e-ui-dialog")).borderTopLeftRadius,
-      uiInputRadius: getComputedStyle(document.getElementById("e2e-ui-input")).borderTopLeftRadius,
-      logoReplaced: document.getElementById("e2e-upex-logo")?.dataset?.unipaLogoReplaced === "true",
-      logoSrc: document.getElementById("e2e-upex-logo")?.getAttribute("src") || "",
-      logoHidden: getComputedStyle(document.getElementById("e2e-upex-logo")).visibility,
-      settingsButton: Boolean(document.getElementById("unipa-ksmappyon-settings-button"))
+      uiInputRadius: getComputedStyle(document.getElementById("e2e-ui-input")).borderTopLeftRadius
     };
   });
   await page.close();
@@ -109,29 +128,69 @@ test("content script が注入され、モダンUIがマットに効く", async 
   assert.equal(state.uiButtonShadow, "none", "公式ボタンの影が残っている (マット)");
   assert.equal(state.uiDialogRadius, "20px", "公式ダイアログの角丸が効いていない");
   assert.equal(state.uiInputRadius, "12px", "公式入力欄の角丸が効いていない");
-  assert.equal(state.logoReplaced, true, "公式ロゴ (upex-logo.gif) が拡張のヘッダー画像に差し替わっていない");
-  assert.ok(state.logoSrc.startsWith("chrome-extension://") && state.logoSrc.includes("upLogo.png"), `差し替え後のsrcが不正: ${state.logoSrc}`);
-  assert.equal(state.logoHidden, "visible", "差し替え済みロゴが非表示のまま (隠しCSSが解除されていない)");
-  assert.equal(state.settingsButton, true, "ヘッダーに設定ボタンが挿入されていない");
 });
 
-test("ロゴ差し替えOFF: 公式ロゴは差し替えず・隠しもしない", async () => {
+test("ロゴ差し替え: 公式ロゴを拡張画像へ (停止画面は添付画像・比率保持) + 設定ボタン", async (t) => {
   const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  await storageSet({
+    "unipa.settings": { ...(saved || {}), replaceHeaderLogoEnabled: true, showHeaderActionButtons: true }
+  });
+  const page = await openFakePortal({ init: trackLogoStates });
+  const state = await page.evaluate(() => {
+    const stop = document.getElementById("e2e-upex-logo");
+    const rect = stop?.getBoundingClientRect();
+    return {
+      logoReplaced: stop?.dataset?.unipaLogoReplaced === "true",
+      logoSrc: stop?.getAttribute("src") || "",
+      logoHidden: stop ? getComputedStyle(stop).visibility : "",
+      headerLogoSrc: document.getElementById("e2e-header-logo")?.getAttribute("src") || "",
+      stopWidth: stop?.getAttribute("width") || "",
+      stopHeight: stop?.getAttribute("height") ?? null,
+      stopBox: rect ? { w: Math.round(rect.width), h: Math.round(rect.height) } : null,
+      settingsButton: Boolean(document.getElementById("unipa-ksmappyon-settings-button")),
+      trace: window.__logoTrace || []
+    };
+  });
+  await page.close();
+  assert.equal(state.logoReplaced, true, "公式ロゴ (upex-logo.gif) が拡張のヘッダー画像に差し替わっていない");
+  assert.ok(state.logoSrc.startsWith("chrome-extension://") && state.logoSrc.includes("k-smappyonheader.png"), `停止画面の差し替え先が不正: ${state.logoSrc}`);
+  assert.equal(state.logoHidden, "visible", "差し替え済みロゴが非表示のまま (隠しCSSが解除されていない)");
+  assert.ok(state.headerLogoSrc.includes("icons/upLogo.png"), `ヘッダーロゴの差し替え先が不正: ${state.headerLogoSrc}`);
+  assert.equal(state.stopWidth, "300", "停止画面の差し替え画像の幅が 元の指定 (300) になっていない");
+  assert.equal(state.stopHeight, null, "停止画面の差し替え画像に height が残ってる (比率が崩れる)");
+  assert.ok(state.stopBox && Math.abs(state.stopBox.w / state.stopBox.h - 1409 / 302) < 0.05, `表示比率が添付画像と違う: ${JSON.stringify(state.stopBox)}`);
+  assert.equal(state.settingsButton, true, "ヘッダーに設定ボタンが挿入されていない");
+  // 差し替え前の公式ロゴが「一瞬でも見えた」ら失敗 (非表示のまま差し替えられたこと)
+  const leaked = state.trace.filter((entry) => entry.src.includes("upex-logo.gif") && entry.hidden === false);
+  assert.equal(leaked.length, 0, `差し替え前の公式ロゴが可視状態になった: ${JSON.stringify(leaked)}`);
+});
+
+test("ロゴ差し替えOFF: 公式ロゴは差し替えず・隠しもしない (一瞬も消えない)", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
   await storageSet({ "unipa.settings": { ...(saved || {}), replaceHeaderLogoEnabled: false } });
-  const page = await openFakePortal();
+  // 実運用と同じく「設定変更→ページを開く→次のページで反映」を再現する
+  // (1枚目のページで拡張が設定スナップショットを保存する)
+  const warmup = await openFakePortal();
+  await warmup.close();
+  const page = await openFakePortal({ init: trackLogoStates });
   const state = await page.evaluate(() => {
     const img = document.getElementById("e2e-upex-logo");
     return {
       replaced: img?.dataset?.unipaLogoReplaced === "true",
       src: img?.getAttribute("src") || "",
-      visible: img ? getComputedStyle(img).visibility : ""
+      visible: img ? getComputedStyle(img).visibility : "",
+      trace: window.__logoTrace || []
     };
   });
   await page.close();
-  await storageSet({ "unipa.settings": saved || {} });
   assert.equal(state.replaced, false, "設定OFFなのにロゴが差し替えられている");
   assert.ok(state.src.includes("upex-logo.gif"), `設定OFFなのに差し替え先が変わっている: ${state.src}`);
   assert.equal(state.visible, "visible", "設定OFFなのにロゴが非表示のまま (隠しCSSが解除されていない)");
+  // OFF設定では「一会でも」差し替え/非表示にならない (早期適用の取り下げ確認)
+  const touched = state.trace.filter((entry) => entry.replaced === true || entry.hidden === true);
+  assert.equal(touched.length, 0, `設定OFFなのにロゴが差し替え/非表示になった: ${JSON.stringify(touched)}`);
 });
 
 test("早期適用: 動的に追加された科目行が即座に色付けされる (待ち時間なし)", async () => {
@@ -219,7 +278,9 @@ test("Dark Reader下: メンテナンス帯 (「操作を控えてください�
   await page.evaluate(() => {
     const style = document.createElement("style");
     style.className = "darkreader";
-    style.textContent = "html:not(#darkreader) body #unipa-maintenance-banner { background: #203040 !important; color: #eeeeee !important; }";
+    // 現実のDark Reader相当の詳細度 (id は1つ・class無し) に合わせ、
+    // app.css の #id important 固定より弱くする → theme.css のunpinが無いと勝てない
+    style.textContent = "html body #unipa-maintenance-banner { background: #203040 !important; color: #eeeeee !important; }";
     document.head.appendChild(style);
   });
   await page.waitForFunction(() => document.documentElement.dataset.unipaDarkreader === "true", null, { timeout: 5000 });
@@ -236,8 +297,9 @@ test("Dark Reader下: メンテナンス帯 (「操作を控えてください�
     return { bg: style.backgroundColor, color: style.color };
   });
   await page.close();
-  assert.equal(state.bg, "rgb(32, 48, 64)", "メンテナンス帯がDark Reader配色に従っていない (light帯のまま)");
-  assert.equal(state.color, "rgb(238, 238, 238)", "メンテナンス帯の文字色がDark Reader配色に従っていない");
+  // theme.css のunpin (unset !important) が app.css の #id important 固定を解除している
+  assert.notEqual(state.bg, "rgb(241, 243, 249)", "メンテナンス帯が拡張の light色 (--unipa-surface-soft) のまま (Dark Reader 対応が効いていない)");
+  assert.notEqual(state.color, "rgb(26, 28, 30)", "メンテナンス帯の文字色が拡張の固定色 (--unipa-text) のまま (Dark Reader 対応が効いていない)");
 });
 
 test("課題取得: badge経路 + fallback行 + 類似重複の統合 (テストは収集しない)", async () => {

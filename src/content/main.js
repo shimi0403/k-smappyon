@@ -88,6 +88,7 @@
     namespace.sessionKeeper?.stop?.();
     namespace.updateWizard?.stop?.();
     namespace.updateNotice?.stop?.();
+    namespace.earlyUx?.stop?.();
     darkReaderWatcherHandle?.stop?.();
     darkReaderWatcherHandle = null;
   }
@@ -106,6 +107,9 @@
       stopAllFeatures();
       return;
     }
+
+    // 早期適用 (描画前のロゴ/科目色/設定ボタン) を起動する
+    namespace.earlyUx?.start?.();
 
     namespace.externalLinkOpener?.setEnabled?.(currentSettings.externalLinkNewTabEnabled !== false);
     if (currentSettings.externalLinkNewTabEnabled !== false) namespace.externalLinkOpener?.start?.();

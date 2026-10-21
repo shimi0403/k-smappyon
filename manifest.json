@@ -113,7 +113,7 @@
   "options_page": "src/popup/popup.html",
   "web_accessible_resources": [
     {
-      "resources": ["icons/active/icon-48.png", "icons/upLogo.png"],
+      "resources": ["icons/active/icon-48.png", "icons/upLogo.png", "icons/k-smappyonheader.png"],
       "matches": ["*://ksmapy.kokugakuin.ac.jp/*"]
     },
     {
