@@ -48,7 +48,43 @@
       });
     });
 
+    harvestFallbackDeadlines(found);
     return Array.from(found.values());
+  }
+
+  // 構造変化 (signPortal badge消失等) へのfallback: 期限日付+課題keywordを持つ行を
+  // 純パーサ (deadlineHarvest) で埋める。アンケートは専用取得経路があり、
+  // テスト収集は本拡張の対象外のため、課題のみを対象とする。
+  function harvestFallbackDeadlines(found) {
+    const selectors = namespace.constants.SELECTORS;
+    const candidates = document.querySelectorAll(".dispUpdateDeadline li, .ui-datalist-item, .lessonKeijiArea p, dl.keiji dd");
+
+    candidates.forEach((row) => {
+      if (row.closest('[data-unipa-extension="true"]')) return;
+      // badge経路が既に担う行は触らない (重複の実害はないがIO削減)
+      if (row.querySelector(selectors.signPortal)) return;
+      if (row.textContent.length > 400) return; // ページ全体級の巨大コンテナを除外
+
+      const lessonElement = row.closest(selectors.lessonMain)?.querySelector(selectors.lessonTitle);
+      const parsed = namespace.deadlineHarvest?.parseCandidate?.(text(row), { lesson: text(lessonElement) });
+      if (!parsed) return;
+      if (parsed.type !== "課題") return;
+      const lessonName = parsed.lesson;
+      if (!lessonName || lessonName === namespace.constants.OTHER_LESSON_NAME) return;
+
+      const id = makeId(parsed.type, parsed.title.slice(0, 120), lessonName, parsed.date);
+      if (found.has(id)) return;
+      found.set(id, {
+        id,
+        type: parsed.type,
+        title: parsed.title.slice(0, 120),
+        date: parsed.date,
+        lessonName,
+        status: "unsubmitted",
+        sourceRoute: "portal-fallback",
+        lastSeenAt: new Date().toISOString()
+      });
+    });
   }
 
   function scanImportantNotices() {
