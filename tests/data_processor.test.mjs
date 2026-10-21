@@ -41,6 +41,18 @@ check("題名装飾【】を吸収して一致", cacheMatches(
   { id: "a", title: "【重要】提出課題のお知らせ", lessonName: "数学" },
   { id: "b", title: "提出課題のお知らせ", lessonName: " 数学 " }
 ), true);
+check("装飾込みの短題名は別回と一致しない", cacheMatches(
+  { id: "a", title: "【第1回】レポート", lessonName: "火曜 経済学入門" },
+  { id: "b", title: "【第2回】レポート", lessonName: "火曜 経済学入門" }
+), false);
+check("丸括弧番号違いは別タスク", cacheMatches(
+  { id: "a", title: "レポート（1）", lessonName: "水曜 数学" },
+  { id: "b", title: "レポート（2）", lessonName: "水曜 数学" }
+), false);
+check("空白差のみの短題名は同一タスク", cacheMatches(
+  { id: "a", title: "レポート", lessonName: "数学" },
+  { id: "b", title: "レポート ", lessonName: "数学" }
+), true);
 check("科目包含で一致", cacheMatches(
   { title: "レポート提出", lessonName: "火曜 経済学入門" },
   { title: "レポート提出", lessonName: "経済学入門" }

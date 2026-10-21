@@ -65,11 +65,11 @@ html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-dashboard-section, .
   border-radius: var(--unipa-radius-lg) !important;
 }
 
-html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-row-card, .unipa-metric, .unipa-empty, .unipa-submission-validator) {
+html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-row-card, .unipa-task-card, .unipa-metric, .unipa-empty, .unipa-submission-validator, .unipa-weekly-schedule) {
   border-radius: var(--unipa-radius-md) !important;
 }
 
-html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-button, .unipa-text-button, .unipa-icon-button, .unipa-tab, .unipa-filter-button, .unipa-update-wizard__button, .unipa-update-notice__button, .unipa-status, .unipa-navigation-status, .unipa-badge, .unipa-count-flag, .unipa-count-sub-flag, .unipa-assignment-flag, .unipa-questionnaire-flag) {
+html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-button, .unipa-text-button, .unipa-icon-button, .unipa-tab, .unipa-filter-button, .unipa-update-wizard__button, .unipa-update-notice__button, .unipa-status, .unipa-navigation-status, .unipa-badge, .unipa-count-flag, .unipa-count-sub-flag, .unipa-assignment-flag, .unipa-questionnaire-flag, .unipa-accordion-count) {
   border-radius: 999px !important;
 }
 
@@ -180,7 +180,7 @@ html.unipa-ext-active[data-unipa-theme="modern"] .unipa-status.is-neutral {
   transform: translateX(-50%);
   z-index: 2147483646;
   width: min(560px, calc(100vw - 24px));
-  color: var(--unipa-text, #1a1c1e);
+  color: var(--unipa-text);
   animation: unipa-notice-in 220ms cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -189,8 +189,8 @@ html.unipa-ext-active[data-unipa-theme="modern"] .unipa-status.is-neutral {
   flex-direction: column;
   gap: 8px;
   padding: 14px 16px;
-  background: var(--unipa-surface-raised, #ffffff);
-  border: 1px solid var(--unipa-line, #c4c6cf);
+  background: var(--unipa-surface-raised);
+  border: 1px solid var(--unipa-line);
 }
 
 .unipa-update-notice__title {
@@ -200,7 +200,7 @@ html.unipa-ext-active[data-unipa-theme="modern"] .unipa-status.is-neutral {
 .unipa-update-notice__text {
   display: block;
   font-size: 12.5px;
-  color: var(--unipa-text-muted, #44474e);
+  color: var(--unipa-text-muted);
   line-height: 1.5;
 }
 
@@ -214,7 +214,7 @@ html.unipa-ext-active[data-unipa-theme="modern"] .unipa-status.is-neutral {
 .unipa-update-notice__button {
   padding: 6px 16px;
   border: none;
-  background: var(--unipa-primary, #29537e);
+  background: var(--unipa-primary);
   color: var(--unipa-on-primary, #ffffff);
   font-family: inherit;
   font-size: 13px;
@@ -224,15 +224,15 @@ html.unipa-ext-active[data-unipa-theme="modern"] .unipa-status.is-neutral {
 
 .unipa-update-notice__button--ghost {
   background: transparent;
-  color: var(--unipa-primary, #29537e);
+  color: var(--unipa-primary);
 }
 
 .unipa-update-notice__button:hover {
-  background: color-mix(in srgb, var(--unipa-primary, #29537e) 90%, var(--unipa-on-primary, #ffffff));
+  background: color-mix(in srgb, var(--unipa-primary) 90%, var(--unipa-on-primary, #ffffff));
 }
 
 .unipa-update-notice__button--ghost:hover {
-  background: color-mix(in srgb, var(--unipa-primary, #29537e) 10%, transparent);
+  background: color-mix(in srgb, var(--unipa-primary) 10%, transparent);
 }
 
 @keyframes unipa-notice-in {

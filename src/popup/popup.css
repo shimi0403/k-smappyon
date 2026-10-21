@@ -448,6 +448,7 @@ body[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] {
 body[data-unipa-theme="modern"] .hero {
   background: var(--surface);
   border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  backdrop-filter: none;
 }
 
 body[data-unipa-theme="modern"] .panel-tabs {

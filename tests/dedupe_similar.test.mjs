@@ -43,6 +43,10 @@ check("短い題名は包容でまとめない", dedupeSimilarEntries([
 check("全別題名はそのまま", dedupeSimilarEntries([badge, { id: "c", title: "コメントペーパー提出", lessonName: "木曜 芸術学B" }]).length, 2);
 check("空配列", dedupeSimilarEntries([]).length, 0);
 check("同一条は1本化", dedupeSimilarEntries([badge, { ...badge }]).length, 1);
+check("【第N回】違いの別タスクは残す", dedupeSimilarEntries([
+  { id: "a", title: "【第1回】レポート", lessonName: "火曜 経済学入門" },
+  { id: "b", title: "【第2回】レポート", lessonName: "火曜 経済学入門" }
+]).length, 2);
 
 console.log(failures ? `${failures} failed` : "all passed");
 process.exitCode = failures ? 1 : 0;

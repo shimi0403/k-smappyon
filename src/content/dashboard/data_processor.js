@@ -21,11 +21,21 @@
     return long.length >= 4 ? long.includes(short) : a === b;
   }
 
+  // 空白と大小だけを無視した素の題名。装飾を削ると別タスクが同一化する場合の同一判定に使う。
+  function normalizeRawText(value) {
+    return String(value || "").replace(/[\s\u3000]+/g, "").toLowerCase();
+  }
+
   function isTitlePayloadMatch(itemTitle, cacheTitle) {
     const item = normalizeTitleText(itemTitle);
     const cache = normalizeTitleText(cacheTitle);
     if (!item || !cache) return false;
-    if (item === cache) return true;
+    if (item === cache) {
+      // 装飾除去後が6文字未満の短題名 (「【第1回】レポート」→「レポート」) は、
+      // 素の題名も同じときだけ同一とみなす。番号・回が違う別タスクを飲み込まない。
+      if (item.length >= 6) return true;
+      return normalizeRawText(itemTitle) === normalizeRawText(cacheTitle);
+    }
     // 部分一致は6文字未満にしない。短い題名(「課題3」等)は別課題のcacheに飲み込まれる。
     if (item.length < 6 || cache.length < 6) return false;
     return item.includes(cache) || cache.includes(item);

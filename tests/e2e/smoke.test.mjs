@@ -18,6 +18,7 @@ const FAKE_PORTAL = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
   </div>
 </div></div>
 <div data-unipa-extension="true"><button class="unipa-button" id="e2e-button" type="button">ボタン</button><span class="unipa-tab is-active" id="e2e-tab">タブ</span></div>
+<article class="unipa-task-card" id="e2e-task"><h4 class="unipa-task-card__title">課題</h4></article>
 <div class="unipa-dashboard" id="e2e-surface"></div>
 </body></html>`;
 
@@ -64,7 +65,8 @@ test("content script が注入され、モダンUIがマットに効く", async 
       primary: getComputedStyle(html).getPropertyValue("--unipa-primary").trim(),
       buttonRadius: button.borderTopLeftRadius,
       buttonShadow: button.boxShadow,
-      tabShadow: tab.boxShadow
+      tabShadow: tab.boxShadow,
+      taskRadius: getComputedStyle(document.getElementById("e2e-task")).borderTopLeftRadius
     };
   });
   await page.close();
@@ -74,6 +76,7 @@ test("content script が注入され、モダンUIがマットに効く", async 
   assert.equal(state.buttonRadius, "999px", "app.css の !important に負けて角丸が効いていない");
   assert.equal(state.buttonShadow, "none");
   assert.equal(state.tabShadow, "none", "選択タブの下線影が残っている");
+  assert.equal(state.taskRadius, "12px", "課題カードだけ角丸が効いていない (row-card と不揃い)");
 });
 
 test("ダーク: 拡張の面だけ暗くし、ページに直接置く部品は明るいまま (白地での可読性)", async () => {
