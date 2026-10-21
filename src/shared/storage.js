@@ -55,26 +55,36 @@
   }
   function getSettings() {
     const { storageKeys, defaults } = namespace.constants;
-    // 1.9で自動ログインを既定ONに統一。更新時のみ1回だけ既存OFFをONへ移行する。
-    const AUTO_LOGIN_MIGRATION_FLAG = "autoLoginDefaultMigrated20261002";
+    // 2.2で自動遷移を既定オフに統一。更新時のみ1回だけ既存の自動開始設定をoffへ落とす。
+    // (以降はpopupでの再選択が効く。バックアップ復元で復活しても再度1回だけ落とす)
+    const AUTO_REFRESH_OFF_FLAG = "autoRefreshModeOffMigrated20261021";
     return read(storageKeys.settings).then(async (result) => {
       const stored = { ...(result[storageKeys.settings] || {}) };
-      let autoLoginMigrated = false;
-      if (stored.autoLoginClickEnabled === false && stored[AUTO_LOGIN_MIGRATION_FLAG] !== true) {
-        stored.autoLoginClickEnabled = true;
-        stored[AUTO_LOGIN_MIGRATION_FLAG] = true;
-        autoLoginMigrated = true;
+      let modeMigrated = false;
+      if (stored.autoQuestionnaireRefreshMode && stored.autoQuestionnaireRefreshMode !== "off" && stored[AUTO_REFRESH_OFF_FLAG] !== true) {
+        stored.autoQuestionnaireRefreshMode = "off";
+        stored[AUTO_REFRESH_OFF_FLAG] = true;
+        modeMigrated = true;
       }
-      const settings = { ...defaults, ...stored };
-      if (autoLoginMigrated) await write({ [storageKeys.settings]: settings });
+      const plan = namespace.utils.computeSmartSettings({ stored, defaults });
+      const settings = { ...plan.next, ...plan.locked };
+      if (modeMigrated) await write({ [storageKeys.settings]: { ...defaults, ...stored } });
       return settings;
     });
   }
-  function setSettings(settings) {
-    const { storageKeys } = namespace.constants;
-    return getSettings()
-      .then((current) => ({ ...current, ...settings }))
-      .then((next) => write({ [storageKeys.settings]: next }).then(() => next));
+  function setSettings(patch) {
+    const { storageKeys, defaults } = namespace.constants;
+    return read([storageKeys.settings, storageKeys.smartModeSnapshot || "unipa.settings.smart-snapshot"]).then(async (result) => {
+      const stored = { ...(result[storageKeys.settings] || {}) };
+      const snapshot = result[storageKeys.smartModeSnapshot || "unipa.settings.smart-snapshot"] || null;
+      const plan = namespace.utils.computeSmartSettings({ stored, defaults, smartMode: patch?.smartModeEnabled, patch, snapshot });
+      const jobs = [];
+      if (plan.snapshotData) jobs.push(write({ [plan.snapshotKey]: plan.snapshotData }));
+      if (plan.snapshotRemove) jobs.push(remove(plan.snapshotKey));
+      await Promise.all(jobs);
+      await write({ [storageKeys.settings]: plan.next });
+      return { ...plan.next, ...plan.locked };
+    });
   }
   function sendMessage(message) {
     if (!globalThis.chrome || !chrome.runtime || !chrome.runtime.sendMessage) {

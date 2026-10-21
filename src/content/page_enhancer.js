@@ -67,7 +67,8 @@
       "#funcContent img, .funcBtnArea img, .lessonBtnArea img, #funcLeftContent img"
     ].join(",");
     return Array.from(new Set(document.querySelectorAll(selector))).filter((element) => {
-      if (element.closest?.("[data-unipa-extension='true'], #custom-unipa-questionnaire-panel")) return false;
+      // 値は "true" / "shortcut-tab" 等が混在するため値指定せず自前UIを排除する。
+      if (element.closest?.("[data-unipa-extension], #custom-unipa-questionnaire-panel")) return false;
       const text = controlText(element);
       return targetLabels.some((label) => text === label || text.startsWith(label));
     });
@@ -163,30 +164,6 @@
       .forEach((field) => field.removeAttribute("maxlength"));
   }
 
-  function loginInfoHost(login) {
-    let host = login.querySelector(":scope > .infoMain") || login.querySelector(".infoMain");
-    if (host) return host;
-    const loginMain = login.querySelector(":scope > .loginMain") || login.querySelector(".loginMain");
-    host = document.createElement("aside");
-    host.className = "infoMain unipa-login-info-host";
-    host.dataset.unipaExtension = "true";
-    if (loginMain) login.insertBefore(host, loginMain);
-    else login.prepend(host);
-    return host;
-  }
-
-  function markOriginalLoginInformation(host) {
-    Array.from(host.children).forEach((child) => {
-      if (child.dataset.unipaExtension === "true") return;
-      child.dataset.unipaLoginOriginal = "true";
-    });
-  }
-
-  function setOriginalLoginInformationVisible(host, visible) {
-    host.querySelectorAll(":scope > [data-unipa-login-original='true']")
-      .forEach((element) => setHidden(element, !visible, "login-original-info"));
-  }
-
   function getMaintenanceState() {
     const { hour, minute } = namespace.utils.getJstParts();
     if (hour >= 2 && hour < 5) return { mode: "in", hour, minute };
@@ -239,6 +216,13 @@
 
   const AUTO_LOGIN_DELAY_MS = 250;
   const AUTO_LOGIN_RETRY_MS = 3000;
+  // SSO失敗でloginへ戻ると新しい実行が毎回250msで再発火し、login⇔SSOの
+  // 勝手な往復が続く (手動操作不能になる)。sessionStorageで連続回数を計数し、
+  // 2回目以降は待つ。正常ログイン (login以外の画面) でリセット。
+  const AUTO_LOGIN_LOOP_KEY = "unipa.auto-login.redirect-count";
+  const AUTO_LOGIN_LOOP_MAX = 1;
+  const AUTO_LOGIN_LOOP_RESET_KEY = "unipa.auto-login.saw-portal";
+  let autoLoginUserTouched = false;
   let autoLoginTimer = null;
   let ssoObserver = null;
   // 同一ログイン画面での二重発火だけを防ぐ。タブをまたいだ永続化はしない
@@ -265,6 +249,31 @@
     return /エラー|失敗|誤り|ロック|正しくありません|一致しません/.test(text);
   }
 
+  function readRedirectCount() {
+    try {
+      return Number(sessionStorage.getItem(AUTO_LOGIN_LOOP_KEY)) || 0;
+    } catch (_error) {
+      return 0;
+    }
+  }
+
+  function bumpRedirectCount() {
+    try {
+      sessionStorage.setItem(AUTO_LOGIN_LOOP_KEY, String(readRedirectCount() + 1));
+    } catch (_error) { /* ignore */ }
+  }
+
+  // login以外の画面に到達したら連続カウントを戻す。呼び出しはenhance先頭から。
+  function resetRedirectCountIfLoggedIn() {
+    try {
+      if (!sessionStorage.getItem(AUTO_LOGIN_LOOP_KEY)) return;
+      if (sessionStorage.getItem(AUTO_LOGIN_LOOP_RESET_KEY) === "1") return;
+      sessionStorage.setItem(AUTO_LOGIN_LOOP_RESET_KEY, "1");
+      sessionStorage.removeItem(AUTO_LOGIN_LOOP_KEY);
+      namespace.utils.debugLog?.("login", "自動ログイン連続カウント解除", {});
+    } catch (_error) { /* ignore */ }
+  }
+
   function maybeAutoLoginClick(settings, pc) {
     const debug = (reason, extra) => namespace.utils.debugLog?.("login", `自動ログイン${reason}`, extra);
     if (!pc) {
@@ -284,16 +293,27 @@
       debug("待機", { reason: "実行済みフラグあり" });
       return;
     }
+    if (readRedirectCount() >= AUTO_LOGIN_LOOP_MAX) {
+      debug("待機", { reason: "連続リダイレクト上限" });
+      return;
+    }
     if (hasLoginError()) {
       debug("待機", { reason: "ログインエラー検出" });
       return;
     }
     markAutoLoginClicked();
-    debug("実行", { href: String(pc.href || "").slice(0, 80) });
+    debug("実行", { href: String(pc.href || "").slice(0, 80), round: readRedirectCount() + 1 });
     showAutoLoginBanner();
     clearTimeout(autoLoginTimer);
     autoLoginTimer = setTimeout(() => {
+      // 待機中にユーザーがどこかを触ったら発火しない (手動クリックとの二重GET防止)。
+      if (autoLoginUserTouched) {
+        document.getElementById("unipa-auto-login-banner")?.remove();
+        debug("中止", { reason: "待機中のユーザー操作" });
+        return;
+      }
       document.getElementById("unipa-auto-login-banner")?.remove();
+      bumpRedirectCount();
       try {
         location.replace(pc.href);
       } catch (_error) {
@@ -345,98 +365,18 @@
     document.body?.prepend(banner);
   }
 
-  function ensureLoginMigrationPanel(settings) {
-    const loginMain = document.querySelector("#login .loginMain, #loginForm .loginMain");
-    if (!loginMain) return;
-    const { pc, mobile, manual } = findAuthLinks();
-    namespace.utils.debugLog?.("login", "SSOリンク検出", { pc: Boolean(pc), mobile: Boolean(mobile), manual: Boolean(manual) });
-    if (!pc && !mobile) {
-      document.getElementById("unipa-login-migration")?.remove();
-      document.getElementById("unipa-legacy-login-notice")?.remove();
-      return;
-    }
-
-    let panel = document.getElementById("unipa-login-migration");
-    if (!panel) {
-      panel = document.createElement("section");
-      panel.id = "unipa-login-migration";
-      panel.dataset.unipaExtension = "true";
-      panel.setAttribute("aria-label", "Microsoft365ログイン案内");
-      const form = loginMain.querySelector(".loginForm");
-      if (form) loginMain.insertBefore(panel, form);
-      else loginMain.prepend(panel);
-    }
-
-    const guest = getGuestLoginParam();
-    const buttons = [];
-    if (pc) buttons.push(`<a class="unipa-login-migration__button is-primary" href="${pc.href.replace(/"/g, "&quot;")}" target="_blank" rel="noopener noreferrer">K-SMAPYⅡにログイン<span>PC版・Microsoft365認証</span></a>`);
-    if (mobile) buttons.push(`<a class="unipa-login-migration__button" href="${mobile.href.replace(/"/g, "&quot;")}" target="_blank" rel="noopener noreferrer">スマホ版でログイン<span>原則学生のみ</span></a>`);
-    const manualHtml = manual
-      ? `<a class="unipa-login-migration__manual" href="${manual.href.replace(/"/g, "&quot;")}" target="_blank" rel="noopener noreferrer">ログインマニュアル(PDF)</a>`
-      : "";
-    const guestHtml = guest
-      ? `<p class="unipa-login-migration__guest" role="note">シラバス閲覧モード(ゲスト: ${guest.replace(/</g, "&lt;")})では一部機能が制限されます。</p>`
-      : "";
-    panel.innerHTML = `
-      <div class="unipa-login-migration__buttons">${buttons.join("")}</div>
-      ${manualHtml}${guestHtml}`;
-
-    const loginForm = loginMain.querySelector(".loginForm");
-    if (loginForm && !document.getElementById("unipa-legacy-login-notice")) {
-      const notice = document.createElement("p");
-      notice.id = "unipa-legacy-login-notice";
-      notice.dataset.unipaExtension = "true";
-      notice.setAttribute("role", "note");
-      notice.textContent = "下のID・パスワード欄は従来方式のため、8/24以降は利用できません。上のMicrosoft365ボタンからログインしてください(ゲスト・若木育成会の仮パスワード発行を除く)。";
-      loginForm.prepend(notice);
-    }
-    if (guest) document.documentElement.dataset.unipaGuest = guest;
-    else delete document.documentElement.dataset.unipaGuest;
-    maybeAutoLoginClick(settings, pc);
-  }
-
-  function simplifyLoginPage(settings) {
+  function triggerAutoLogin(settings) {
     const route = namespace.pageContext?.detectPageType?.() || document.documentElement.dataset.unipaPage;
     if (route !== "login") {
-      document.getElementById("unipa-login-migration")?.remove();
-      document.getElementById("unipa-legacy-login-notice")?.remove();
-      document.documentElement.classList.remove("unipa-login-centered");
+      resetRedirectCountIfLoggedIn();
       return;
     }
-
-    const login = document.getElementById("login") || document.querySelector("#mainWrapBottom, main");
-    if (!login) return;
-    const host = loginInfoHost(login);
-    markOriginalLoginInformation(host);
-
-    setOriginalLoginInformationVisible(host, true);
-    ensureLoginMigrationPanel(settings);
-    applyLoginVisibility(settings);
-  }
-
-  function applyLoginVisibility(settings) {
-    const login = document.getElementById("login");
-    if (!login) return;
-    login.querySelectorAll(".universityLogo, .loginLogoArea").forEach((el) => {
-      setHidden(el, true, "login-logo");
-    });
-    login.querySelectorAll(".information img").forEach((el) => {
-      setHidden(el, true, "login-image");
-    });
-    if (settings.showLoginInformation === false) {
-      login.querySelectorAll(".information").forEach((el) => {
-        setHidden(el, true, "login-information");
-      });
-    } else {
-      login.querySelectorAll(".information[data-unipa-hidden-reason='login-information']").forEach((el) => {
-        setHidden(el, false, "login-information");
-      });
+    if (!autoLoginUserTouched) {
+      const markTouched = () => { autoLoginUserTouched = true; };
+      document.addEventListener("pointerdown", markTouched, true);
+      document.addEventListener("keydown", markTouched, true);
     }
-    const legacyVisible = settings.showLegacyLoginForm !== false;
-    login.querySelectorAll(".loginMain .loginForm").forEach((el) => {
-      setHidden(el, !legacyVisible, "legacy-login-form");
-    });
-    document.documentElement.classList.toggle("unipa-login-centered", settings.showLoginInformation === false);
+    maybeAutoLoginClick(settings, findAuthLinks().pc);
   }
 
   function applyDeadlineTabVisibility(settings) {
@@ -459,6 +399,87 @@
       if (/期限間近のタスク|期限あり/.test(normalize(element.textContent)) && !element.classList.contains("ui-tabs-panels")) {
         setHidden(element, !visible, "deadline-panel-heading");
       }
+    });
+  }
+
+  // 公式ホームのタブ列へ遷移用タブを追加する。スマートモードON時のみ。
+  // クリックで直接該当ページへ遷移する。遷移失敗時は自前のパネル内のボタンから開ける。
+  function applyOfficialShortcutTabs(settings) {
+    const route = namespace.pageContext?.detectPageType?.() || document.documentElement.dataset.unipaPage || "";
+    const tabsRoot = document.querySelector("#portalSupport .ui-tabs");
+    const nav = tabsRoot?.querySelector(":scope > ul.ui-tabs-nav, ul.ui-tabs-nav");
+    const removeOurs = () => {
+      document.querySelectorAll('#portalSupport li[data-unipa-extension="shortcut-tab"]').forEach((element) => element.remove());
+      document.getElementById("unipa-ext-tab-profile")?.remove();
+      document.getElementById("unipa-ext-tab-questionnaires")?.remove();
+      document.getElementById("unipa-ext-tab-update")?.remove();
+    };
+    if (route !== "portal" || !tabsRoot || !nav || settings.smartModeEnabled === false) {
+      removeOurs();
+      return;
+    }
+    if (tabsRoot.querySelectorAll('li[data-unipa-extension="shortcut-tab"]').length === 3 &&
+        document.getElementById("unipa-ext-tab-profile") &&
+        document.getElementById("unipa-ext-tab-questionnaires") &&
+        document.getElementById("unipa-ext-tab-update")) return;
+    // 自前タブ選択中に消すと PrimeFaces の選択位置が宙に浮くため、先に公式先頭タブへ戻す。
+    const activeOurs = tabsRoot.querySelector('li[data-unipa-extension="shortcut-tab"].ui-tabs-selected, li[data-unipa-extension="shortcut-tab"].ui-state-active');
+    if (activeOurs) nav.querySelector("li:not([data-unipa-extension]) a")?.click?.();
+    removeOurs();
+    const modelLi = nav.querySelector("li");
+    const modelAnchor = modelLi?.querySelector("a");
+    const shortcuts = [
+      { id: "unipa-ext-tab-profile", label: "クラスプロファイル", description: "クラスプロファイルを開きます。", target: "profile" },
+      { id: "unipa-ext-tab-questionnaires", label: "アンケート", description: "アンケート一覧を開きます。", target: "questionnaires" },
+      // 自動更新は出欠を含まない (ALL_STEPSにattendanceなし。旧保存の出欠手順もstepsOfで除外)。
+      { id: "unipa-ext-tab-update", label: "自動更新", description: "アンケート・クラスプロファイル・ホームを順に確認します。出欠は確認しません。", startWizard: true }
+    ];
+    const runShortcut = (entry) => {
+      namespace.utils.debugLog?.("nav", "shortcut-tab click", { target: entry.target, startWizard: Boolean(entry.startWizard) });
+      if (entry.startWizard) {
+        try {
+          const result = namespace.updateWizard?.start?.();
+          if (result?.catch) result.catch(() => null);
+        } catch (_error) {}
+        return;
+      }
+      namespace.pageContext?.activateRoute?.(entry.target)?.then?.((result) => {
+        namespace.utils.debugLog?.("nav", "shortcut-tab activateRoute結果", { target: entry.target, result });
+      })?.catch?.(() => null);
+    };
+    shortcuts.forEach((entry) => {
+      const { id, label, description } = entry;
+      const li = document.createElement("li");
+      li.className = modelLi?.className || "ui-tabs-header ui-corner-top ui-state-default ui-tab";
+      // 見本タブが選択中の場合があるため選択印は外す (再読込時の誤選択防止)。
+      li.classList.remove("ui-tabs-selected", "ui-state-active", "ui-state-hover");
+      li.removeAttribute("aria-selected");
+      li.removeAttribute("tabindex");
+      li.dataset.unipaExtension = "shortcut-tab";
+      li.setAttribute("role", "tab");
+      const anchor = document.createElement("a");
+      anchor.href = `#${id}`;
+      if (modelAnchor?.className) anchor.className = modelAnchor.className;
+      anchor.classList.remove("ui-state-active", "ui-state-hover");
+      anchor.textContent = label;
+      anchor.addEventListener("click", () => runShortcut(entry));
+      li.append(anchor);
+      nav.append(li);
+      const panel = document.createElement("div");
+      panel.id = id;
+      panel.className = "ui-tabs-panel ui-widget-content ui-corner-bottom";
+      panel.dataset.unipaExtension = "shortcut-tab";
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-hidden", "true");
+      panel.style.display = "none";
+      const text = document.createElement("p");
+      text.textContent = description;
+      const openButton = document.createElement("button");
+      openButton.type = "button";
+      openButton.textContent = "開く";
+      openButton.addEventListener("click", () => runShortcut(entry));
+      panel.append(text, openButton);
+      (tabsRoot.querySelector(":scope > .ui-tabs-panels") || tabsRoot).append(panel);
     });
   }
 
@@ -500,6 +521,13 @@
     });
   }
 
+  // フッター（ページ下部のフッター領域）を隠す。全ページ共通。
+  function applyFooterVisibility(settings) {
+    const hide = settings.hideFooterEnabled !== false;
+    document.querySelectorAll(".footerArea, #footer, footer")
+      .forEach((element) => setHidden(element, hide, "footer"));
+  }
+
   // サブポータル（インフォメーション・リンク）を隠す。ホームページでのみ適用し、
   // 他のページでは以前隠した分を戻す。
   // 重要情報のダッシュボード統合とは独立した設定で、統合ON時も強制的に隠す。
@@ -510,7 +538,7 @@
       return;
     }
     const consolidate = settings.portalConsolidationEnabled !== false && settings.dashboardEnabled !== false;
-    const hide = consolidate || settings.hidePortalSubEnabled === true;
+    const hide = consolidate || settings.portalCleanupEnabled !== false;
     document.querySelectorAll(".portalSub")
       .forEach((element) => setHidden(element, hide, "portal-sub"));
   }
@@ -620,7 +648,7 @@
   }
 
   function applyPortalMainVisibility(settings) {
-    const flattened = settings.showPortalMain === false;
+    const flattened = settings.portalCleanupEnabled !== false;
     document.querySelectorAll("#portalCont .ui-panel.ui-widget.ui-widget-content.ui-corner-all.portalMain, #mainWrapBottomPortal .ui-panel.ui-widget.ui-widget-content.ui-corner-all.portalMain")
       .forEach((element) => element.classList.toggle("unipa-portal-main-flattened", flattened));
   }
@@ -707,11 +735,18 @@
         img.dataset.unipaOriginalHeight = img.getAttribute("height") || "";
       }
       try {
-        img.src = chrome.runtime.getURL("icons/active/icon-48.png");
+        img.src = chrome.runtime.getURL("icons/upLogo.png");
       } catch (_error) {
         return;
       }
-      img.setAttribute("height", "48");
+      const originalHeight = parseInt(img.dataset.unipaOriginalHeight || "", 10);
+      if (Number.isFinite(originalHeight) && originalHeight > 0) {
+        img.setAttribute("height", String(Math.max(16, Math.round(originalHeight * 0.8))));
+        const originalWidth = parseInt(img.getAttribute("width") || "", 10);
+        if (Number.isFinite(originalWidth) && originalWidth > 0) img.setAttribute("width", String(Math.round(originalWidth * 0.8)));
+      } else {
+        img.setAttribute("height", "40");
+      }
       img.dataset.unipaLogoReplaced = "true";
     });
   }
@@ -733,7 +768,110 @@
     delete img.dataset.unipaOriginalHeight;
   }
 
-  // クラスプロファイルの科目名を読み取り、未提出課題がある科目に目印を付ける
+  // 右上の操作ボタンの隣にk-smappyon設定ボタンを同じUIで置く。
+  // 公式と同形の li > a.headerBtn (画像2状態+見出し) で作る。
+  function applyKsmappyonSettingsButton(settings) {
+    const debug = (message, extra) => namespace.utils.debugLog?.("header-button", message, extra);
+    if (settings.showHeaderActionButtons === false) {
+      document.getElementById("unipa-ksmappyon-settings-button")?.remove();
+      debug("skip", { reason: "header-actions-hidden" });
+      return;
+    }
+    if (document.getElementById("unipa-ksmappyon-settings-button")?.isConnected) return;
+    const nav = document.querySelector("#headerForm nav") || document.querySelector("header nav");
+    const anchors = Array.from(nav?.querySelectorAll("a.headerBtn") || [])
+      .filter((element) => !element.closest('[data-unipa-extension="true"]'));
+    const settingAnchor = anchors.find((element) => /setting/i.test(element.textContent || ""));
+    const visibleAnchor = anchors.find((element) => element.offsetParent !== null);
+    const model = settingAnchor || visibleAnchor || anchors[0];
+    if (!nav || !model) {
+      debug("skip", { reason: "no-header-buttons" });
+      return;
+    }
+    const openSettings = () => {
+      try {
+        toggleSettingsOverlay();
+      } catch (_error) {
+        try {
+          window.open(chrome.runtime.getURL("src/popup/popup.html?view=full"), "_blank");
+        } catch (_ignored) {}
+      }
+    };
+    const toggleSettingsOverlay = () => {
+      const existing = document.getElementById("unipa-settings-overlay");
+      if (existing) {
+        existing.remove();
+        document.removeEventListener("keydown", closeSettingsOnEscape, true);
+        return;
+      }
+      const overlay = document.createElement("div");
+      overlay.id = "unipa-settings-overlay";
+      overlay.dataset.unipaExtension = "true";
+      const backdrop = document.createElement("div");
+      backdrop.className = "unipa-settings-backdrop";
+      backdrop.addEventListener("click", () => toggleSettingsOverlay());
+      const dialog = document.createElement("div");
+      dialog.className = "unipa-settings-dialog";
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-label", "pyonの設定");
+      const closeButton = document.createElement("button");
+      closeButton.type = "button";
+      closeButton.className = "unipa-settings-close";
+      closeButton.textContent = "閉じる";
+      closeButton.addEventListener("click", () => toggleSettingsOverlay());
+      const frame = document.createElement("iframe");
+      frame.className = "unipa-settings-frame";
+      frame.setAttribute("title", "pyonの設定");
+      try {
+        frame.src = chrome.runtime.getURL("src/popup/popup.html?view=full");
+      } catch (_error) {
+        return;
+      }
+      dialog.append(closeButton, frame);
+      overlay.append(backdrop, dialog);
+      document.body?.append(overlay);
+      document.addEventListener("keydown", closeSettingsOnEscape, true);
+    };
+    const closeSettingsOnEscape = (event) => {
+      if (event.key === "Escape") toggleSettingsOverlay();
+    };
+    const li = document.createElement("li");
+    const anchor = document.createElement("a");
+    anchor.className = String(model.className || "ui-commandlink ui-widget headerBtn")
+      .split(/\s+/).filter((name) => name && name !== "dispNone").join(" ");
+    anchor.id = "unipa-ksmappyon-settings-button";
+    anchor.dataset.unipaExtension = "true";
+    anchor.href = "#";
+    anchor.setAttribute("aria-label", "pyonの設定を開く");
+    anchor.setAttribute("title", "pyonの設定を開く");
+    // web_accessible_resources で公開済みの画像のみ使える (icon-48)。
+    let iconUrl = "";
+    try {
+      iconUrl = chrome.runtime.getURL("icons/active/icon-48.png");
+    } catch (_error) {}
+    for (let index = 0; index < 2; index += 1) {
+      const cell = document.createElement("span");
+      if (iconUrl) {
+        const image = document.createElement("img");
+        image.src = iconUrl;
+        image.alt = "pyon";
+        cell.append(image, document.createElement("br"));
+      }
+      cell.append(document.createTextNode("pyon"));
+      anchor.append(cell);
+    }
+    anchor.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openSettings(event);
+    });
+    li.append(anchor);
+    const settingLi = settingAnchor?.closest("li");
+    if (settingLi?.isConnected) settingLi.insertAdjacentElement("beforebegin", li);
+    else (model.closest("li") || nav).append(li);
+    debug("配置", { after: settingLi ? "settingの左" : "末尾" });
+  }
+
   let assignmentMarkRunning = false;
   let assignmentMarkAt = 0;
 
@@ -790,10 +928,8 @@
 
   async function markCoursesWithAssignments(settings) {
     if (assignmentMarkRunning) return;
-    const showAssignments = settings.markAssignmentCoursesEnabled !== false;
-    const showQuestionnaires = settings.markQuestionnaireCoursesEnabled !== false;
     const debug = (message, extra) => namespace.utils.debugLog?.("course-mark", message, extra);
-    if ((!showAssignments && !showQuestionnaires) || !isClassProfilePage()) {
+    if (settings.profileCountBadgeEnabled === false || !isClassProfilePage()) {
       clearCourseFlags();
       return;
     }
@@ -803,9 +939,9 @@
       const keys = namespace.constants.storageKeys;
       const result = await namespace.storage.read([keys.deadlineEntries, keys.submittedCache, keys.questionnaireEntries, keys.questionnaireCourseMap, keys.courseServerCounts]);
       const assignmentCounts = new Map();
-      if (showAssignments) {
+      const submittedCache = result[keys.submittedCache] || {};
+      {
         const entries = namespace.utils.normalizeStoredList(result[keys.deadlineEntries]);
-        const submittedCache = result[keys.submittedCache] || {};
         entries.forEach((item) => {
           if (!item?.lessonName) return;
           if (namespace.dataProcessor?.isSubmitted?.(item, submittedCache)) return;
@@ -818,12 +954,13 @@
       // アンケートには科目名が無いため、タイトルとの突合で科目を推定する。
       // クラスプロファイルで学習した対応表（ID→科目）を優先する。
       const questionnaireCounts = new Map();
-      const questionnaireTitles = new Map();
-      if (showQuestionnaires) {
+      {
         const entries = namespace.utils.normalizeStoredList(result[keys.questionnaireEntries]);
         const courseMap = { ...(result[keys.questionnaireCourseMap] || {}) };
         entries.forEach((item) => {
           if (!["unanswered", "in_progress"].includes(item?.status)) return;
+          // 提出済み (ID一致 or 同題名) は除外。回答後の残留badge防止 (Bの記録が前提)。
+          if (namespace.dataProcessor?.isSubmitted?.(item, submittedCache)) return;
           // 学生向け・期限切れは科目badge対象外 (回答不能または科目無関係)
           if (namespace.scanner?.isStudentTargeted?.(item) || item?.studentTargeted) return;
           if (namespace.dataProcessor?.isExpired?.(item)) return;
@@ -831,23 +968,19 @@
           const key = normalizeCourseKey(mapped || item.title);
           if (!key) return;
           questionnaireCounts.set(key, (questionnaireCounts.get(key) || 0) + 1);
-          const titles = questionnaireTitles.get(key) || [];
-          if (titles.length < 3) titles.push(String(item.title || "").slice(0, 40));
-          questionnaireTitles.set(key, titles);
         });
       }
       assignmentMarkAt = Date.now();
       debug("集計", { assignmentKeys: assignmentCounts.size, questionnaireKeys: questionnaireCounts.size });
       debug("集計内訳", {
         assignments: Array.from(assignmentCounts.keys()).slice(0, 20),
-        questionnaires: Array.from(questionnaireCounts.keys()).slice(0, 20),
-        questionnaireTitles: Object.fromEntries(Array.from(questionnaireTitles.entries()).slice(0, 10))
+        questionnaires: Array.from(questionnaireCounts.keys()).slice(0, 20)
       });
       if (!assignmentCounts.size && !questionnaireCounts.size) {
         debug("データ無し", { reason: "未提出課題・未回答アンケートの取得データが空です。課題画面とアンケート一覧を一度開いてください。" });
       }
       // 公式残り件数との突合。不一致は×1類の誤表示検証材料として記録する（表示は変えない）。
-      if (showAssignments) {
+      {
         const serverCounts = result[keys.courseServerCounts] || {};
         Object.entries(serverCounts).forEach(([course, record]) => {
           const serverTask = record?.buttons?.["課題提出"];
@@ -860,43 +993,28 @@
       }
       // データが1件も無い場合は「なし」判定ができないため何も付けない
       const hasPendingData = assignmentCounts.size > 0 || questionnaireCounts.size > 0;
-      const countStyle = settings.courseFlagCountEnabled !== false;
       const processed = new Set();
       const handleHost = (host, nameEl, key) => {
         if (!host || !nameEl || processed.has(nameEl)) return;
         processed.add(nameEl);
         if (host.closest("[data-unipa-extension='true']")) return;
-        const assignmentCount = showAssignments ? matchCount(assignmentCounts, key) : 0;
-        const questionnaireCount = showQuestionnaires ? matchCount(questionnaireCounts, key) : 0;
+        const assignmentCount = matchCount(assignmentCounts, key);
+        const questionnaireCount = matchCount(questionnaireCounts, key);
         // 課題バッジは未回答アンケートを含む合計件数で表示する。
-        // アンケート単独バッジは廃止し、課題あり時は赤、課題なし時は黄で示す。
+        // 課題あり時は赤、課題なし時は黄で示す。
         const combinedCount = assignmentCount + questionnaireCount;
-        const showBadge = settings.profileTaskBadgeEnabled !== false;
         // 廃止した旧バッジの残骸除去
         nameEl.querySelectorAll(".unipa-assignment-flag, .unipa-questionnaire-flag").forEach((element) => element.remove());
-        if (!showBadge) {
-          nameEl.querySelectorAll(".unipa-clear-flag, .unipa-count-flag, .unipa-count-sub-flag").forEach((element) => element.remove());
-          return;
-        }
         // 未対応が何も無い科目は件数0で示す（データ自体が空の場合は付けない）
         const isClear = assignmentCount === 0 && questionnaireCount === 0 && hasPendingData;
-        if (countStyle) {
-          syncCourseFlag(nameEl, nameEl, "unipa-clear-flag", "unipaClearMark", 0, "");
-          if (combinedCount > 0) {
-            const flagClass = assignmentCount > 0 ? "unipa-count-flag" : "unipa-count-sub-flag";
-            const otherClass = assignmentCount > 0 ? "unipa-count-sub-flag" : "unipa-count-flag";
-            nameEl.querySelectorAll(`.${otherClass}`).forEach((element) => element.remove());
-            syncCourseFlag(nameEl, nameEl, flagClass, "unipaCountMark", 1, `×${combinedCount}`);
-          } else if (isClear) {
-            syncCourseFlag(nameEl, nameEl, "unipa-clear-flag", "unipaClearMark", 1, "０");
-          }
-        } else {
-          // 従来表示 (件数表示OFF時)
-          syncCourseFlag(nameEl, nameEl, "unipa-questionnaire-flag", "unipaQuestionnaireCount",
-            questionnaireCount, questionnaireCount > 1 ? `アンケートあり×${questionnaireCount}` : "アンケートあり");
-          syncCourseFlag(nameEl, nameEl, "unipa-assignment-flag", "unipaAssignmentCount",
-            combinedCount, combinedCount > 1 ? `課題あり×${combinedCount}` : "課題あり");
-          syncCourseFlag(nameEl, nameEl, "unipa-clear-flag", "unipaClearMark", isClear ? 1 : 0, "なし");
+        syncCourseFlag(nameEl, nameEl, "unipa-clear-flag", "unipaClearMark", 0, "");
+        if (combinedCount > 0) {
+          const flagClass = assignmentCount > 0 ? "unipa-count-flag" : "unipa-count-sub-flag";
+          const otherClass = assignmentCount > 0 ? "unipa-count-sub-flag" : "unipa-count-flag";
+          nameEl.querySelectorAll(`.${otherClass}`).forEach((element) => element.remove());
+          syncCourseFlag(nameEl, nameEl, flagClass, "unipaCountMark", 1, `×${combinedCount}`);
+        } else if (isClear) {
+          syncCourseFlag(nameEl, nameEl, "unipa-clear-flag", "unipaClearMark", 1, "０");
         }
       };
       // 方式0:公式の科目リンクを直接評価（曜日パネル内の科目リンク等）。
@@ -953,21 +1071,46 @@
   // 発火中だけhrefを外して既定動作の遷移を抑止する (紐付きハンドラは通常通り実行される)
   const clickWithoutJavascriptNav = namespace.utils.safeClick;
 
-  function expandClassProfileAccordions(settings) {    if (settings.classProfileAutoExpandEnabled !== true || !isClassProfilePage()) return;
-    const days = WEEKDAY_EXPAND_RULES.filter((rule) => settings[rule.setting] !== false).map((rule) => rule.day);
-    const expandOthers = settings.classProfileAutoExpandOthers !== false;
+  // force=trueは巡回からの明示呼出し。表示設定・wizard抑止を迂回し全展開する。
+  // 展開→安定待ち→科目clickを直列化し、並行Ajaxによる操作無効を防ぐ。
+  function expandClassProfileAccordions(settings, force = false) {
+    if (!isClassProfilePage()) {
+      return Promise.resolve({ done: false, reason: "not-profile" });
+    }
+    if (!force && settings.classProfileAutoExpandEnabled !== true) return;
+    const days = force ? [...WEEKDAY_CHARS] : WEEKDAY_EXPAND_RULES.filter((rule) => settings[rule.setting] !== false).map((rule) => rule.day);
+    const expandOthers = force ? true : settings.classProfileAutoExpandOthers !== false;
     if (!days.length && !expandOthers) return;
     const debug = (message, extra) => namespace.utils.debugLog?.("expand", message, extra);
+    // 展開clickの成否を350ms後に検証する。失敗時は印を消して次回再試行 (最大3回)。
+    // 1回切りだと不発のまま「開かない」になる。
+    function scheduleExpandCheck(markEl, isOpen, label) {
+      const tries = Number(markEl.dataset.unipaExpandTries || 0) + 1;
+      markEl.dataset.unipaExpandTries = String(tries);
+      if (tries > 3) {
+        debug("giveup", { label, tries });
+        return;
+      }
+      window.setTimeout(() => {
+        let open = false;
+        try { open = Boolean(isOpen()); } catch (_error) {}
+        if (!open) {
+          try { delete markEl.dataset.unipaExpanded; } catch (_error) {}
+          debug("retry-expand", { label, tries });
+          try { scheduleApply(); } catch (_error) {}
+        }
+      }, 350);
+    }
     // 更新wizard動作中は展開しない。並行Ajaxが「別の画面で操作されました」を誘発する。
     // 巡回は非表示linkも取得できるため展開不要。
     // パネル描画前の初回burstに備えsessionStorage印も見る (storage判定はmainの起動順で間に合わないため)。
     let wizardActive = Boolean(document.getElementById("unipa-update-wizard"));
-    if (!wizardActive) {
+    if (!wizardActive && !force) {
       try {
         wizardActive = sessionStorage.getItem("unipa.update.wizard.active") === "1";
       } catch (_error) {}
     }
-    if (wizardActive) {
+    if (wizardActive && !force) {
       debug("skip", { reason: "wizard-active" });
       return;
     }
@@ -1015,6 +1158,10 @@
         header.dataset.unipaExpanded = "true";
         debug("expand", { label, kind: "accordion" });
         clickWithoutJavascriptNav(header);
+        scheduleExpandCheck(header, () => {
+          const target = accordionContent(header);
+          return target ? getComputedStyle(target).display !== "none" : header.getAttribute("aria-expanded") === "true";
+        }, label);
       });
     } catch (error) {
       debug("accordion-error", { message: error?.message || String(error) });
@@ -1043,12 +1190,73 @@
           return;
         }
         panel.dataset.unipaExpanded = "true";
-        debug("expand", { label, kind: toggler ? "yobi" : "yobi-titlebar" });
+        if (!toggler) {
+          // トグラー無し構成はtitlebar clickが不発のためDOMで直接開く (再試行の空振り防止)。
+          const direct = panel.querySelector(":scope > .ui-panel-content");
+          if (direct && getComputedStyle(direct).display === "none") {
+            direct.style.display = "block";
+            direct.hidden = false;
+            const collapsed = panel.querySelector("input[id$='_collapsed']");
+            if (collapsed) collapsed.value = "false";
+            debug("expand", { label, kind: "yobi-force" });
+          } else {
+            debug("expand", { label, kind: "yobi-titlebar" });
+          }
+          return;
+        }
+        debug("expand", { label, kind: "yobi" });
         clickWithoutJavascriptNav(control);
+        scheduleExpandCheck(panel, () => {
+          const target = sidebarPanelContent(toggler);
+          return target ? getComputedStyle(target).display !== "none" : true;
+        }, label);
       });
     } catch (error) {
       debug("yobi-error", { message: error?.message || String(error) });
     }
+    // 全曜日パネル (yobiContArea) と左パネル内アコーディオンが開き、科目リンク数が安定するまで待つ。
+    // 返り値: { done, closed, open, links }。done=全展開済み且つリンク数が2回連続一致。
+    return new Promise((resolve) => {
+      const LIMIT = 32; // 250ms × 32 = 8秒
+      let tries = 0;
+      let lastClosed = -1;
+      let lastLinks = -1;
+      const probe = () => {
+        tries += 1;
+        let closed = 0;
+        let open = 0;
+        let links = 0;
+        try {
+          document.querySelectorAll("#funcLeftContent .yobiContArea").forEach((panel) => {
+            const toggler = panel.querySelector(":scope > .ui-panel-titlebar .ui-panel-titlebar-icon");
+            const content = toggler ? sidebarPanelContent(toggler) : panel.querySelector(":scope > .ui-panel-content");
+            if (!toggler && !content) return;
+            if (content ? getComputedStyle(content).display !== "none" : true) open += 1;
+            else closed += 1;
+          });
+          document.querySelectorAll("#funcLeftContent .ui-accordion-header").forEach((header) => {
+            const content = accordionContent(header);
+            if (content ? getComputedStyle(content).display !== "none" : header.getAttribute("aria-expanded") === "true") open += 1;
+            else closed += 1;
+          });
+          links = (namespace.scanner?.findCourseLinks?.() || []).length;
+        } catch (_error) {}
+        if (tries >= 2 && lastLinks === links && lastClosed === closed) {
+          debug("展開待ち完了", { done: closed === 0, closed, open, links, tries });
+          resolve({ done: closed === 0, closed, open, links, tries });
+          return;
+        }
+        lastClosed = closed;
+        lastLinks = links;
+        if (tries >= LIMIT) {
+          debug("展開待ちタイムアウト", { done: closed === 0, closed, open, links });
+          resolve({ done: closed === 0, closed, open, links, tries });
+          return;
+        }
+        window.setTimeout(probe, 250);
+      };
+      window.setTimeout(probe, 250);
+    });
   }
 
   function sidebarPanelContent(toggler) {
@@ -1289,63 +1497,6 @@
     window.addEventListener("resize", scheduleApply, { passive: true });
   }
 
-  function parseDue(text) {
-    return namespace.dateUtils?.extractDueDate?.(text) || null;
-  }
-
-  function isAssignmentListPage() {
-    return /課題一覧/.test(pageDescriptor());
-  }
-
-  function assignmentCandidates() {
-    const selectors = [
-      "[id*='kdiList'] .ui-datalist-item",
-      "[id*='KdiList'] .ui-datalist-item",
-      ".assignmentList .ui-datalist-item",
-      ".kadaiList .ui-datalist-item",
-      "#funcContent .ui-datatable-data > tr",
-      "#funcContent .ui-datalist-data > .ui-datalist-item"
-    ];
-    return Array.from(new Set(document.querySelectorAll(selectors.join(","))))
-      .filter((item) => /課題|レポート|提出/.test(normalize(item.textContent)));
-  }
-
-  function filterAssignmentList(settings = currentSettings || {}) {
-    const candidates = assignmentCandidates();
-    if (settings.assignmentAutoFilterEnabled === false) {
-      candidates.forEach((item) => {
-        item.classList.remove("unipa-assignment-filtered");
-      });
-      document.getElementById("unipa-assignment-filter-summary")?.remove();
-      return;
-    }
-    if (!isAssignmentListPage()) return;
-    const now = Date.now();
-
-    candidates.forEach((item) => {
-      const text = normalize(item.textContent);
-      const submitted = /提出済|受付済|回答済|採点済|完了済/.test(text) && !/未提出/.test(text);
-      const due = parseDue(text);
-      const hidden = submitted || Boolean(due && due.getTime() < now);
-      item.classList.toggle("unipa-assignment-filtered", hidden);
-    });
-
-    let summary = document.getElementById("unipa-assignment-filter-summary");
-    const hiddenCount = candidates.filter((item) => item.classList.contains("unipa-assignment-filtered")).length;
-    if (hiddenCount) {
-      if (!summary) {
-        summary = document.createElement("div");
-        summary.id = "unipa-assignment-filter-summary";
-        summary.dataset.unipaExtension = "true";
-        const target = document.querySelector("#funcContent .searchArea, #funcContent form") || document.getElementById("funcContent");
-        target?.prepend(summary);
-      }
-      summary.textContent = `期限切れ・提出済みの課題 ${hiddenCount}件を非表示にしています。`;
-    } else {
-      summary?.remove();
-    }
-  }
-
   function observeDocument() {
     if (!observer || !document.documentElement) return;
     observer.observe(document.documentElement, {
@@ -1365,11 +1516,14 @@
       applyLegacyDialogMarkerVisibility(currentSettings);
       applyProcessingTextVisibility(currentSettings);
       removeInvalidCharacterLimitDisplay();
-      simplifyLoginPage(currentSettings);
+      triggerAutoLogin(currentSettings);
       applyDeadlineTabVisibility(currentSettings);
+      applyOfficialShortcutTabs(currentSettings);
       applyFeatureVisibility(currentSettings);
       applyHeaderActionVisibility(currentSettings);
+      applyKsmappyonSettingsButton(currentSettings);
       applyHeaderPersonalInfoVisibility(currentSettings);
+      applyFooterVisibility(currentSettings);
       applyAssignmentSearchVisibility(currentSettings);
       applyMaterialsSearchVisibility(currentSettings);
       applyPortalConsolidation(currentSettings);
@@ -1382,7 +1536,6 @@
       markCoursesWithAssignments(currentSettings).catch(() => null);
       injectMaterialBulkButton();
       applyHeaderLogoReplacement(currentSettings);
-      filterAssignmentList(currentSettings);
       applyFunctionHeaderVisibility();
       ensureMaintenanceBanner();
     } finally {
@@ -1393,7 +1546,7 @@
 
   function scheduleApply() {
     clearTimeout(timer);
-    timer = setTimeout(applyNow, 120);
+    timer = setTimeout(applyNow, 300);
   }
 
   function startMaintenanceTimer() {
@@ -1457,10 +1610,9 @@
 
     const html = document.documentElement;
     [
-      "unipa-login-centered", "unipa-no-sidebar", "unipa-dashboard-consolidated", "unipa-top-menu-hidden",
+      "unipa-no-sidebar", "unipa-dashboard-consolidated", "unipa-top-menu-hidden",
       "unipa-header-actions-hidden", "unipa-function-header-hidden"
     ].forEach((name) => html.classList.remove(name));
-    delete html.dataset.unipaGuest;
     html.style.removeProperty("zoom");
   }
 
@@ -1480,6 +1632,6 @@
     observer = null;
   }
 
-  namespace.pageEnhancer = { applySettings, stop, restoreOriginalUi };
+  namespace.pageEnhancer = { applySettings, stop, restoreOriginalUi, expandAccordions: expandClassProfileAccordions };
   globalThis.UnipaExt = namespace;
 })();

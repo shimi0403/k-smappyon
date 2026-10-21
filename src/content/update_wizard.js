@@ -7,7 +7,6 @@
   const ALL_STEPS = [
     { route: "questionnaires", label: "アンケート", settingKey: "wizardShowQuestionnaires" },
     { route: "profile", label: "クラスプロファイル", settingKey: "wizardShowProfile" },
-    { route: "attendance", label: "出欠", settingKey: "wizardShowAttendance" },
     { route: "portal", label: "ホーム", settingKey: "wizardShowPortal" }
   ];
   const STEPS = ALL_STEPS.map(({ route, label }) => ({ route, label }));
@@ -43,10 +42,27 @@
     return token;
   }
 
+  // 保存済みstepsから出欠 (廃止手順) を除く。stepIndexが旧配列の位置のまま残っている
+  // ため、route照合で是正する (attendance位置の残留stateでportalを飛び越えない)。
+  function normalizeStateSteps(state) {
+    if (!state || !Array.isArray(state.steps) || !state.steps.some((step) => step?.route === "attendance")) return state;
+    const original = state.steps;
+    const index = Math.min(original.length - 1, Math.max(0, Number(state.stepIndex) || 0));
+    const route = original[index]?.route;
+    const filtered = state.steps = original.filter((step) => step?.route !== "attendance");
+    if (route && route !== "attendance") {
+      const nextIndex = filtered.findIndex((step) => step?.route === route);
+      state.stepIndex = nextIndex >= 0 ? nextIndex : 0;
+    } else {
+      state.stepIndex = Math.min(filtered.length - 1, index);
+    }
+    return state;
+  }
+
   async function readState() {
     const key = namespace.constants.storageKeys.updateWizard;
     const result = await namespace.storage.read(key);
-    return result[key] || null;
+    return normalizeStateSteps(result[key] || null);
   }
 
   function wait(ms) {
@@ -75,7 +91,7 @@
   }
 
   function stepsOf(state) {
-    if (Array.isArray(state?.steps) && state.steps.length) return state.steps;
+    if (Array.isArray(state?.steps) && state.steps.length) return state.steps.filter((step) => step?.route !== "attendance");
     return STEPS;
   }
 
@@ -123,6 +139,18 @@
     try {
       const stepIndex = Number(state.stepIndex || 0);
       const current = namespace.pageContext?.detectPageType?.() || "unknown";
+      // 目的のページに既にいる場合は到達扱い。再遷移しない (クラスプロファイル滞在中の
+      // 「移動できないため次へ進みます」誤表示の防止)。
+      if (current === step.route) {
+        if (step.route === "profile") {
+          // クラスプロファイル滞在時は通常進行ではなく科目巡回を回す
+          await finishProfileTick(state).catch(() => null);
+          return true;
+        }
+        render(state, `「${step.label}」は表示中です。次へ進みます。`);
+        setTimeout(() => next(state).catch(() => null), AUTO_ADVANCE_DELAY_MS);
+        return true;
+      }
       // 移動直後の同一手順で対象リンクがある場合は到達扱いとし、再送信せず次へ進む。
       // (未検出画面での再読み込み連打が「別の画面で操作されました」エラーの原因になるため)
       const labels = namespace.pageContext?.ROUTES?.[step.route]?.menuLabels || [];
@@ -133,17 +161,14 @@
         setTimeout(() => next(state).catch(() => null), AUTO_ADVANCE_DELAY_MS);
         return true;
       }
-      // クラスプロファイルはポータルからのみ辿れるため、他画面からは一旦ホームを経由する
-      if (step.route === "profile") {
-        const current = namespace.pageContext?.detectPageType?.() || "unknown";
-        const control = namespace.pageContext?.findControlByText?.(["クラスプロファイル", "クラスプロファイルトップ"]);
-        if (current !== "portal" && !control) {
-          render(state, "ホーム経由でクラスプロファイルへ移動します。");
-          const via = await namespace.pageContext?.activateRoute?.("portal");
-          return Boolean(via?.ok);
-        }
-        // ホーム到達直後の遷移は待機する (速すぎるクリックによる操作無効エラーの回避)
-        await wait(600);
+      // クラスプロファイル: ホームのカードボタン直行。他画面からは直行POST (確保時)、
+      // 失敗時はホーム経由 (gotoProfileSmartがフォールバック)。
+      if (step.route === "profile" && current !== "portal") {
+        render(state, "クラスプロファイルへ移動します。");
+        const result = await gotoProfileSmart(state, async (patch) => {
+          await writeState({ ...state, ...patch, updatedAt: new Date().toISOString() });
+        });
+        return Boolean(result?.ok);
       }
       const result = await namespace.pageContext?.activateRoute?.(step.route);
       if (result?.reason === "navigation-in-progress" && Date.now() < deadline) {
@@ -167,8 +192,7 @@
   async function isFreshStep(route) {
     try {
       const keys = namespace.constants.storageKeys;
-      const key = route === "questionnaires" ? keys.questionnaireEntries
-        : route === "attendance" ? keys.attendanceEntries : null;
+      const key = route === "questionnaires" ? keys.questionnaireEntries : null;
       if (!key) return false;
       const result = await namespace.storage.read(key);
       const fetchedAt = Date.parse(result?.[key]?.fetchedAt || "");
@@ -363,7 +387,7 @@
     const existing = await readState();
     const manual = !options.source || options.source === "manual";
     if (existing?.active && existing.tabToken === token && !manual) {
-      render(existing, "更新案内はすでに開始されています。");
+      render(existing, "自動更新はすでに開始されています。");
       return { ok: true, alreadyActive: true };
     }
     transitionPending = false;
@@ -422,6 +446,8 @@
 
   async function resume() {
     markActiveFlag();
+    // 直接遷移フローはwizardとは独立に駆動する (各ページloadで前進)
+    await pumpDirectNav().catch(() => null);
     const state = await readState();
     namespace.utils.debugLog?.("wizard", "再開", {
       active: Boolean(state?.active),
@@ -436,15 +462,30 @@
       return;
     }
     if (state.autoAdvance !== true) await writeState({ ...state, autoAdvance: true, updatedAt: new Date().toISOString() });
-    // エラー画面では自動巡回を止める (連続送信による悪化を防ぐ)
+    // エラー画面では自動巡回を止める (連続送信による悪化を防ぐ)。
+    // ただし直行POST再発射直後 (pending) はステート失効の可能性があるため中止せず従来経路へ委ねる。
     const bodyText = String(document.body?.innerText || "");
     if (/別の画面で操作|セッション.*(切れ|無効|タイムアウト)/.test(bodyText)) {
-      clearActiveFlag();
-      await writeState({ ...state, active: false, stoppedAt: new Date().toISOString(), stopReason: "error-page" });
-      render({ ...state, active: false }, "エラー画面を検出したため自動確認を中止しました。ホームに戻ってやり直してください。", true);
-      return;
+      if (state.profileReplay === "pending") {
+        await writeState({ ...state, profileReplay: "done", updatedAt: new Date().toISOString() });
+        namespace.utils.debugLog?.("course-crawl", "直行POST後エラー画面", { route: "unknown" });
+      } else {
+        clearActiveFlag();
+        await writeState({ ...state, active: false, stoppedAt: new Date().toISOString(), stopReason: "error-page" });
+        render({ ...state, active: false }, "エラー画面を検出したため自動確認を中止しました。ホームに戻ってやり直してください。", true);
+        return;
+      }
     }
     const route = namespace.pageContext?.detectPageType?.() || "unknown";
+    // 直行POST (前ページのホームで確保したquicklink送信) の使用結果判定。
+    // pendingのまま残っていれば再発射は決着しなかった (遷移先がprofile外)。使い切りフラグを落とし、
+    // 従来経路へ委ねる。route==="profile"での到達は成功。removeSnapshotは既に実施済み。
+    if (state?.profileReplay === "pending") {
+      await writeState({ ...state, profileReplay: "done", updatedAt: new Date().toISOString() });
+      namespace.utils.debugLog?.("course-crawl", "直行POST決着", { route });
+    }
+    // ホーム滞在中にquicklink送信内容を確保 (将来のprofile直行に使う。wizard動作時のみ)
+    if (state?.active && route === "portal") capturePortalProfilePost();
     if (route === currentStep(state)?.route) {
       if (state.navStuck || state.unknownAttempts) {
         await writeState({ ...state, navStuck: 0, unknownAttempts: 0, updatedAt: new Date().toISOString() });
@@ -502,6 +543,14 @@
     await writeState({ ...state, navStuck: 0, lastNavIndex: -1, lastNavAt: 0, updatedAt: new Date().toISOString() });
     const stored = await namespace.storage.read([keys.questionnaireEntries, keys.questionnaireCourseMap, keys.profileCourseState, keys.deadlineEntries, keys.timetableEntries]);
     const settings = await namespace.storage.getSettings().catch(() => null);
+    // ── 展開完了を最優先で待つ。科目特定 (getCourseContext / findCourseLinks) とアンケート
+    // 走査は、全曜日パネルが開き科目リンク数が安定した後に行う (走査途中開始の防止)。
+    try {
+      if (namespace.pageEnhancer?.expandAccordions) {
+        const expansion = await namespace.pageEnhancer.expandAccordions(settings || {}, true);
+        debug("全展開待ち", { done: expansion?.done, closed: expansion?.closed, open: expansion?.open, links: expansion?.links });
+      }
+    } catch (_error) {}
     // ONなら取得済みに関わらず全科目を訪問する (既定ON)
     const forceCheckAll = settings?.profileQuestionnaireCheckAll !== false;
     const entries = namespace.utils.normalizeStoredList(stored[keys.questionnaireEntries]);
@@ -549,6 +598,9 @@
     const isFreshMapped = (record) => record?.status === "mapped" &&
       (Date.now() - Date.parse(record.at || "") < MAPPED_TTL_MS);
     const pickNextLinks = () => {
+      // アンケート未取得時は絞らず全科目を巡回する (対応表の学習前)。
+      // 空取得済みとの区別はfetchedAtで行う (全回答済みの空も全走査にしない)。
+      const neverFetched = !stored[keys.questionnaireEntries]?.fetchedAt;
       const known = new Set();
       namespace.utils.normalizeStoredList(stored[keys.timetableEntries]).forEach((item) => {
         const name = normalizeCourseName(item?.title);
@@ -562,14 +614,14 @@
       const last = normalizeCourseName(courseState.lastCourse || "");
       const all = namespace.scanner.findCourseLinks?.() || [];
       const links = all
-        // 全科目確認ONなら既知集合で絞らない (表記揺れで全滅するため)。OFFなら既知と厳密照合する。
-        .filter((link) => forceCheckAll || !known.size || known.has(normalizeCourseName(link.label)))
+        // 全科目確認ONなら既知集合で絞らない (表記揺れで全滅するため)。未取得・未対応残ありも絞らない (対応科目不明のため)。
+        .filter((link) => forceCheckAll || neverFetched || unmappedIds.length > 0 || !known.size || known.has(normalizeCourseName(link.label)))
         // 直前訪問の往復を防ぐため現科目・前科目は除外する
         .filter((link) => normalizeCourseName(link.label) !== current && normalizeCourseName(link.label) !== last)
         .filter((link) => {
           const key = normalizeCourseName(link.label);
-          // 全科目確認ONなら今runの訪問済みのみ除外し、過去の記録は無視して毎回全件見る
-          if (forceCheckAll) return !runVisited.includes(key);
+          // 全科目確認ON・未取得時は今runの訪問済みのみ除外し、過去の記録は無視して毎回全件見る
+          if (forceCheckAll || neverFetched) return !runVisited.includes(key);
           const record = courses[key];
           if (!record) return true;
           if (isFreshMapped(record) || record.status === "empty") return false;
@@ -610,6 +662,23 @@
           debug("候補skip", { course: link.label });
           continue;
         }
+        // detach済みは押下不能のため次候補へ。不可視は一度だけ待って再判定する。
+        // 不発clickの「移動」誤記録 (遷移なき停滞) を防ぐ。
+        if (!anchor.isConnected) {
+          debug("候補skip", { course: link.label, reason: "detached" });
+          continue;
+        }
+        if (anchor.offsetParent === null) {
+          await wait(500);
+          if (!anchor.isConnected) {
+            debug("候補skip", { course: link.label, reason: "detached" });
+            continue;
+          }
+          if (anchor.offsetParent === null) {
+            debug("候補skip", { course: link.label, reason: "hidden" });
+            continue;
+          }
+        }
         render(state, `「${link.label}」へ移動します。`);
         safeClick(anchor);
         debug("移動", { course: link.label, from: location.pathname });
@@ -621,6 +690,46 @@
       // 進捗不能のため巡回を終え手順を進める (無限再試行の防止)
       return false;
     };
+    // アコーディオン未開で候補リンク不可視のままでは枯渇終了する。
+    // 候補基準で不足分ありのみ強制全開し、展開→安定待ち→移動を直列化する。
+    async function ensureCandidateLinksVisible() {
+      const links = pickNextLinks();
+      const visibleOf = (label) => {
+        const anchor = findCourseAnchor(normalizeCourseName(label));
+        return Boolean(anchor && anchor.isConnected && anchor.offsetParent !== null);
+      };
+      if (links.length && links.every((link) => visibleOf(link.label))) {
+        debug("展開確定", { links: links.length, expanded: false });
+        return links;
+      }
+      try {
+        await namespace.pageEnhancer.expandAccordions(settings || {}, true);
+      } catch (_error) {}
+      let lastOpen = -1;
+      let lastLinks = (namespace.scanner.findCourseLinks?.() || []).length;
+      for (let i = 0; i < 24; i += 1) {
+        await wait(250);
+        // 左パネル内で開いた状態のパネル数。0→開放待ちで継続し、複数回安定で抜ける。
+        // (旧実装は開済み数を変数closedと呼び、0の即breakで展開待ちが無くなる誤り)
+        let openPanels = 0;
+        try {
+          openPanels = Array.from(document.querySelectorAll("#funcLeftContent .yobiContArea .ui-panel-content, #funcLeftContent .ui-accordion-content"))
+            .filter((el) => el.isConnected && getComputedStyle(el).display !== "none").length;
+        } catch (_error) {}
+        const n = (namespace.scanner.findCourseLinks?.() || []).length;
+        if (openPanels > 0 && n === lastLinks && openPanels === lastOpen) break;
+        lastLinks = n;
+        lastOpen = openPanels;
+      }
+      for (let i = 0; i < 6; i += 1) {
+        await wait(250);
+        const n = (namespace.scanner.findCourseLinks?.() || []).length;
+        if (n === lastLinks) break;
+        lastLinks = n;
+      }
+      debug("展開確定", { links: lastLinks, openPanels: lastOpen, expanded: true });
+      return pickNextLinks();
+    }
     // 科目表示内の「アンケート回答」ボタンを探す。左の科目リンク・資料リンクは対象外。
     const findEnqButton = () => Array.from(document.querySelectorAll("#funcHeader button, #funcContent button"))
       .filter((node) => !node.closest("[data-unipa-extension='true']"))
@@ -628,9 +737,9 @@
     if (course) {
       const courseKey = normalizeCourseName(course);
       const prevRecord = courses[courseKey] || {};
-      // 空確定済みは再訪せず終了。ただし全科目ONで今run未訪問なら再訪する (毎回全件)。
+      // 空確定済みは再訪せず終了。ただし未対応残ありは次候補へ進む (対応科目不明のため)。
       // 最終科目後の空ループ防止は候補枯渇で担保する。
-      if (prevRecord.status === "empty" && (!forceCheckAll || runVisited.includes(courseKey))) {
+      if (prevRecord.status === "empty" && !unmappedIds.length && (!forceCheckAll || runVisited.includes(courseKey))) {
         debug("終了", { reason: "空済み", course });
         return false;
       }
@@ -686,21 +795,21 @@
         render(state, `「${course}」を取得。次科目へ移動します。`);
       }
       // 取得したらすぐ次科目へ (待機なし)
-      const nextLinks = pickNextLinks();
+      const nextLinks = await ensureCandidateLinksVisible();
       if (!nextLinks.length) {
         debug("終了", { reason: "巡回対象なし" });
         return false;
       }
       return clickFirstLink(nextLinks);
     }
-    const nextLinks = pickNextLinks();
+    const nextLinks = await ensureCandidateLinksVisible();
     if (!nextLinks.length) {
       debug("終了", { reason: "巡回対象なし", unmapped: unmapped.length });
       await saveCourses({});
       return false;
     }
-    // 未対応ゼロかつ全科目記録済みなら新規発見不要。巡回せず手順を進める (全科目確認ONを除く)。
-    if (!unmapped.length && !forceCheckAll && courses[normalizeCourseName(nextLinks[0].label)]) {
+    // 未対応ゼロかつ全科目記録済みなら新規発見不要。巡回せず手順を進める (全科目確認ON・未取得時を除く)。
+    if (!unmapped.length && !forceCheckAll && !neverFetched && courses[normalizeCourseName(nextLinks[0].label)]) {
       debug("終了", { reason: "対応済み", unmapped: 0 });
       await saveCourses({});
       return false;
@@ -724,6 +833,9 @@
     } catch (_error) {}
   };
   let lastCandidateSig = "";
+  // 同タブ内の二重駆動を直列化する。二重clickはJSFのViewState競合
+  // (別の画面で操作エラー) を起こすため、先行tickがある間は後続を捨てる。
+  let profileTickInFlight = false;
   async function finishProfileTick(state) {
     // 古いtimer由来の陳腐stateで動かさない。最新を読んで非activeなら即 return (完了後の空転防止)。
     let fresh = null;
@@ -743,10 +855,17 @@
       return;
     }
     let moved = false;
+    if (profileTickInFlight) {
+      namespace.utils.debugLog?.("course-crawl", "待機", { reason: "tick実行中" });
+      return;
+    }
+    profileTickInFlight = true;
     try {
       moved = await profileCrawlTick(fresh);
     } catch (error) {
       namespace.utils.debugLog?.("course-crawl", "tick失敗", { message: error?.message || String(error) });
+    } finally {
+      profileTickInFlight = false;
     }
     if (moved) {
       setNoProgress(0);
@@ -766,13 +885,388 @@
       const count = getNoProgress() + 1;
       setNoProgress(count);
       namespace.utils.debugLog?.("course-crawl", "進行なし", { count });
-      if (count >= 5) {
+      if (count >= 8) {
         clearActiveFlag();
         await writeState({ ...after, active: false, stoppedAt: new Date().toISOString(), stopReason: "profile-stall" }).catch(() => null);
         render({ ...after, active: false }, "クラスプロファイルの確認が進まないため中止しました。手動で移動して「確認して次へ」を押してください。", true);
       }
     } else {
       setNoProgress(0);
+    }
+  }
+
+  // ダッシュボード→回答の直接遷移はページ跨ぎのため状態駆動で行う。
+  // 単一async flowではJSF全画面遷移でcontextが死に、profile放置・二重POSTになる。
+  const DIRECT_DEADLINE_MS = 120000;
+  const DIRECT_ATTEMPTS = 25;
+  const DIRECT_REPUMP_MS = 700;
+  let directTimer = null;
+  // 実ユーザー操作を拾い、直行state中ならpumpが明け渡す。拡張自身の合成click (.click())
+  // はpointer/keyを発火しないため区別できる。
+  let directUserTouched = false;
+  ["pointerdown", "keydown", "touchstart"].forEach((type) => {
+    document.addEventListener(type, () => { directUserTouched = true; }, { capture: true, passive: true });
+  });
+
+  // ── クラスプロファイル直行POST (自動更新専用の使い切り経路) ──
+  // ホーム画面 (= Bsa00101.xhtml) のquicklink「クラスプロファイル」anchorの実POST構成
+  // (action URL + funcFormのhidden全件 + anchor送信param) をsessionStorageに保存し、
+  // 他画面からform再構築で同URLへ送る。POSTしたViewStateはJSFの保存窓に依存して自然消去するため、
+  // 失敗時は従来どおりホーム経由1ホップへフォールバックする。
+  const PROFILE_POST_SESSION_KEY = "unipa.profile.quicklinkPost";
+  const PROFILE_POST_TTL_MS = 90000;
+
+  function quicklinkProfileAnchor() {
+    return Array.from(document.querySelectorAll("a[aria-label], a[title]"))
+      .filter((node) => !node.closest("[data-unipa-extension]"))
+      .find((node) => {
+        const label = `${node.getAttribute("aria-label") || ""} ${node.getAttribute("title") || ""}`;
+        return /クラスプロファイルトップ/.test(label)
+          && /addSubmitParam\('funcForm'/.test(String(node.getAttribute("onclick") || ""));
+      }) || null;
+  }
+
+  function extractAnchorParams(onclick) {
+    const text = String(onclick || "");
+    const match = text.match(/addSubmitParam\('funcForm',\s*\{([\s\S]*?)\}\)\.submit\('funcForm'\)/);
+    if (!match) return [];
+    const fields = [];
+    const pair = /['"]([^'"]+)['"]\s*:\s*['"]([^'"]+)['"]/g;
+    let m;
+    while ((m = pair.exec(match[1]))) fields.push([m[1], m[2]]);
+    return fields;
+  }
+
+  function consumeProfilePostSnapshot() {
+    try { sessionStorage.removeItem(PROFILE_POST_SESSION_KEY); } catch (_error) {}
+  }
+
+  function capturePortalProfilePost() {
+    try {
+      const anchor = quicklinkProfileAnchor();
+      const form = anchor?.closest("form");
+      if (!form) return false;
+      const fields = [...extractAnchorParams(anchor.getAttribute("onclick"))];
+      const formData = new FormData(form);
+      for (const [name, value] of formData.entries()) {
+        if (typeof value === "string") fields.push([name, value]);
+      }
+      sessionStorage.setItem(PROFILE_POST_SESSION_KEY, JSON.stringify({
+        action: new URL(form.action, location.href).href,
+        fields,
+        at: Date.now()
+      }));
+      namespace.utils.debugLog?.("course-crawl", "直行POST確保", {
+        action: String(form.action || "").slice(0, 60),
+        fields: fields.length
+      });
+      return true;
+    } catch (error) {
+      namespace.utils.debugLog?.("course-crawl", "直行POST確保失敗", { message: error?.message || String(error) });
+      return false;
+    }
+  }
+
+  function replayPortalProfilePost() {
+    try {
+      const raw = sessionStorage.getItem(PROFILE_POST_SESSION_KEY);
+      if (!raw) return false;
+      const saved = JSON.parse(raw);
+      const fresh = Date.now() - Number(saved?.at || 0) < PROFILE_POST_TTL_MS;
+      const valid = Boolean(saved?.action && Array.isArray(saved.fields) && saved.fields.length);
+      if (!fresh || !valid) { consumeProfilePostSnapshot(); return false; }
+      const form = document.createElement("form");
+      form.method = "post";
+      form.action = saved.action;
+      form.enctype = "application/x-www-form-urlencoded";
+      form.style.display = "none";
+      for (const [name, value] of saved.fields) {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = name;
+        input.value = value;
+        form.append(input);
+      }
+      (document.body || document.documentElement).append(form);
+      consumeProfilePostSnapshot();
+      namespace.utils.debugLog?.("course-crawl", "直行POST再発射", { action: saved.action.slice(0, 60), fields: saved.fields.length });
+      HTMLFormElement.prototype.submit.call(form);
+      return true;
+    } catch (error) {
+      consumeProfilePostSnapshot();
+      namespace.utils.debugLog?.("course-crawl", "直行POST再発射失敗", { message: error?.message || String(error) });
+      return false;
+    }
+  }
+
+  // プロファイルへの直行ナビ。成功={ok:true}。失敗時は従来のホーム経由へフォールバック。
+  // patchWriter: stateへの保存口 (main wizard=writeState / 直行遷移=bump)。
+  async function gotoProfileSmart(state, patchWriter) {
+    const debug = (message, extra) => namespace.utils.debugLog?.("course-crawl", message, extra);
+    const route = namespace.pageContext?.detectPageType?.() || "unknown";
+    if (route === "portal") {
+      const control = namespace.pageContext?.findControlByText?.(["クラスプロファイル", "クラスプロファイルトップ"], document, { preferFuncFormSubmit: true });
+      if (control) {
+        // 読込直後はPrimeFaces初期化前にクリックが不発になるため旧来の待機を入れる。
+        await wait(600);
+        namespace.utils.safeClick(control);
+        return { ok: true, via: "portal-card" };
+      }
+      const via = await namespace.pageContext?.activateRoute?.("profile");
+      return { ok: Boolean(via?.ok), via: "portal-route" };
+    }
+    await patchWriter({ profileReplay: "pending" });
+    if (replayPortalProfilePost()) {
+      debug("直行", { via: "post-replay", from: route });
+      return { ok: true, via: "post-replay" };
+    }
+    // 再発射不可 (確保なし・TTL切れ)。ホーム経由1ホップに落とす。
+    await patchWriter({ profileReplay: "unused" });
+    const via = await namespace.pageContext?.activateRoute?.("portal");
+    debug("直行不可→ホーム経由", { from: route, ok: Boolean(via?.ok) });
+    return { ok: Boolean(via?.ok), via: "portal-hop" };
+  }
+
+  function clearDirectTimer() {
+    try { clearTimeout(directTimer); } catch (_error) {}
+    directTimer = null;
+  }
+
+  function scheduleDirectPump(ms = DIRECT_REPUMP_MS) {
+    clearDirectTimer();
+    directTimer = setTimeout(() => pumpDirectNav().catch(() => null), ms);
+  }
+
+  async function readDirectState() {
+    try {
+      const key = namespace.constants.storageKeys.directNav;
+      const result = await namespace.storage.read(key);
+      return result?.[key] || null;
+    } catch (_error) {
+      return null;
+    }
+  }
+
+  async function writeDirectState(state) {
+    try {
+      const key = namespace.constants.storageKeys.directNav;
+      await namespace.storage.write({ [key]: { ...(state || {}), updatedAt: new Date().toISOString() } });
+    } catch (_error) {}
+  }
+
+  async function clearDirectState() {
+    clearDirectTimer();
+    try {
+      const key = namespace.constants.storageKeys.directNav;
+      await namespace.storage.write({ [key]: null });
+    } catch (_error) {}
+  }
+
+  function findQuestionnaireAnswerLink(normTitle) {
+    const rows = Array.from(document.querySelectorAll(".enqHeaderGrid"));
+    const hit = rows.find((row) => {
+      const name = row.querySelector(".enqName a, .enqName");
+      if (!name) return false;
+      const rowTitle = String(name.textContent || "").normalize("NFKC").replace(/[\s　]+/g, "").toLowerCase();
+      return rowTitle && (rowTitle === normTitle ||
+        (rowTitle.length >= 8 && normTitle.length >= 8 && (rowTitle.includes(normTitle) || normTitle.includes(rowTitle))));
+    });
+    return hit?.querySelector?.(".enqName a") || null;
+  }
+
+  function cleanCourseLabelText(value) {
+    return namespace.scanner.cleanCourseLabel
+      ? normalizeCourseName(namespace.scanner.cleanCourseLabel(value))
+      : normalizeCourseName(value);
+  }
+
+  function findCourseAnchor(want) {
+    const anchors = Array.from(document.querySelectorAll("#funcLeftContent a"))
+      .filter((node) => !node.closest("[data-unipa-extension='true']"));
+    if (!anchors.length) return null;
+    return anchors.find((node) => cleanCourseLabelText(node.textContent) === want)
+      || anchors.find((node) => cleanCourseLabelText(node.textContent).includes(want) || want.includes(cleanCourseLabelText(node.textContent)))
+      || null;
+  }
+
+  // 失敗時は一覧へ戻して状態を消す (放置防止)。best-effort。
+  async function failDirectNav(state, at) {
+    namespace.utils.debugLog?.("course-crawl", "直行失敗", { at, course: state?.course, rollback: "questionnaires" });
+    await clearDirectState();
+    try {
+      await namespace.pageContext?.activateRoute?.("questionnaires");
+    } catch (_error) {}
+    return false;
+  }
+
+  async function pumpDirectNav() {
+    clearDirectTimer();
+    const debugPump = (message, extra) => namespace.utils.debugLog?.("course-crawl", message, extra);
+    let state = null;
+    try {
+      state = await readDirectState();
+    } catch (_error) {
+      return;
+    }
+    if (!state?.active || state.tabToken !== tabToken()) return;
+    if (directUserTouched) {
+      // ユーザーが自前で動いた。押し戻さずstateだけ消す。
+      await clearDirectState();
+      debugPump("直行解除", { reason: "手動操作", course: state.course });
+      return;
+    }
+    if (Date.now() > Number(state.deadline || 0)) {
+      await failDirectNav(state, "timeout");
+      return;
+    }
+    // wizard起動中は触らない (二重POST防止)
+    try {
+      const running = await readState().catch(() => null);
+      if (running?.active && running.tabToken === tabToken()) {
+        await clearDirectState();
+        debugPump("直行抑止", { reason: "wizard実行中" });
+        return;
+      }
+    } catch (_error) {}
+    // エラー画面では打ち切る
+    try {
+      const bodyText = String(document.body?.innerText || "");
+      if (/別の画面で操作|セッション.*(切れ|無効|タイムアウト)/.test(bodyText)) {
+        await failDirectNav(state, "error-page");
+        return;
+      }
+    } catch (_error) {}
+    const route = namespace.pageContext?.detectPageType?.() || "unknown";
+    const bump = async (patch) => {
+      state = { ...state, ...(patch || {}), updatedAt: new Date().toISOString() };
+      await writeDirectState(state);
+    };
+    const touch = async () => {
+      const attempts = Number(state.attempts || 0) + 1;
+      if (attempts > DIRECT_ATTEMPTS) {
+        await failDirectNav(state, "attempts");
+        return false;
+      }
+      await bump({ attempts });
+      return true;
+    };
+    // 回答画面に到達していたら完了
+    try {
+      if (namespace.scanner.scanQuestionnaireAnswerPage?.()) {
+        debugPump("直行完了", { course: state.course });
+        await clearDirectState();
+        return;
+      }
+    } catch (_error) {}
+    // 一覧にいる場合は手動開放可能のため終了 (steer不要)。科目ページは対象外。
+    if (route === "questionnaires" && state.phase === "to-profile") {
+      try {
+        if (!namespace.scanner.scanQuestionnaireAnswerPage?.()) {
+          debugPump("直行終了", { at: "一覧到達", course: state.course });
+          await clearDirectState();
+          return;
+        }
+      } catch (_error) {}
+    }
+    const onTargetCourse = () => {
+      const current = namespace.scanner.getCourseContext?.() || "";
+      return current && normalizeCourseName(current) === normalizeCourseName(state.course);
+    };
+    if (state.phase === "to-profile" && route === "profile") {
+      await bump({ phase: "to-course", attempts: 0 });
+    }
+    if (state.phase === "to-profile") {
+      // profileへ1hop。他画面からは直行POST (確保時) → 失敗時ホーム経由へ落とす。
+      if (!lockTransition()) { scheduleDirectPump(); return; }
+      try {
+        const result = await gotoProfileSmart(state, async (patch) => {
+          await bump(patch);
+        });
+        if (!result?.ok) { await failDirectNav(state, result?.via || "portal経由"); return; }
+        if (!(await touch())) return;
+        scheduleDirectPump(1500);
+        return;
+      } finally {
+        unlockTransitionLater();
+      }
+    }
+    if (state.phase === "to-course") {
+      if (onTargetCourse()) {
+        await bump({ phase: "to-answer", attempts: 0 });
+      } else {
+        if (route !== "profile") {
+          await bump({ phase: "to-profile", attempts: 0 });
+          scheduleDirectPump(100);
+          return;
+        }
+        // 可視リンクが無ければ強制全開 (リンク不在防止)
+        try {
+          const visible = Array.from(document.querySelectorAll("#funcLeftContent a"))
+            .filter((node) => !node.closest("[data-unipa-extension='true']"))
+            .some((node) => node.offsetParent !== null);
+          if (!visible) {
+            const settings = await namespace.storage.getSettings().catch(() => ({}));
+            await namespace.pageEnhancer?.expandAccordions?.(settings || {}, true);
+          }
+        } catch (_error) {}
+        if (!lockTransition()) { scheduleDirectPump(); return; }
+        try {
+          const anchor = findCourseAnchor(normalizeCourseName(state.course));
+          if (!anchor) {
+            if (!(await touch())) return;
+            scheduleDirectPump();
+            return;
+          }
+          namespace.utils.safeClick(anchor);
+          if (!(await touch())) return;
+          scheduleDirectPump(1500);
+          return;
+        } finally {
+          unlockTransitionLater();
+        }
+      }
+    }
+    if (state.phase === "to-answer") {
+      if (!onTargetCourse() && route === "profile") {
+        await bump({ phase: "to-course", attempts: 0 });
+        scheduleDirectPump(100);
+        return;
+      }
+      // 行不在なら回答buttonを開く (巡回enqModeと同型)。1回のみ。
+      if (!document.querySelectorAll(".enqHeaderGrid").length && !state.enqClick) {
+        const enqButton = Array.from(document.querySelectorAll("#funcHeader button, #funcContent button"))
+          .filter((node) => !node.closest("[data-unipa-extension='true']"))
+          .find((node) => String(node.textContent || "").includes("アンケート回答")) || null;
+        if (enqButton) {
+          await bump({ enqClick: true });
+          if (!lockTransition()) { scheduleDirectPump(); return; }
+          try {
+            namespace.utils.safeClick(enqButton);
+          } finally {
+            unlockTransitionLater();
+          }
+          debugPump("回答開", { course: state.course });
+          if (!(await touch())) return;
+          scheduleDirectPump(1500);
+          return;
+        }
+      }
+      const link = findQuestionnaireAnswerLink(state.normTitle);
+      if (!link) {
+        if (!(await touch())) return;
+        scheduleDirectPump();
+        return;
+      }
+      if (!lockTransition()) { scheduleDirectPump(); return; }
+      try {
+        namespace.utils.safeClick(link);
+      } finally {
+        unlockTransitionLater();
+      }
+      // 回答画面到着は次loadで検出。遷移しなければrepumpで再試行。
+      if (!(await touch())) return;
+      scheduleDirectPump(1500);
+      return;
     }
   }
 
@@ -807,87 +1301,35 @@
       }
       try {
         const normTitle = String(entry.title || "").normalize("NFKC").replace(/[\s　]+/g, "").toLowerCase();
-        const findAnswerLink = () => {
-          const rows = Array.from(document.querySelectorAll(".enqHeaderGrid"));
-          const hit = rows.find((row) => {
-            const name = row.querySelector(".enqName a, .enqName");
-            if (!name) return false;
-            const rowTitle = String(name.textContent || "").normalize("NFKC").replace(/[\s　]+/g, "").toLowerCase();
-            return rowTitle && (rowTitle === normTitle ||
-              (rowTitle.length >= 8 && normTitle.length >= 8 && (rowTitle.includes(normTitle) || normTitle.includes(rowTitle))));
-          });
-          return hit?.querySelector?.(".enqName a") || null;
-        };
-        const safeClick = namespace.utils.safeClick;
-        // 既に該当科目の表示中なら行を直接開く
         const currentCourse = namespace.scanner.getCourseContext?.() || "";
+        // 遷移なしで開ける場合は直接開く (context死なし)
         if (currentCourse && normalizeCourseName(currentCourse) === normalizeCourseName(course)) {
-          const link = findAnswerLink();
+          const link = findQuestionnaireAnswerLink(normTitle);
           if (link) {
             debug("直行", { mode: "行直接", course });
-            safeClick(link);
+            namespace.utils.safeClick(link);
             return true;
           }
         }
-        // プロファイルへ。他画面からはホーム経由が必須。
-        const route = namespace.pageContext?.detectPageType?.() || "unknown";
-        if (route !== "profile") {
-          if (route !== "portal") {
-            const via = await namespace.pageContext?.activateRoute?.("portal");
-            if (!via?.ok) {
-              debug("直行失敗", { at: "portal経由" });
-              return false;
-            }
-            await wait(600);
-          }
-          const control = namespace.pageContext?.findControlByText?.(["クラスプロファイル", "クラスプロファイルトップ"]);
-          if (!control) {
-            const via = await namespace.pageContext?.activateRoute?.("profile");
-            if (!via?.ok) {
-              debug("直行失敗", { at: "profile" });
-              return false;
-            }
-          } else {
-            safeClick(control);
-          }
-          await wait(600);
-        }
-        // 科目リンク押下（最大8秒待機）
-        const want = normalizeCourseName(course);
-        const clean = (value) => namespace.scanner.cleanCourseLabel
-          ? normalizeCourseName(namespace.scanner.cleanCourseLabel(value))
-          : normalizeCourseName(value);
-        let moved = false;
-        for (let i = 0; i < 32; i += 1) {
-          const anchors = Array.from(document.querySelectorAll("#funcLeftContent a"))
-            .filter((node) => !node.closest("[data-unipa-extension='true']"));
-          if (anchors.length) {
-            const anchor = anchors.find((node) => clean(node.textContent) === want)
-              || anchors.find((node) => clean(node.textContent).includes(want) || want.includes(clean(node.textContent)));
-            if (anchor) {
-              safeClick(anchor);
-              moved = true;
-              break;
-            }
-          }
-          await wait(100);
-        }
-        if (!moved) {
-          debug("直行失敗", { at: "科目リンク", course });
-          return false;
-        }
-        // 回答行の安定待機（最大8秒）→行リンク押下
-        for (let i = 0; i < 32; i += 1) {
-          await wait(100);
-          const link = findAnswerLink();
-          if (link) {
-            debug("直行", { course });
-            safeClick(link);
-            return true;
-          }
-        }
-        debug("直行失敗", { at: "回答行", course });
-        return false;
+        // 以降はページ跨ぎのため状態化する。各ページのresumeがpumpで前進させる。
+        // 戻り値true=受理 (呼出側fallback抑止)。成否はpumpが決着させる。
+        await writeDirectState({
+          active: true,
+          id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+          tabToken: tabToken(),
+          entryId: entry.id,
+          title: entry.title || "",
+          normTitle,
+          course,
+          phase: "to-profile",
+          attempts: 0,
+          deadline: Date.now() + DIRECT_DEADLINE_MS,
+          startedAt: new Date().toISOString()
+        });
+        unlockTransition();
+        directUserTouched = false; // 開始クリック自体は手動操作とみなさない
+        await pumpDirectNav().catch(() => null);
+        return true;
       } finally {
         unlockTransitionLater();
       }
@@ -1038,19 +1480,21 @@
         if (current && normalizeCourseName(current) === want) return true;
         const route = namespace.pageContext?.detectPageType?.() || "unknown";
         if (route !== "profile") {
+          // 他画面からは一度ホームへ戻り、カードボタン (addSubmitParam) でクラスプロファイルへ。
           if (route !== "portal") {
             const via = await namespace.pageContext?.activateRoute?.("portal");
             if (!via?.ok) return false;
             await wait(500);
           }
-          const control = namespace.pageContext?.findControlByText?.(["クラスプロファイル", "クラスプロファイルトップ"]);
-          if (!control) {
+          const control = namespace.pageContext?.findControlByText?.(["クラスプロファイル", "クラスプロファイルトップ"], document, { preferFuncFormSubmit: true });
+          if (control) {
+            safeClick(control);
+            await wait(500);
+          } else {
             const via = await namespace.pageContext?.activateRoute?.("profile");
             if (!via?.ok) return false;
-          } else {
-            safeClick(control);
+            await wait(500);
           }
-          await wait(500);
         }
         for (let i = 0; i < 32; i += 1) {
           if (dlCancelled) return false;

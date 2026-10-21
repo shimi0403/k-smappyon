@@ -11,7 +11,8 @@
   const SESSION_RESPONSE_ATTRIBUTE = "data-unipa-session-response";
   let navigationLockedUntil = 0;
 
-  const EXTENSION_ROOT_SELECTOR = "#unipa-learning-dashboard, #custom-unipa-questionnaire-panel, [data-unipa-extension='true'], [id^='unipa-ui-helper-']";
+  // 属性値は "true" / "shortcut-tab" 等が混在するため値指定せず自前UIを排除する。
+  const EXTENSION_ROOT_SELECTOR = "#unipa-learning-dashboard, #custom-unipa-questionnaire-panel, [data-unipa-extension], [id^='unipa-ui-helper-']";
 
   const ROUTES = {
     portal: {
@@ -61,7 +62,14 @@
     return null;
   }
 
-  function scoreControl(element, labels) {
+  // ホームの今日の授業カードのクラスプロファイルボタン (onclick が addSubmitParam('funcForm'))
+  // をその遷移に使う (実DOMの遷移コマンドが最も確実)。profileルートのみ対象。
+  function hasFuncFormSubmit(element) {
+    const onclick = String(element?.getAttribute?.("onclick") || "");
+    return onclick.includes("addSubmitParam('funcForm'");
+  }
+
+  function scoreControl(element, labels, route = "") {
     if (!element || isExtensionControl(element)) return -1;
     const text = controlText(element);
     const exactIndex = labels.findIndex((label) => text === label);
@@ -74,6 +82,7 @@
     if (element.matches("button.ui-button, input[type='submit'], input[type='button']")) score += 80;
     if (element.matches("#menu a.ui-menuitem-link")) score += 40;
     if (element.hasAttribute("data-pfconfirmcommand")) score += 30;
+    if (route === "profile" && hasFuncFormSubmit(element)) score += 400;
     if (element.classList.contains("dispNone")) score -= 250;
     return score;
   }
@@ -90,7 +99,7 @@
     ));
 
     return candidates
-      .map((element) => ({ element, score: scoreControl(element, config.labels || []) }))
+      .map((element) => ({ element, score: scoreControl(element, config.labels || [], route) }))
       .filter((candidate) => candidate.score >= 0)
       .sort((left, right) => right.score - left.score)[0]?.element || null;
   }
@@ -170,7 +179,9 @@
     try {
       if (isVisible(control)) control.scrollIntoView({ block: "center", inline: "nearest", behavior: "auto" });
       control.click();
-      if (!isVisible(control) && control.matches("button, input[type='submit']")) submitJsfFallback(control);
+      // click() 成功時は生 submit を追加で発火しない。
+      // form.submit() はクリック元ボタンの name=value を持たず、
+      // 二重POSTで ViewExpired になりトップ(ホーム)へ弾かれる实测がある。
     } catch (error) {
       if (!submitJsfFallback(control)) {
         return { ok: false, reason: "click-failed", detail: error?.message || String(error) };

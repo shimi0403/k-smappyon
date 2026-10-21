@@ -37,7 +37,7 @@
   }
 
   function isOutage() {
-    if (!started || config.outageDraftEnabled === false) return false;
+    if (!started || config.outageAutoSubmitEnabled === false) return false;
     if (namespace.utils?.isJstMaintenanceWindow?.()) return true;
     return failureRecorded();
   }
@@ -627,8 +627,8 @@
       }
     });
     const pending = drafts.filter((draft) => !isMarkedRestored(draftMarkKey(draft)));
-    namespace.utils.debugLog?.("outage", "復元待機", { attempt, master: config.maintenancePanelEnabled !== false, drafts: drafts.length, pending: pending.length });
-    if (config.maintenancePanelEnabled === false || !pending.length) return;
+    namespace.utils.debugLog?.("outage", "復元待機", { attempt, master: config.outageAutoSubmitEnabled !== false, drafts: drafts.length, pending: pending.length });
+    if (config.outageAutoSubmitEnabled === false || !pending.length) return;
     const identity = pageItemIdentity();
     namespace.utils.debugLog?.("outage", "復元照合", { attempt, identity, pending: pending.length });
     const draft = matchMaintenanceDraft(pending, identity);
@@ -718,21 +718,13 @@
 
   async function renderMaintenancePanel() {
     // 起案パネルはサーバー停止中 (定期メンテ時間帯または直近の提出失敗) のみ表示する
-    if (!started || config.maintenancePanelEnabled === false ||
+    if (!started || config.outageAutoSubmitEnabled === false ||
         !(namespace.utils?.isJstMaintenanceWindow?.() || failureRecorded())) {
       document.getElementById(MAINT_PANEL_ID)?.remove();
       return;
     }
     const deadEnd = !isMaintenancePage() && isDeadEndErrorPage();
-    if (config.maintenancePanelEnabled === false || (!isMaintenancePage() && !deadEnd)) {
-      document.getElementById(MAINT_PANEL_ID)?.remove();
-      return;
-    }
-    if (isMaintenancePage() && config.maintenancePanelOnMaintenance === false) {
-      document.getElementById(MAINT_PANEL_ID)?.remove();
-      return;
-    }
-    if (deadEnd && config.maintenancePanelOnDeadEnd === false) {
+    if (!isMaintenancePage() && !deadEnd) {
       document.getElementById(MAINT_PANEL_ID)?.remove();
       return;
     }

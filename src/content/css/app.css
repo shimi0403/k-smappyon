@@ -26,7 +26,7 @@
   --unipa-content-width: 1440px;
   color-scheme: light;
 }
-/* 更新案内中はUI倍率のzoomを無効化する (適用中のグワつき防止)。!importantでinline指定に勝つ。 */
+/* 自動更新中はUI倍率のzoomを無効化する (適用中のグワつき防止)。!importantでinline指定に勝つ。 */
 html[data-unipa-wizard-active="true"] {
   zoom: 1 !important;
 }
@@ -61,8 +61,6 @@ html.unipa-ext-active #mainWrapBottom {
 /* Squared UI: extension components use square corners. */
 html.unipa-ext-active .unipa-dashboard,
 html.unipa-ext-active .unipa-dashboard *,
-html.unipa-ext-active #unipa-login-migration,
-html.unipa-ext-active #unipa-login-migration *,
 html.unipa-ext-active #unipa-maintenance-banner,
 html.unipa-ext-active .unipa-update-wizard,
 html.unipa-ext-active .unipa-update-wizard *,
@@ -70,7 +68,6 @@ html.unipa-ext-active .unipa-submission-validator,
 html.unipa-ext-active .unipa-submission-validator *,
 html.unipa-ext-active .unipa-questionnaire-counter,
 html.unipa-ext-active .unipa-questionnaire-counter-summary,
-html.unipa-ext-active #unipa-assignment-filter-summary,
 html.unipa-ext-active .unipa-navigation-status,
 html.unipa-ext-active [data-unipa-extension="true"],
 html.unipa-ext-active [data-unipa-extension="true"] *,
@@ -164,8 +161,8 @@ html.unipa-ext-active .unipa-button:hover {
 }
 
 html.unipa-ext-active .unipa-button.is-primary {
-  border-color: #cd9500 !important;
-  background: #cd9500 !important;
+  border-color: var(--unipa-primary) !important;
+  background: var(--unipa-primary) !important;
   color: #ffffff !important;
 }
 
@@ -637,20 +634,8 @@ html.unipa-ext-active #portalCont .ui-tabs .ui-tabs-panel {
   padding: 0 !important;
 }
 
-html.unipa-ext-active .unipa-user-hidden,
-html.unipa-ext-active .unipa-assignment-filtered {
+html.unipa-ext-active .unipa-user-hidden {
   display: none !important;
-}
-
-html.unipa-ext-active #unipa-assignment-filter-summary {
-  margin: 0 0 14px;
-  padding: 10px 13px;
-  border: 1px solid color-mix(in srgb, var(--unipa-primary) 25%, var(--unipa-line));
-  border-radius: 6px;
-  background: var(--unipa-primary-soft);
-  color: var(--unipa-primary);
-  font-size: 13px;
-  font-weight: 750;
 }
 
 html.unipa-ext-active .unipa-dashboard__heading-row,
@@ -688,8 +673,7 @@ html.unipa-ext-active .unipa-filter-button.is-active {
   box-shadow: none !important;
 }
 
-html.unipa-ext-active body .unipa-user-hidden,
-html.unipa-ext-active body .unipa-assignment-filtered {
+html.unipa-ext-active body .unipa-user-hidden {
   display: none !important;
   visibility: hidden !important;
 }
@@ -807,8 +791,6 @@ html.unipa-ext-active .unipa-row-card.is-read { opacity: .68; }
 html.unipa-ext-active .unipa-row-card.is-unread { box-shadow: inset 4px 0 0 var(--unipa-warning); }
 
 html.unipa-ext-active .unipa-attendance-status { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-
-html.unipa-ext-active .unipa-reminder-button { min-width: 88px; }
 
 html.unipa-ext-active .unipa-learning-grid { display: grid; gap: 14px; }
 
@@ -987,10 +969,6 @@ html.unipa-ext-active button.unipa-metric:focus-visible {
   outline-offset: 2px;
 }
 
-html.unipa-ext-active .unipa-row-card.is-user-hidden-item {
-  opacity: .68;
-  border-style: dashed;
-}
 
 html.unipa-ext-active body .unipa-user-hidden,
 html.unipa-ext-active body .unipa-user-hidden *,
@@ -1235,99 +1213,6 @@ html.unipa-ext-active .unipa-update-wizard__button {
   }
 }
 
-html.unipa-ext-active.unipa-login-centered[data-unipa-page="login"] #login {
-  display: grid !important;
-  grid-template-columns: minmax(320px, 440px) !important;
-  justify-content: center !important;
-  justify-items: center !important;
-  min-width: 0 !important;
-  width: 100% !important;
-}
-
-html.unipa-ext-active.unipa-login-centered[data-unipa-page="login"] #login .infoMain {
-  display: none !important;
-  padding: 0 !important;
-}
-
-html.unipa-ext-active.unipa-login-centered[data-unipa-page="login"] #login .loginMain {
-  display: block !important;
-  width: 100% !important;
-  max-width: 440px !important;
-  margin: 0 auto !important;
-}
-
-html.unipa-ext-active.unipa-login-centered[data-unipa-page="login"] #login .loginMain .loginForm {
-  text-align: center !important;
-}
-
-html.unipa-ext-active.unipa-login-centered[data-unipa-page="login"] #login .loginMain .loginForm p:has(.btnLogin, #loginForm\:loginButton, button[type="submit"], input[type="submit"]) {
-  text-align: center !important;
-}
-
-html.unipa-ext-active.unipa-login-centered[data-unipa-page="login"] #login .loginMain .btnLogin,
-html.unipa-ext-active.unipa-login-centered[data-unipa-page="login"] #login .loginMain #loginForm\:loginButton {
-  margin-inline: auto !important;
-}
-
-html.unipa-ext-active.unipa-login-centered[data-unipa-page="login"] #unipa-login-migration {
-  width: 100% !important;
-  justify-items: center !important;
-}
-
-html.unipa-ext-active[data-unipa-page="login"] #login .infoMain.unipa-user-hidden {
-  display: none !important;
-}
-
-html.unipa-ext-active[data-unipa-page="login"] #unipa-login-migration {
-  display: grid !important;
-  gap: 8px !important;
-  margin: 0 auto 12px !important;
-  max-width: 440px !important;
-  padding: 10px !important;
-  border: 1px solid color-mix(in srgb, var(--unipa-primary) 35%, var(--unipa-line)) !important;
-  border-radius: 6px !important;
-  background: var(--unipa-primary-soft) !important;
-  box-sizing: border-box !important;
-}
-
-html.unipa-ext-active[data-unipa-page="login"] .unipa-login-migration__buttons {
-  display: grid !important;
-  gap: 8px !important;
-  justify-items: center !important;
-}
-
-html.unipa-ext-active[data-unipa-page="login"] .unipa-login-migration__buttons > a {
-  width: 100% !important;
-  max-width: 360px !important;
-}
-
-html.unipa-ext-active[data-unipa-page="login"] #login .loginMain .loginForm input[type="submit"],
-html.unipa-ext-active[data-unipa-page="login"] #login .loginMain .loginForm button[type="submit"] {
-  display: block !important;
-  margin-inline: auto !important;
-}
-
-html.unipa-ext-active[data-unipa-page="login"] .unipa-login-migration__button {
-  display: grid !important;
-  gap: 2px !important;
-  padding: 10px 12px !important;
-  border-radius: 6px !important;
-  border: 1px solid var(--unipa-primary) !important;
-  background: var(--unipa-surface) !important;
-  color: var(--unipa-primary) !important;
-  font-weight: 800 !important;
-  text-decoration: none !important;
-  text-align: center !important;
-  line-height: 1.3 !important;
-}
-
-html.unipa-ext-active[data-unipa-page="login"] .unipa-login-migration__button.is-primary {
-  background: var(--unipa-surface) !important;
-  border: 1px solid var(--unipa-line-strong) !important;
-  color: var(--unipa-text) !important;
-  border: 0 !important;
-}
-
 #unipa-auto-login-banner {
   position: sticky !important;
   top: 0 !important;
@@ -1345,33 +1230,43 @@ html.unipa-ext-active[data-unipa-page="login"] .unipa-login-migration__button.is
   cursor: pointer !important;
 }
 
-html.unipa-ext-active[data-unipa-page="login"] .unipa-login-migration__button span {
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  opacity: .9 !important;
+/* ページ内で設定を開く重ね表示 */
+/* ヘッダーロゴの置換画像をわずかに下寄りに配置（サイズは変更しない） */
+html.unipa-ext-active img[data-unipa-logo-replaced='true'] {
+  transform: translateY(5px) !important;
 }
-
-html.unipa-ext-active[data-unipa-page="login"] .unipa-login-migration__manual {
-  font-size: 13px !important;
-  font-weight: 700 !important;
-  text-align: center !important;
+html.unipa-ext-active #unipa-settings-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2000 !important;
 }
-
-html.unipa-ext-active[data-unipa-page="login"] .unipa-login-migration__guest {
-  margin: 0 !important;
-  font-size: 12px !important;
-  color: var(--unipa-text-muted) !important;
+html.unipa-ext-active #unipa-settings-overlay .unipa-settings-backdrop {
+  position: absolute !important;
+  inset: 0 !important;
+  background: rgba(0, 0, 0, .35) !important;
 }
-
-html.unipa-ext-active[data-unipa-page="login"] #unipa-legacy-login-notice {
-  margin: 0 !important;
-  padding: 10px 12px !important;
-  border-radius: 6px !important;
-  background: var(--unipa-warning-soft) !important;
-  border: 1px solid color-mix(in srgb, var(--unipa-warning) 40%, var(--unipa-line)) !important;
-  color: var(--unipa-warning) !important;
-  font-size: 12.5px !important;
-  line-height: 1.6 !important;
+html.unipa-ext-active #unipa-settings-overlay .unipa-settings-dialog {
+  position: absolute !important;
+  top: 24px !important;
+  right: 24px !important;
+  display: grid !important;
+  grid-template-rows: auto 1fr !important;
+  gap: 8px !important;
+  width: min(440px, calc(100vw - 32px)) !important;
+  height: min(680px, calc(100vh - 48px)) !important;
+  padding: 12px !important;
+  border-radius: 12px !important;
+  background: #fff !important;
+  box-sizing: border-box !important;
+}
+html.unipa-ext-active #unipa-settings-overlay .unipa-settings-close {
+  justify-self: end !important;
+}
+html.unipa-ext-active #unipa-settings-overlay .unipa-settings-frame {
+  width: 100% !important;
+  height: 100% !important;
+  border: 0 !important;
+  background: #fff !important;
 }
 
 #unipa-maintenance-banner {
@@ -1463,4 +1358,12 @@ html.unipa-ext-active .unipa-material-group-dialog__actions {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+}
+
+/* 公式「重要」タブへの追記行の分類枠。公式に枠線がないため内側の影で描画し、中の色は公式のまま。 */
+html.unipa-ext-active #portalSupport li.ui-datalist-item[data-unipa-extension="true"] .signPortal.unipa-kind-task {
+  box-shadow: inset 0 0 0 2px #1565c0 !important;
+}
+html.unipa-ext-active #portalSupport li.ui-datalist-item[data-unipa-extension="true"] .signPortal.unipa-kind-questionnaire {
+  box-shadow: inset 0 0 0 2px #c79a00 !important;
 }

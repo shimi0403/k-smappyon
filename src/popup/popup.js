@@ -2,10 +2,10 @@
   "use strict";
 
   const SETTINGS_KEY = "unipa.settings";
+  const SNAPSHOT_KEY = globalThis.UnipaExt?.constants?.storageKeys?.smartModeSnapshot || "unipa.settings.smart-snapshot";
   const defaults = Object.freeze({ ...(globalThis.UnipaExt?.constants?.defaults || {}) });
   const BACKUP_KEYS = [
-    SETTINGS_KEY, "unipa.bulletin.read", "unipa.task.reminders",
-    "unipa.reminder.notifications", "hiddenTasks", "unipa.questionnaire.hidden",
+    SETTINGS_KEY, "unipa.bulletin.read",
     "revertedTasks", "submittedCache"
   ];
   const settingIds = Object.keys(defaults).filter((id) => document.getElementById(id));
@@ -87,26 +87,57 @@
   }
 
   async function notifySettingsChanged() {
+    await syncActionIcon();
     await chrome.runtime.sendMessage({ type: "UNIPA_SETTINGS_CHANGED" }).catch(() => null);
     const tabs = await chrome.tabs.query({ url: "*://ksmapy.kokugakuin.ac.jp/*" });
-    await Promise.all(tabs.filter((tab) => tab.id != null).map((tab) => chrome.tabs.sendMessage(tab.id, { type: "SETTINGS_UPDATED" }).catch(() => null)));
+    await Promise.allSettled(tabs.filter((tab) => tab.id != null).map((tab) => chrome.tabs.sendMessage(tab.id, { type: "SETTINGS_UPDATED" })));
+  }
+
+  async function syncActionIcon() {
+    // chrome://extensions 表示は manifest の icons（静的）で切替不可。ツールバーのみ setIcon で切替。
+    try {
+      const result = await chrome.storage.local.get(SETTINGS_KEY);
+      const settings = { ...defaults, ...(result[SETTINGS_KEY] || {}) };
+      const enabled = settings.extensionEnabled !== false;
+      const size = (n) => `icons/${enabled ? "active" : "inactive"}/icon-${n}.png`;
+      await chrome.action.setIcon({ path: { 16: size(16), 32: size(32), 48: size(48), 128: size(128) } });
+      await chrome.action.setTitle({ title: enabled ? "k-smappyon（ON）" : "k-smappyon（OFF）" });
+    } catch (_error) {}
   }
 
   async function saveSettings() {
     clearTimeout(saveTimer);
     const result = await chrome.storage.local.get(SETTINGS_KEY);
-    const current = { ...defaults, ...(result[SETTINGS_KEY] || {}) };
-    settingIds.forEach((id) => { current[id] = readControl(id); });
+    const stored = result[SETTINGS_KEY] || {};
+    const wasSmart = stored.smartModeEnabled !== false;
+    const smartMode = readControl("smartModeEnabled") !== false;
+    // スナップショット取得・復元・ロックは utils.computeSmartSettings に一本化 (popup専用ロジック廃止)。
+    const snapResult = await chrome.storage.local.get(SNAPSHOT_KEY);
+    const plan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({
+      stored, defaults, smartMode, snapshot: snapResult[SNAPSHOT_KEY] || null
+    }) || { next: { ...defaults, ...stored, smartModeEnabled: smartMode }, locked: {}, restoredKeys: [], snapshotData: null, snapshotRemove: false };
+    const current = plan.next;
+    if (plan.snapshotData) await chrome.storage.local.set({ [plan.snapshotKey]: plan.snapshotData });
+    if (plan.snapshotRemove) await chrome.storage.local.remove(plan.snapshotKey).catch(() => null);
+    const restored = new Set(plan.restoredKeys);
+    settingIds.forEach((id) => {
+      if (Object.prototype.hasOwnProperty.call(plan.locked, id)) return;
+      if (restored.has(id)) return;
+      current[id] = readControl(id);
+    });
+    current.smartModeEnabled = smartMode;
     current.keepaliveIntervalMinutes = clampNumber(current.keepaliveIntervalMinutes, 5, 30, defaults.keepaliveIntervalMinutes);
     current.autosaveInterval = clampNumber(current.autosaveInterval, 10, 300, defaults.autosaveInterval);
     current.attendanceMinimumRate = clampNumber(current.attendanceMinimumRate, 1, 100, defaults.attendanceMinimumRate);
     current.defaultClassSessions = clampNumber(current.defaultClassSessions, 1, 40, defaults.defaultClassSessions);
-    current.deadlineNotificationHours = clampNumber(current.deadlineNotificationHours, 1, 720, defaults.deadlineNotificationHours);
     current.uiScale = clampNumber(current.uiScale, 75, 115, defaults.uiScale);
     await chrome.storage.local.set({ [SETTINGS_KEY]: current });
     renderExtensionState(current.extensionEnabled !== false);
     await notifySettingsChanged();
     setMessage(current.extensionEnabled === false ? "k-smappyonをOFFにしました" : "設定を保存しました");
+    if (wasSmart !== smartMode) {
+      setTimeout(() => location.reload(), 300);
+    }
   }
 
   function queueSave(event) {
@@ -116,12 +147,20 @@
 
   async function loadSettings() {
     const result = await chrome.storage.local.get(SETTINGS_KEY);
-    const settings = { ...defaults, ...(result[SETTINGS_KEY] || {}) };
+    const stored = result[SETTINGS_KEY] || {};
+    const plan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({ stored, defaults })
+      || { next: { ...defaults, ...stored }, locked: {} };
+    const settings = { ...plan.next, ...plan.locked };
     settingIds.forEach((id) => {
       const input = $(id);
       if (!input) return;
       if (typeof settings[id] === "boolean") input.checked = settings[id];
       else input.value = settings[id];
+      const isLocked = id !== "smartModeEnabled" && Object.prototype.hasOwnProperty.call(plan.locked, id);
+      if (isLocked) {
+        input.disabled = true;
+        input.closest("label")?.classList.add("is-locked");
+      }
       const eventName = input.matches("input[type='checkbox'], select") ? "change" : "input";
       input.addEventListener(eventName, queueSave);
     });
@@ -237,9 +276,19 @@
   }
 
   async function clearData() {
-    if (!confirm("学習項目・アンケート・出欠・時間割・成績のキャッシュ、通知履歴、操作履歴を削除しますか？設定は残ります。")) return;
+    if (!confirm("学習項目・アンケート・出欠・時間割・成績のキャッシュ、操作履歴を削除しますか？設定は残ります。")) return;
     const response = await chrome.runtime.sendMessage({ type: "UNIPA_CLEAR_LOCAL_DATA" }).catch(() => null);
     setMessage(response?.ok ? "キャッシュと履歴を削除しました" : "削除できませんでした", !response?.ok);
+  }
+
+  function openUpdateNotes() {
+    const url = chrome.runtime.getURL("src/welcome/welcome.html?mode=update");
+    try {
+      const tab = chrome.tabs?.create?.({ url });
+      if (tab?.then) tab.catch(() => window.open(url, "_blank"));
+    } catch (_error) {
+      window.open(url, "_blank");
+    }
   }
 
   $("clearDataButton").addEventListener("click", clearData);
@@ -251,6 +300,7 @@
   $("settingsFileInput")?.addEventListener("change", importSettings);
   $("openFullSettingsButton")?.addEventListener("click", openFullSettings);
   $("openPopupButton")?.addEventListener("click", openPopupView);
+  $("openUpdateNotesButton")?.addEventListener("click", openUpdateNotes);
   function syncUiScaleLabel() {
     const input = $("uiScale");
     const label = $("uiScaleValue");

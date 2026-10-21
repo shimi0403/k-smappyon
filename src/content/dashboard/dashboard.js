@@ -1,12 +1,13 @@
 (function () {
   const namespace = globalThis.UnipaExt || {};
-  const RESCAN_DELAY = 500;
+  const RESCAN_DELAY = 1500;
   let started = false;
   let observer = null;
   let timer = null;
   let processing = false;
   let rerunRequested = false;
   let lastRun = null;
+  let lastQuestionnaireSubmitFingerprint = "";
 
   function nowIso() {
     return new Date().toISOString();
@@ -82,15 +83,6 @@
     return null;
   }
 
-  async function notifyLearningItems(kind, entries, settings) {
-    await namespace.storage.sendMessage({
-      type: namespace.constants.messages.learningItemsUpdated,
-      kind,
-      entries: serializable(entries),
-      settings
-    });
-  }
-
   async function processQuestionnaires() {
     const keys = namespace.constants.storageKeys;
     const entries = namespace.scanner.scanQuestionnaireListPage();
@@ -101,8 +93,24 @@
         return map;
       }, {})
     });
-    if (!entries.length) return;
-    const settings = await namespace.storage.getSettings();
+    if (!entries.length) {
+      // 空一覧でも取得時刻を残す。残さないと未取得判定が永続し毎回全科目巡回になる。
+      // 一覧DOMが空 (行ゼロ) の場合、未回答・回答中の保存済み項目は消えた項目 (ゴースト) なので刈る。
+      const prev = await storageGet(keys.questionnaireEntries);
+      const prevEntries = normalizeStoredList(prev[keys.questionnaireEntries]);
+      const kept = prevEntries.filter((item) => !["unanswered", "in_progress"].includes(item?.status));
+      if (kept.length !== prevEntries.length) {
+        namespace.utils.debugLog?.("dashboard", "空一覧のためゴーストを刈り取り", { removed: prevEntries.length - kept.length });
+      }
+      await storageSet({
+        [keys.questionnaireEntries]: {
+          entries: kept,
+          fetchedAt: nowIso(),
+          source: "current-page-empty"
+        }
+      });
+      return;
+    }
     // 関連キーを一括取得し、下流へ共有する（逐次読書の削減）
     const snapshot = await storageGet([
       keys.submittedCache,
@@ -137,6 +145,12 @@
       if (item?.id) merged.set(item.id, item);
     });
     serializable(entries).forEach((item) => merged.set(item.id, item));
+    // 同題名の新IDが出たら旧IDをstale双子として刈る (期限表記揺れ対策)
+    const liveIds = new Set(serializable(entries).map((item) => item.id));
+    const liveTitles = new Set(serializable(entries).map((item) => normalizeKey(item?.title)).filter(Boolean));
+    merged.forEach((item, id) => {
+      if (!liveIds.has(id) && liveTitles.has(normalizeKey(item?.title))) merged.delete(id);
+    });
     const allEntries = Array.from(merged.values()).slice(-500);
 
     await storageSet({
@@ -163,7 +177,6 @@
       writes[keys.questionnaireEntries] = { entries: serializable(allEntries), fetchedAt: nowIso(), source: "current-page" };
     }
     await storageSet(writes);
-    await notifyLearningItems("questionnaires", entries, settings);
   }
 
   // 学生向けの既存対応を破棄する (文脈学習で誤紐付けされた分の一掃)
@@ -183,7 +196,8 @@
     if (shared) shared.mapDirty = true;
   }
 
-  // 科目文脈のある画面では、その場で対応表へ記録する。文脈は正として上書きする。
+  // 科目文脈のある画面では、その場の回答行に一致する件名のみ対応表へ記録する。
+  // 全未回答の一括紐付けは誤科目の原因になるため行わない (到達主義)。
   function learnCourseContext(allEntries, shared) {
     const course = namespace.scanner.getCourseContext?.();
     if (!course) return;
@@ -195,17 +209,35 @@
         purged += 1;
       }
     });
+    const visible = new Set();
+    try {
+      document.querySelectorAll(".enqHeaderGrid .enqName").forEach((node) => {
+        const title = normalizeKey(node.textContent);
+        if (title) visible.add(title);
+      });
+    } catch (_error) {}
+    const matchVisible = (title) => {
+      const want = normalizeKey(title);
+      if (!want) return false;
+      if (visible.has(want)) return true;
+      if (want.length < 8) return false;
+      for (const seen of visible) {
+        if (seen.length >= 8 && (seen.includes(want) || want.includes(seen))) return true;
+      }
+      return false;
+    };
     let added = 0;
     (allEntries || []).forEach((entry) => {
       if (!entry?.id || isStudentEntry(entry)) return;
       if (!["unanswered", "in_progress"].includes(entry.status)) return;
+      if (!matchVisible(entry.title)) return;
       if (courseMap[entry.id] !== course) {
         courseMap[entry.id] = course;
         added += 1;
       }
     });
     if (!added && !purged) return;
-    namespace.utils.debugLog?.("dashboard", "文脈で対応表を更新", { course, added, purged });
+    namespace.utils.debugLog?.("dashboard", "文脈で対応表を更新", { course, added, purged, visibleRows: visible.size });
     if (shared) shared.mapDirty = true;
   }
 
@@ -316,15 +348,23 @@
 
   // アンケート回答画面: 設問を抽出し、一覧キャッシュの同名件名へ紐付ける。
   // 回答画面は route=unknown のため、設問の有無で判定する。
+  // 完了メッセージ検出時は回答済みとして submittedCache へ記録する (badge消灯の前提)。
   async function processQuestionnaireAnswer() {
     const keys = namespace.constants.storageKeys;
     const scanned = namespace.scanner.scanQuestionnaireAnswerPage();
     if (!scanned) return;
     const normalize = normalizeKey;
     const want = normalize(scanned.title);
-    const result = await storageGet(keys.questionnaireEntries);
+    const completionText = Array.from(document.querySelectorAll(".ui-messages-info, .ui-growl-item, #messageDialogArea"))
+      .map((node) => node.textContent || "").join(" ").replace(/\s+/g, " ").trim();
+    // 汎用の「完了」単語は誤検出の元。回答画面の明示文言のみ識別に使う。
+    const completed = /回答しました|提出しました|受付しました|登録しました/.test(completionText);
+    const result = await storageGet([keys.questionnaireEntries, keys.submittedCache, keys.revertedTasks]);
     const entries = normalizeStoredList(result[keys.questionnaireEntries]);
+    const submittedCache = result[keys.submittedCache] || {};
+    const revertedTasks = result[keys.revertedTasks] || {};
     let matched = 0;
+    let submitted = 0;
     entries.forEach((entry) => {
       if (!entry?.title) return;
       const has = normalize(entry.title);
@@ -332,10 +372,32 @@
       entry.questions = scanned.questions;
       entry.questionsScannedAt = scanned.scannedAt;
       matched += 1;
+      if (completed && !revertedTasks[entry.id]) {
+        entry.status = "answered";
+        entry.statusText = "回答済み";
+        submittedCache[entry.id] = {
+          id: entry.id,
+          title: entry.title,
+          lessonName: "アンケート",
+          date: entry.date,
+          type: "アンケート",
+          submittedAt: nowIso()
+        };
+        submitted += 1;
+      }
     });
     if (!matched) return;
     namespace.utils.debugLog?.("dashboard", `アンケート設問 ${scanned.questions.length}件を${matched}件に紐付け`);
-    await storageSet({ [keys.questionnaireEntries]: { entries: serializable(entries), fetchedAt: result[keys.questionnaireEntries]?.fetchedAt || nowIso(), source: "answer-page-merged" } });
+    const writes = { [keys.questionnaireEntries]: { entries: serializable(entries), fetchedAt: result[keys.questionnaireEntries]?.fetchedAt || nowIso(), source: "answer-page-merged" } };
+    if (submitted) {
+      const fingerprint = `${want}:${completionText}`;
+      if (fingerprint !== lastQuestionnaireSubmitFingerprint) {
+        lastQuestionnaireSubmitFingerprint = fingerprint;
+        writes[keys.submittedCache] = submittedCache;
+        namespace.utils.debugLog?.("dashboard", `アンケート回答 ${submitted}件を提出済みに記録`);
+      }
+    }
+    await storageSet(writes);
   }
 
   async function processAssignment() {
@@ -439,12 +501,6 @@
     });
     serializable(entries).forEach((item) => merged.set(item.id, item));
     await storageSet({ [keys.deadlineEntries]: Array.from(merged.values()) });
-    const settings = await namespace.storage.getSettings();
-    await namespace.storage.sendMessage({
-      type: namespace.constants.messages.deadlinesUpdated,
-      entries: serializable(entries).map((entry) => ({ ...entry, dueAt: namespace.dateUtils.extractDueDate(entry.date)?.toISOString() || "" })),
-      settings
-    });
   }
 
   async function processPortal() {
@@ -462,15 +518,13 @@
     const result = await storageGet([
       keys.deadlineEntries,
       keys.questionnaireEntries,
+      keys.questionnaireCourseMap,
       keys.attendanceEntries,
       keys.timetableEntries,
       keys.gradeEntries,
       keys.bulletinEntries,
       keys.submittedCache,
-      keys.hiddenTasks,
-      keys.hiddenQuestionnaires,
-      keys.bulletinReadItems,
-      keys.taskReminders
+      keys.bulletinReadItems
     ]);
 
     const cleaned = namespace.dataProcessor.cleanExpiredCache(result[keys.submittedCache] || {}, settings.cleanupDays);
@@ -482,6 +536,17 @@
     const storedLottery = normalizeStoredList(result[keys.deadlineEntries]).filter((item) => item?.source === "lottery");
     const sourceDeadlines = (currentDeadlines.length ? currentDeadlines.concat(storedLottery) : normalizeStoredList(result[keys.deadlineEntries]));
     const deadlines = namespace.dataProcessor.deduplicateAndSort(sourceDeadlines, cleaned.submittedCache);
+    // 提出済みcacheの突合トレース (debug ON時のみ)。どの走査行とも一致しないcache件だけを出す。
+    Object.values(cleaned.submittedCache).forEach((cacheItem) => {
+      const matched = sourceDeadlines.filter((item) => namespace.dataProcessor.cacheMatches?.(item, cacheItem));
+      if (!matched.length) {
+        namespace.utils.debugLog?.("dashboard", "提出済み突合不可", {
+          title: cacheItem.title,
+          lessonName: cacheItem.lessonName,
+          scanCount: sourceDeadlines.length
+        });
+      }
+    });
     const liveNoticeIds = new Set(notices.map((notice) => notice.id));
     const storedBulletins = normalizeStoredList(result[keys.bulletinEntries]).filter((item) => item?.id && !liveNoticeIds.has(item.id));
     const mergedNotices = notices.concat(storedBulletins);
@@ -498,31 +563,28 @@
     namespace.utils.debugLog?.("dashboard", "ポータル集約", lastRun.counts);
 
     await storageSet({ [keys.deadlineEntries]: serializable(deadlines), [keys.submittedCache]: cleaned.submittedCache });
-    await namespace.storage.sendMessage({
-      type: namespace.constants.messages.deadlinesUpdated,
-      entries: serializable(deadlines).map((entry) => ({ ...entry, dueAt: namespace.dateUtils.extractDueDate(entry.date)?.toISOString() || "" })),
-      settings
-    });
 
-    namespace.uiRenderer?.renderDashboard?.({
+    const dashboardState = {
       deadlines,
       questionnaires: normalizeStoredList(result[keys.questionnaireEntries]),
+      courseMap: result[keys.questionnaireCourseMap] || {},
       notices: mergedNotices,
       attendance: normalizeStoredList(result[keys.attendanceEntries]),
       timetable: normalizeStoredList(result[keys.timetableEntries]),
       grades: normalizeStoredList(result[keys.gradeEntries]),
       submittedCache: cleaned.submittedCache,
-      hiddenTasks: result[keys.hiddenTasks] || {},
-      hiddenQuestionnaires: result[keys.hiddenQuestionnaires] || {},
       readNotices: result[keys.bulletinReadItems] || {},
-      taskReminders: result[keys.taskReminders] || {},
       settings,
       updatedAt: nowIso(),
       questionnaireFetchedAt: result[keys.questionnaireEntries]?.fetchedAt || "",
       attendanceFetchedAt: result[keys.attendanceEntries]?.fetchedAt || "",
       timetableFetchedAt: result[keys.timetableEntries]?.fetchedAt || "",
       gradeFetchedAt: result[keys.gradeEntries]?.fetchedAt || ""
-    }, target);
+    };
+    namespace.uiRenderer?.renderDashboard?.(dashboardState, target);
+    try {
+      namespace.uiRenderer?.injectImportantExtras?.(dashboardState);
+    } catch (_error) {}
   }
 
   async function processCurrentPage() {
@@ -577,10 +639,21 @@
     });
   }
 
+  function wizardActive() {
+    // 更新wizard動作中は巡回が直接rescanするため、observer由来の重複走査を抑止する。
+    // (page_enhancerの展開抑止と同一判定)
+    if (document.getElementById("unipa-update-wizard")) return true;
+    try {
+      return sessionStorage.getItem("unipa.update.wizard.active") === "1";
+    } catch (_error) {
+      return false;
+    }
+  }
+
   function startObserver() {
     if (observer || !document.documentElement) return;
     observer = new MutationObserver((mutations) => {
-      if (!mutationIsOnlyExtension(mutations)) scheduleRescan();
+      if (!mutationIsOnlyExtension(mutations) && !wizardActive()) scheduleRescan();
     });
     observer.observe(document.documentElement, { childList: true, subtree: true });
   }

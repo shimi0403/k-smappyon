@@ -1,0 +1,62 @@
+
+===== FRAME https://ksmapy.kokugakuin.ac.jp/uprx/up/pk/pky001/Pky00102.xhtml  anchors=60
+{"tag":"a","id":"","href":"#","onclick":"","cls":"ui-dialog-titlebar-icon ui-dialog-titleb","text":""}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified('headerForm:logo');","cls":"ui-link ui-widget","text":""}
+{"tag":"a","id":"unipa-ksmappyon-settings-button","href":"#","onclick":"","cls":"ui-link ui-widget headerBtn","text":"pyonpyon"}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified('headerForm:setting');","cls":"ui-link ui-widget headerBtn","text":"setting\n                      "}
+{"tag":"a","id":"headerForm:j_idt104","href":"#","onclick":"PrimeFaces.ab({s:\"headerForm:j_idt104\",u:\"menuForm:favorite\"});return false;","cls":"ui-commandlink ui-widget headerBtn","text":"favorite\n                     "}
+{"tag":"a","id":"headerForm:logoutButton","href":"#","onclick":"PrimeFaces.confirm({source:\"headerForm:logoutButton\",header:\"\",message:\"繝ｭ繧ｰ繧｢繧ｦ繝医＠縺ｾ縺吶ゅｈ繧阪＠縺・〒縺吶°・歃",icon:\"ui-icon-alert\"});return","cls":"ui-commandlink ui-widget headerBtn","text":"logout\n                       "}
+{"tag":"a","id":"","href":"#","onclick":"","cls":"ui-menuitem-link ui-submenu-link ui-corn","text":"蜈ｱ騾・}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"蟄ｦ邀肴ュ蝣ｱ螟画峩逕ｳ隲・}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"蛛･蠎ｷ險ｺ譁ｭ諠・ｱ辣ｧ莨・}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"蟄ｦ邀肴ュ蝣ｱ辣ｧ莨・}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"螂ｨ蟄ｦ逕滓ュ蝣ｱ辣ｧ莨・}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"繧｢繝ｳ繧ｱ繝ｼ繝亥屓遲・}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"謗ｲ遉ｺ譚ｿ"}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"螳牙凄遒ｺ隱榊屓遲・}
+{"tag":"a","id":"","href":"#","onclick":"","cls":"ui-menuitem-link ui-submenu-link ui-corn","text":"謨吝漁"}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"繧ｷ繝ｩ繝舌せ辣ｧ莨・}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"謨吝藤繧ｹ繧ｱ繧ｸ繝･繝ｼ繝ｫ"}
+{"tag":"a","id":"","href":"#","onclick":"","cls":"ui-menuitem-link ui-submenu-link ui-corn","text":"螻･菫ｮ髢｢騾｣"}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"蟄ｦ逕滓凾髢灘牡陦ｨ"}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"謨吝藤譎る俣蜑ｲ陦ｨ"}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"謗域･ｭ隧穂ｾ｡蝗樒ｭ・}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"謗域･ｭ隧穂ｾ｡邨先棡辣ｧ莨・}
+{"tag":"a","id":"","href":"#","onclick":"","cls":"ui-menuitem-link ui-submenu-link ui-corn","text":"謌千ｸｾ繝ｻ蜃ｺ谺"}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"謌千ｸｾ辣ｧ莨・}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"蟄ｦ逕溷・谺迥ｶ豕∫｢ｺ隱・}
+{"tag":"a","id":"","href":"#","onclick":"","cls":"ui-menuitem-link ui-submenu-link ui-corn","text":"蟆ｱ閨ｷ"}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"騾ｲ霍ｯ蟶梧悍逋ｻ骭ｲ"}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"繧ｻ繝溘リ繝ｼ逕ｳ霎ｼ"}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"髱｢隲・ｺ育ｴ・}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"OBOG繝ｻ蟆ｱ豢ｻ菴馴ｨ楢ｨ・}
+{"tag":"a","id":"","href":"#","onclick":"window.open( '/uprx/popupWindow.xhtml?menuPtnCd=G002&menuNo=90&sysDate=1792592931880', '_blank');;PrimeFaces.ab({s:\"menu","cls":"ui-menuitem-link ui-corner-all","text":"繧ｭ繝｣繝ｪ繧ｿ繧ｹUC"}
+{"tag":"a","id":"","href":"#","onclick":"confirmIfModified(this);return false;","cls":"ui-menuitem-link ui-corner-all","text":"蟆ｱ閨ｷ豢ｻ蜍募ｱ蜻・}
+{"tag":"a","id":"","href":"#","onclick":"window.open( '/uprx/popupWindow.xhtml?menuPtnCd=G002&menuNo=126&sysDate=1792592931880', '_blank');;PrimeFaces.ab({s:\"men","cls":"ui-menuitem-link ui-corner-all","text":"繧ｭ繝｣繝ｪ繧｢繧ｵ繝昴・繝医し繧､繝茨ｼ亥ｭｦ蜀・ｰｱ閨ｷ謾ｯ謠ｴ諠・ｱ・・}
+{"tag":"a","id":"","href":"#funcForm:j_idt176:j_idt177","onclick":"","cls":"","text":"驥崎ｦ・}
+{"tag":"a","id":"","href":"#funcForm:j_idt176:j_idt229","onclick":"","cls":"","text":"譛滄剞縺ゅｊ"}
+{"tag":"a","id":"","href":"#unipa-ext-tab-profile","onclick":"","cls":"","text":"繧ｯ繝ｩ繧ｹ繝励Ο繝輔ぃ繧､繝ｫ"}
+{"tag":"a","id":"","href":"#unipa-ext-tab-questionnaires","onclick":"","cls":"","text":"繧｢繝ｳ繧ｱ繝ｼ繝・}
+{"tag":"a","id":"","href":"#unipa-ext-tab-update","onclick":"","cls":"","text":"閾ｪ蜍墓峩譁ｰ"}
+{"tag":"a","id":"funcForm:j_idt176:j_idt179:0:j_idt201","href":"#","onclick":"PrimeFaces.ab({s:\"funcForm:j_idt176:j_idt179:0:j_idt201\",p:\"funcForm:j_idt176:j_idt179:0:j_idt201\"});return false;","cls":"ui-commandlink ui-widget textTitle","text":"莉､蜥・蟷ｴ蠎ｦ蝗ｳ譖ｸ鬢ｨ蜿ｸ譖ｸ隱ｲ遞九・蟄ｦ譬｡蝗ｳ譖ｸ鬢ｨ蜿ｸ譖ｸ謨呵ｫｭ隱ｲ遞句ｸ梧悍閠・ぎ繧､繝"}
+{"tag":"a","id":"funcForm:j_idt176:j_idt179:1:j_idt201","href":"#","onclick":"PrimeFaces.ab({s:\"funcForm:j_idt176:j_idt179:1:j_idt201\",p:\"funcForm:j_idt176:j_idt179:1:j_idt201\"});return false;","cls":"ui-commandlink ui-widget textTitle","text":"縲先ｳ募ｾ句ｰよ判縲台ｻ､蜥・蟷ｴ蠎ｦ縲梧ｼ皮ｿ偵咲ｬｬ1谺｡蜍滄寔縺ｫ髢｢縺吶ｋ縺疲｡亥・"}
+{"tag":"a","id":"funcForm:j_idt176:j_idt179:2:j_idt201","href":"#","onclick":"PrimeFaces.ab({s:\"funcForm:j_idt176:j_idt179:2:j_idt201\",p:\"funcForm:j_idt176:j_idt179:2:j_idt201\"});return false;","cls":"ui-commandlink ui-widget textTitle","text":"縲宣㍾隕√・縺溘∪縲代く繝｣繝ｪ繧｢繧｢繝峨ヰ繧､繧ｶ繝ｼ髱｢隲・莠育ｴ・庄閭ｽ譫謨ｰ縺ｮ螟画峩縺ｫ"}
+{"tag":"a","id":"funcForm:j_idt176:j_idt231:0:j_idt253","href":"#","onclick":"PrimeFaces.ab({s:\"funcForm:j_idt176:j_idt231:0:j_idt253\",p:\"funcForm:j_idt176:j_idt231:0:j_idt253\"});return false;","cls":"ui-commandlink ui-widget textTitle","text":"2繝ｻ3蟷ｴ逕溷ｯｾ雎｡縲隨ｬ4蝗樊蕗蜩｡蟆ｱ閨ｷ繧ｬ繧､繝繝ｳ繧ｹ髢句ぎ縺ｮ縺顔衍繧峨○繝ｻ蟆る摩"}
+{"tag":"a","id":"funcForm:j_idt176:j_idt231:1:j_idt257","href":"#","onclick":"syncTransition(this);;PrimeFaces.addSubmitParam('funcForm',{'funcForm:j_idt176:j_idt231:1:j_idt257':'funcForm:j_idt176:j","cls":"ui-commandlink ui-widget textTitle","text":"蝗ｽ髫帶帆豐ｻ・｢縲先ｿｱ譚代莉√・縲・026/09/28縲3髯舌・}
+{"tag":"a","id":"funcForm:j_idt176:j_idt231:2:j_idt257","href":"#","onclick":"syncTransition(this);;PrimeFaces.addSubmitParam('funcForm',{'funcForm:j_idt176:j_idt231:2:j_idt257':'funcForm:j_idt176:j","cls":"ui-commandlink ui-widget textTitle","text":"蝗ｽ髫帶帆豐ｻ・｢縲先ｿｱ譚代莉√・縲・026/10/12縲3髯舌・}
+{"tag":"a","id":"","href":"#funcForm:j_idt387:j_idt388","onclick":"","cls":"","text":"譌･陦ｨ遉ｺ"}
+{"tag":"a","id":"","href":"#funcForm:j_idt387:j_idt2201","onclick":"","cls":"","text":"譛郁｡ｨ遉ｺ"}
+{"tag":"a","id":"","href":"#funcForm:j_idt387:j_idt2205","onclick":"","cls":"","text":"螻･菫ｮ謗域･ｭ"}
+{"tag":"a","id":"funcForm:j_idt387:j_idt394:j_idt400","href":"#","onclick":";PrimeFaces.ab({s:\"funcForm:j_idt387:j_idt394:j_idt400\",p:\"funcForm:j_idt387:j_idt394:j_idt400\",onst:function(cfg){;},on","cls":"ui-commandlink ui-widget","text":""}
+{"tag":"a","id":"funcForm:j_idt387:j_idt414:j_idt420","href":"#","onclick":";PrimeFaces.ab({s:\"funcForm:j_idt387:j_idt414:j_idt420\",p:\"funcForm:j_idt387:j_idt414:j_idt420\",onst:function(cfg){;},on","cls":"ui-commandlink ui-widget","text":""}
+{"tag":"a","id":"funcForm:j_idt387:j_idt544:j_idt550","href":"#","onclick":"syncTransition(this);;PrimeFaces.addSubmitParam('funcForm',{'funcForm:j_idt387:j_idt544:j_idt550':'funcForm:j_idt387:j_i","cls":"ui-commandlink ui-widget","text":""}
+{"tag":"a","id":"","href":"/uprx/popupWindow.xhtml?index=0&sysDate=1792592931290","onclick":"$(this).next().click()","cls":"","text":"蝗ｳ譖ｸ鬢ｨ繧ｷ繧ｹ繝・Β"}
+{"tag":"a","id":"","href":"/uprx/popupWindow.xhtml?index=1&sysDate=1792592931290","onclick":"$(this).next().click()","cls":"","text":"Office365 繝｡繝ｼ繝ｫ繧ｷ繧ｹ繝・Β"}
+{"tag":"a","id":"funcForm:j_idt387:j_idt1916:0:j_idt1919","href":"#","onclick":"PrimeFaces.ab({s:\"funcForm:j_idt387:j_idt1916:0:j_idt1919\",p:\"funcForm:j_idt387:j_idt1916:0:j_idt1919\"});return false;","cls":"ui-commandlink ui-widget","text":"隨ｬ・大屓縲蟆主・縲隰帷ｾｩ"}
+{"tag":"a","id":"funcForm:j_idt387:j_idt1927:0:j_idt1985:0:j_idt1986","href":"#","onclick":"PrimeFaces.ab({s:\"funcForm:j_idt387:j_idt1927:0:j_idt1985:0:j_idt1986\",p:\"funcForm:j_idt387:j_idt1927:0:j_idt1985:0:j_id","cls":"ui-commandlink ui-widget","text":"驤ｴ譛ｨ縲郢∝・"}
+{"tag":"a","id":"funcForm:j_idt387:j_idt1927:0:j_idt2030:0:j_idt2036","href":"#","onclick":"PrimeFaces.ab({s:\"funcForm:j_idt387:j_idt1927:0:j_idt2030:0:j_idt2036\",p:\"funcForm:j_idt387:j_idt1927:0:j_idt2030:0:j_id","cls":"ui-commandlink ui-widget ","text":"謗域･ｭ莠亥ｮ壹↓縺､縺・※"}
+{"tag":"a","id":"funcForm:j_idt387:j_idt1927:0:j_idt2030:1:j_idt2036","href":"#","onclick":"PrimeFaces.ab({s:\"funcForm:j_idt387:j_idt1927:0:j_idt2030:1:j_idt2036\",p:\"funcForm:j_idt387:j_idt1927:0:j_idt2030:1:j_id","cls":"ui-commandlink ui-widget ","text":"蛻晏屓謗域･ｭ雉・侭"}
+{"tag":"a","id":"funcForm:j_idt387:j_idt1927:0:j_idt2030:2:j_idt2036","href":"#","onclick":"PrimeFaces.ab({s:\"funcForm:j_idt387:j_idt1927:0:j_idt2030:2:j_idt2036\",p:\"funcForm:j_idt387:j_idt1927:0:j_idt2030:2:j_id","cls":"ui-commandlink ui-widget ","text":"隨ｬ・貞屓謗域･ｭ雉・侭"}
+{"tag":"a","id":"funcForm:j_idt387:j_idt1927:0:j_idt2030:3:j_idt2036","href":"#","onclick":"PrimeFaces.ab({s:\"funcForm:j_idt387:j_idt1927:0:j_idt2030:3:j_idt2036\",p:\"funcForm:j_idt387:j_idt1927:0:j_idt2030:3:j_id","cls":"ui-commandlink ui-widget ","text":"10譛・8譌･・域ｰｴ・・莨題ｬ帙・縺顔衍繧峨○"}
+{"tag":"a","id":"funcForm:j_idt387:j_idt1927:0:j_idt2030:4:j_idt2036","href":"#","onclick":"PrimeFaces.ab({s:\"funcForm:j_idt387:j_idt1927:0:j_idt2030:4:j_idt2036\",p:\"funcForm:j_idt387:j_idt1927:0:j_idt2030:4:j_id","cls":"ui-commandlink ui-widget ","text":"隨ｬ・泌屓謗域･ｭ雉・侭"}
+{"tag":"a","id":"funcForm:j_idt387:j_idt2211:j_idt2217","href":"#","onclick":";PrimeFaces.ab({s:\"funcForm:j_idt387:j_idt2211:j_idt2217\",p:\"funcForm:j_idt387:j_idt2211:j_idt2217\",onst:function(cfg){;","cls":"ui-commandlink ui-widget","text":""}

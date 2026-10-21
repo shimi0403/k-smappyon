@@ -3,7 +3,6 @@
   let activeTab = "overview";
   let questionnaireFilter = "pending";
   let questionnaireSort = "due";
-  let questionnaireShowHidden = false;
   let lastState = null;
   let lastTarget = null;
   let directNavigationLockedUntil = 0;
@@ -136,55 +135,10 @@
     return "info";
   }
 
-  function hidden(state, item) {
-    return Boolean(state.hiddenTasks?.[item.id]);
-  }
-
-  async function toggleHidden(state, item) {
-    const key = namespace.constants.storageKeys.hiddenTasks;
-    const result = await chrome.storage.local.get(key);
-    const hiddenTasks = result[key] || {};
-    if (hiddenTasks[item.id]) delete hiddenTasks[item.id];
-    else hiddenTasks[item.id] = true;
-    await chrome.storage.local.set({ [key]: hiddenTasks });
-    renderDashboard({ ...state, hiddenTasks }, lastTarget);
-  }
-
   function createEmpty(title, detail) {
     const box = el("div", "unipa-empty");
     box.append(el("strong", "", title), el("p", "", detail));
     return box;
-  }
-
-  function reminderLabel(state, item) {
-    const custom = state.taskReminders?.[item.id];
-    const enabled = state.settings?.deadlineNotificationsEnabled === true;
-    const defaultHours = Number(state.settings?.deadlineNotificationHours) || 24;
-    if (custom && Number(custom.hours) === 0) return "通知なし";
-    const hours = custom ? Number(custom.hours) : (enabled ? defaultHours : 0);
-    if (!Number.isFinite(hours) || hours <= 0) return "通知なし";
-    const prefix = custom ? "" : "既定 ";
-    if (hours >= 24 && hours % 24 === 0) return `${prefix}${hours / 24}日前`;
-    return `${prefix}${hours}時間前`;
-  }
-
-  async function cycleReminder(state, item) {
-    const key = namespace.constants.storageKeys.taskReminders;
-    const sequence = ["default", 72, 24, 3, 1, 0];
-    const result = await chrome.storage.local.get(key);
-    const reminders = result[key] || {};
-    const current = reminders[item.id] ? Number(reminders[item.id].hours) : "default";
-    const index = sequence.findIndex((value) => value === current);
-    const next = sequence[(Math.max(index, 0) + 1) % sequence.length];
-    if (next === "default") delete reminders[item.id];
-    else reminders[item.id] = { hours: next, title: item.title, updatedAt: new Date().toISOString() };
-    await chrome.storage.local.set({ [key]: reminders });
-    let settings = state.settings;
-    if (Number(next) > 0 && !settings?.deadlineNotificationsEnabled) {
-      settings = await namespace.storage.setSettings({ deadlineNotificationsEnabled: true });
-      await namespace.storage.sendMessage({ type: namespace.constants.messages.settingsChanged });
-    }
-    renderDashboard({ ...state, taskReminders: reminders, settings }, lastTarget);
   }
 
   function createTaskCard(item, state, options = {}) {
@@ -195,22 +149,6 @@
     badges.append(el("span", "unipa-badge", item.type || "課題"));
     if (!options.submitted) badges.append(el("span", `unipa-badge is-${getStatusClass(item)}`, namespace.dateUtils.formatRelative(item.date)));
     top.append(badges);
-
-    if (!options.submitted) {
-      const actions = actionGroup();
-      const reminder = button(reminderLabel(state, item), "unipa-icon-button unipa-reminder-button", (event) => {
-        event.stopPropagation();
-        cycleReminder(state, item);
-      });
-      reminder.title = "クリックするたびに通知時刻を切り替えます";
-      const hideButton = button(hidden(state, item) ? "再表示" : "非表示", "unipa-icon-button", (event) => {
-        event.stopPropagation();
-        toggleHidden(state, item);
-      });
-      hideButton.setAttribute("aria-label", `${item.title}を${hidden(state, item) ? "再表示" : "非表示"}`);
-      actions.append(reminder, hideButton);
-      top.append(actions);
-    }
 
     const title = el("h4", "unipa-task-card__title", item.title);
     const meta = el("div", "unipa-task-card__meta");
@@ -232,54 +170,24 @@
         else navigateRoute("assignment");
       });
     } else {
-      const open = () => {
-        if (item.sourceElement?.isConnected) activateOfficialElement(item.sourceElement);
-        else if (item.type === "アンケート") navigateRoute("questionnaires");
-      };
-      makeCardClickable(card, open);
+      makeCardClickable(card, () => openTaskItem(item));
     }
     return card;
-  }
-
-  function questionnaireHidden(state, item) {
-    return Boolean(state.hiddenQuestionnaires?.[item.id]);
-  }
-
-  async function toggleQuestionnaireHidden(state, item) {
-    const key = namespace.constants.storageKeys.hiddenQuestionnaires;
-    await flipStoredMap(key, (map) => {
-      if (map[item.id]) delete map[item.id];
-      else map[item.id] = true;
-    }, state, "hiddenQuestionnaires");
   }
 
   function createQuestionnaireCard(item, state) {
     const labels = { answered: "回答済み", unanswered: "未回答", in_progress: "回答中", closed: "受付終了", unknown: "状態不明" };
     const tone = item.status === "unanswered" ? "danger" : item.status === "in_progress" ? "warning" : item.status === "answered" ? "success" : "neutral";
-    const isHidden = questionnaireHidden(state, item);
-    const card = el("article", `unipa-row-card tone-${tone}${isHidden ? " is-user-hidden-item" : ""}`);
+    const card = el("article", `unipa-row-card tone-${tone}`);
     const body = el("div", "unipa-row-card__body");
     body.append(el("h4", "", item.title));
     if (item.date) body.append(el("p", "", item.date));
     const actions = actionGroup(
-      el("span", `unipa-status is-${tone}`, labels[item.status] || labels.unknown),
-      button(isHidden ? "再表示" : "非表示", "unipa-icon-button", (event) => {
-        event.stopPropagation();
-        toggleQuestionnaireHidden(state, item);
-      })
+      el("span", `unipa-status is-${tone}`, labels[item.status] || labels.unknown)
     );
     card.append(body, actions);
 
-    const open = () => {
-      if (item.sourceElement?.isConnected) activateOfficialElement(item.sourceElement);
-      else {
-        // 対応表ありは一覧を経由せず科目から直接回答を開く。不可時は一覧へ。
-        const direct = namespace.updateWizard?.openAnswerDirect?.(item);
-        if (direct?.then) direct.then((ok) => { if (!ok) navigateRoute("questionnaires"); }).catch(() => navigateRoute("questionnaires"));
-        else if (!direct) navigateRoute("questionnaires");
-      }
-    };
-    makeCardClickable(card, open);
+    makeCardClickable(card, () => openQuestionnaireItem(item));
     return card;
   }
 
@@ -408,14 +316,14 @@
   }
 
   function visibleTasks(state) {
-    return state.deadlines.filter((item) => !hidden(state, item) && !namespace.dataProcessor?.isExpired?.(item));
+    return state.deadlines.filter((item) => !namespace.dataProcessor?.isExpired?.(item));
   }
 
   function renderOverview(state) {
     const wrap = el("div", "unipa-dashboard-grid");
     const tasks = visibleTasks(state);
     const unanswered = state.questionnaires.filter((item) =>
-      ["unanswered", "in_progress"].includes(item.status) && !questionnaireHidden(state, item)
+      ["unanswered", "in_progress"].includes(item.status)
     );
     const threshold = attendanceMinimumRate(state.settings);
     const attendanceRisks = state.attendance.filter((item) => item.managed && item.rateValue !== null && item.rateValue < threshold);
@@ -477,7 +385,6 @@
 
   function questionnaireItems(state) {
     let items = [...state.questionnaires];
-    if (!questionnaireShowHidden) items = items.filter((item) => !questionnaireHidden(state, item));
     if (questionnaireFilter === "pending") items = items.filter((item) => ["unanswered", "in_progress"].includes(item.status));
     if (questionnaireSort === "due") {
       items.sort((left, right) => {
@@ -494,11 +401,7 @@
     controls.append(
       button("未回答", `unipa-filter-button${questionnaireFilter === "pending" ? " is-active" : ""}`, () => { questionnaireFilter = "pending"; renderDashboard(lastState, lastTarget); }),
       button("すべて", `unipa-filter-button${questionnaireFilter === "all" ? " is-active" : ""}`, () => { questionnaireFilter = "all"; renderDashboard(lastState, lastTarget); }),
-      button("期限順", `unipa-filter-button${questionnaireSort === "due" ? " is-active" : ""}`, () => { questionnaireSort = questionnaireSort === "due" ? "original" : "due"; renderDashboard(lastState, lastTarget); }),
-      button(questionnaireShowHidden ? "非表示を除く" : "非表示も表示", `unipa-filter-button${questionnaireShowHidden ? " is-active" : ""}`, () => {
-        questionnaireShowHidden = !questionnaireShowHidden;
-        renderDashboard(lastState, lastTarget);
-      })
+      button("期限順", `unipa-filter-button${questionnaireSort === "due" ? " is-active" : ""}`, () => { questionnaireSort = questionnaireSort === "due" ? "original" : "due"; renderDashboard(lastState, lastTarget); })
     );
     return controls;
   }
@@ -607,6 +510,15 @@
       const tabNotices = state.notices.filter((item) => isNoticeLinkVisible(state, item));
       tabNotices.forEach((item) => list.append(createNoticeCard(item, state)));
       section.append(tabNotices.length ? list : createEmpty("表示できる情報はありません", "ホーム画面のお知らせを表示します。"));
+      // 未回答アンケートも掲示に表示する
+      const pendingQuestionnaires = state.questionnaires.filter((item) =>
+        ["unanswered", "in_progress"].includes(item.status));
+      if (pendingQuestionnaires.length) {
+        section.append(sectionHeader("未回答アンケート"));
+        const pendingList = el("div", "unipa-card-list");
+        pendingQuestionnaires.forEach((item) => pendingList.append(createQuestionnaireCard(item, state)));
+        section.append(pendingList);
+      }
     } else if (activeTab === "attendance") {
       section.append(sectionHeader("出欠状況", routeButton("直接確認", "unipa-text-button", "attendance")));
       state.attendance.forEach((item) => list.append(createAttendanceCard(item, state)));
@@ -623,6 +535,129 @@
   function switchTab(tab) {
     activeTab = tab;
     if (lastState && lastTarget) renderDashboard(lastState, lastTarget);
+  }
+
+  // 公式ホームの「重要」タブへ未提出課題・未回答アンケートを追記する。
+  // スマートモードON時のみ。お知らせ・リンク行には触れない。
+  // dashboardEnabled:false でも動作する (renderDashboardとは独立)。
+  function findImportantPanel() {
+    const tabsRoot = document.querySelector("#portalSupport .ui-tabs");
+    if (!tabsRoot) return null;
+    const anchors = Array.from(tabsRoot.querySelectorAll(".ui-tabs-nav a"));
+    const anchor = anchors.find((node) => (node.textContent || "").trim() === "重要")
+      || anchors.find((node) => /重要/.test(node.textContent || ""));
+    if (!anchor) return null;
+    try {
+      const hash = new URL(anchor.href, location.href).hash;
+      if (hash) {
+        const panel = document.getElementById(decodeURIComponent(hash.slice(1)));
+        if (panel) return panel;
+      }
+    } catch (_error) {}
+    return null;
+  }
+
+  function openTaskItem(item) {
+    if (item.sourceElement?.isConnected) activateOfficialElement(item.sourceElement);
+    else if (item.type === "アンケート") navigateRoute("questionnaires");
+    else navigateRoute("assignment");
+  }
+
+  function openQuestionnaireItem(item) {
+    if (item.sourceElement?.isConnected) {
+      activateOfficialElement(item.sourceElement);
+      return;
+    }
+    // wizard実行中は遷移を出さない (JSF二重POSTによる操作無効防止)。
+    let wizardRunning = false;
+    try {
+      wizardRunning = Boolean(document.getElementById("unipa-update-wizard")) ||
+        sessionStorage.getItem("unipa.update.wizard.active") === "1";
+    } catch (_error) {}
+    if (wizardRunning) {
+      announceNavigation("更新案内実行中のため移動しません。終了後に再度お試しください。", "info");
+      return;
+    }
+    // 対応表ありは一覧を経由せず科目から直接回答を開く (ページ跨ぎ・不可時は一覧へ)。
+    const direct = namespace.updateWizard?.openAnswerDirect?.(item);
+    if (direct?.then) direct.then((ok) => { if (!ok) navigateRoute("questionnaires"); }).catch(() => navigateRoute("questionnaires"));
+    else if (!direct) navigateRoute("questionnaires");
+  }
+
+  // 公式の掲示行と同じ見た目の行を作る。JSFの onclick は使わず拡張の遷移を使う。
+  function officialExtraRow(kind, item, open, courseName = "") {
+    const li = el("li", "ui-datalist-item");
+    li.dataset.unipaExtension = "true";
+    const outer = el("span");
+    const signClass = kind === "アンケート"
+      ? "signPortal signPortalLetterSpace unipa-kind-questionnaire"
+      : "signPortal signPortalLetterSpace unipa-kind-task";
+    const sign = el("span", signClass);
+    const signText = el("span", "unipa-kind-text", kind === "アンケート" ? "アンケ" : kind);
+    sign.append(signText);
+    outer.append(sign);
+    if (item.date) outer.append(document.createTextNode(" "), el("span", "textDate", item.date));
+    const link = el("a", "ui-commandlink ui-widget textTitle", item.title);
+    link.href = "#";
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      open(item);
+    });
+    outer.append(document.createTextNode(" "), link);
+    const from = item.lessonName || courseName || (kind === "アンケート" ? "アンケート" : "");
+    if (from) {
+      outer.append(
+        document.createTextNode(" "),
+        el("span", "textFrom", "["),
+        el("span", "textFrom", from),
+        el("span", "textFrom", "]")
+      );
+    }
+    li.append(outer);
+    return li;
+  }
+
+  function injectImportantExtras(state) {
+    document.querySelectorAll('#portalSupport li.ui-datalist-item[data-unipa-extension="true"]').forEach((node) => node.remove());
+    if (!state || state.settings?.smartModeEnabled === false) return;
+    const panel = findImportantPanel();
+    if (!panel || !panel.isConnected) return;
+    const tasks = visibleTasks(state);
+    const unanswered = (state.questionnaires || []).filter((item) =>
+      ["unanswered", "in_progress"].includes(item.status));
+    if (!tasks.length && !unanswered.length) return;
+    const list = panel.querySelector("ul.ui-datalist-data") || panel.querySelector(".ui-datalist-content");
+    if (!list || !list.isConnected) return;
+    tasks.forEach((item) => list.append(officialExtraRow(item.type === "アンケート" ? "アンケート" : "課題", item, openTaskItem)));
+    unanswered.forEach((item) => list.append(officialExtraRow("アンケート", item, openQuestionnaireItem, state.courseMap?.[item.id] || "")));
+    if (!normalizeExtraSignWidths(panel) && !panel.dataset.unipaWidthRetry) {
+      panel.dataset.unipaWidthRetry = "1";
+      const retry = () => {
+        // パネルが画面から消えたら再試行の意味がなくなるため自分を外す。
+        if (!panel.isConnected) {
+          document.removeEventListener("click", retry, true);
+          return;
+        }
+        if (normalizeExtraSignWidths(panel)) {
+          delete panel.dataset.unipaWidthRetry;
+          document.removeEventListener("click", retry, true);
+        }
+      };
+      document.addEventListener("click", retry, true);
+    }
+  }
+
+  // 追記行の分類枠幅を公式2文字枠にそろえる。非表示時は false を返し、呼び出し側で再試行する。
+  function normalizeExtraSignWidths(panel) {
+    const model = panel.querySelector('li.ui-datalist-item:not([data-unipa-extension="true"]) .signPortal');
+    const width = model?.offsetWidth || 0;
+    if (!width) return false;
+    panel.querySelectorAll('li.ui-datalist-item[data-unipa-extension="true"] .signPortal').forEach((sign) => {
+      sign.style.display = "inline-block";
+      sign.style.width = `${width}px`;
+      sign.style.textAlign = "center";
+    });
+    return true;
   }
 
   function createMetric(value, label, tone, handler) {
@@ -675,7 +710,7 @@
     headingRow.append(el("h2", "", "学習ダッシュボード"));
     titleGroup.append(headingRow, el("p", "", `最終更新 ${formatUpdated(state.updatedAt)}`));
     const actions = el("div", "unipa-dashboard__actions");
-    actions.append(button("更新案内", "unipa-button", () => {
+    actions.append(button("自動更新", "unipa-button", () => {
       try {
         const result = namespace.updateWizard?.start?.();
         if (result?.catch) {
@@ -735,6 +770,6 @@
     insertAtPortal(target, panel, state.settings?.dashboardPosition);
   }
 
-  namespace.uiRenderer = { renderDashboard, insertAtPortal };
+  namespace.uiRenderer = { renderDashboard, insertAtPortal, injectImportantExtras };
   globalThis.UnipaExt = namespace;
 })();

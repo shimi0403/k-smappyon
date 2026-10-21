@@ -8,3 +8,12 @@ k-smappyon-userscript.zip
 # OS / editor
 Thumbs.db
 .DS_Store
+
+# playwright e2e ( local deps + automation profile session )
+node_modules/
+.pw-profile/
+
+# recon 記録 (機能機密を含むため生データはコミットしない。README/サマリのみ追跡)
+docs/recon/*
+!docs/recon/README.md
+!docs/recon/summary.md

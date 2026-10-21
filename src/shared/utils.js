@@ -108,6 +108,46 @@
       return { ok: false, reason: error?.message || String(error) };
     }
   }
+  // スマートモード (表示固定) の共通算出処理。storage.setSettings と popup の
+  // 保存処理の両方から使う (二重実装の分裂防止)。
+  // stored: 現在の保存値 / defaults: 既定値 / smartMode: 次=ONかOFF / patch: 併存する変更 (任意)
+  // snapshot: OFF時の復元元スナップショット ({values} 形式、任意)
+  // 返り値: { next, locked, snapshotKey, snapshotData, snapshotRemove, restoredKeys }
+  function computeSmartSettings(context = {}) {
+    const { lockedVisibleSettings: locked = {}, storageKeys = {} } = namespace.constants || {};
+    const snapshotKey = storageKeys.smartModeSnapshot || "unipa.settings.smart-snapshot";
+    const stored = context.stored || {};
+    const defaults = context.defaults || {};
+    const patch = context.patch || null;
+    const withDefaults = { ...defaults, ...stored };
+    const wasSmart = stored.smartModeEnabled !== undefined ? stored.smartModeEnabled !== false : defaults.smartModeEnabled !== false;
+    const smartMode = context.smartMode !== undefined ? context.smartMode !== false : wasSmart;
+    const next = { ...withDefaults, ...(patch || {}) };
+    Object.keys(locked).forEach((key) => {
+      if (smartMode && (!patch || !(key in patch))) next[key] = stored[key] !== undefined ? stored[key] : defaults[key];
+    });
+    next.smartModeEnabled = smartMode;
+    const restoredKeys = [];
+    let snapshotData = null;
+    let snapshotRemove = false;
+    if (!wasSmart && smartMode) {
+      // ONにした瞬間の表示値を保存しておく (OFF時に戻す)。locked適用前の値。
+      const values = {};
+      Object.keys(locked).forEach((key) => { values[key] = withDefaults[key]; });
+      snapshotData = { values, savedAt: new Date().toISOString() };
+    }
+    if (wasSmart && !smartMode) {
+      const values = context.snapshot?.values || null;
+      if (values) {
+        Object.entries(values).forEach(([key, value]) => { next[key] = value; });
+        restoredKeys.push(...Object.keys(values));
+        snapshotRemove = true;
+      }
+    }
+    // smartMode=false のときは locked={} となり自動的に無効。
+    return { next, locked: smartMode ? locked : {}, snapshotKey, snapshotData, snapshotRemove, restoredKeys };
+  }
+
   namespace.utils = {
     normalizeText,
     normalizeKey,
@@ -121,7 +161,8 @@
     setDebugEnabled,
     debugLog,
     parsePartialResponse,
-    postPartialForm
+    postPartialForm,
+    computeSmartSettings
   };
   globalThis.UnipaExt = namespace;
 })();

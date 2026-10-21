@@ -1,11 +1,9 @@
-importScripts("../shared/constants.js", "../shared/storage.js", "../shared/utils.js", "../content/dashboard/date_utils.js");
+importScripts("../shared/constants.js", "../shared/storage.js", "../shared/utils.js");
 
 const namespace = self.UnipaExt;
 const { storageKeys, defaults, messages, unipaHostnames } = namespace.constants;
-const { write, read, getSettings } = namespace.storage;
-const { formatDateTime } = namespace.utils;
+const { write, read, remove, getSettings } = namespace.storage;
 const KEEPALIVE_ALARM = "unipa.keepalive.safe";
-const REMINDER_ALARM = "unipa.reminders.hourly";
 const ACTION_ICONS = {
   enabled: {
     "16": "icons/active/icon-16.png",
@@ -32,6 +30,18 @@ chrome.runtime.onInstalled.addListener((details) => {
   const onboardingKey = storageKeys.onboardingCompleted;
   const updateNoticeKey = storageKeys.updateNotice;
   const currentVersion = chrome.runtime.getManifest().version;
+  // 更新時にクリアする走査キャッシュ。ユーザーデータ (起案・保存・既読・提出済み記録・
+  // 学習した科目対応表) は残す。submittedCache は手動の提出済みマークも含むため消さない。
+  const UPDATE_CACHE_KEYS = [
+    storageKeys.questionnaireEntries,
+    storageKeys.questionnaireCourseMap,
+    storageKeys.deadlineEntries,
+    storageKeys.bulletinEntries,
+    storageKeys.attendanceEntries,
+    storageKeys.assignmentDetails,
+    storageKeys.courseServerCounts,
+    storageKeys.menuMap
+  ];
 
   const task = (async () => {
     if (details?.reason === "install") {
@@ -40,6 +50,8 @@ chrome.runtime.onInstalled.addListener((details) => {
       const result = await read(onboardingKey);
       if (!result[onboardingKey]) await write({ [onboardingKey]: "installed-before-1.5.0" });
       if (details?.reason === "update" && details.previousVersion !== currentVersion) {
+        await Promise.all(UPDATE_CACHE_KEYS.map((key) => remove(key).catch(() => null)));
+        // 更新案内は別タブで welcome ページを開く (従来動作)。
         await write({
           [updateNoticeKey]: {
             version: currentVersion,
@@ -64,15 +76,6 @@ chrome.runtime.onStartup.addListener(() => {
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === KEEPALIVE_ALARM) runKeepalive();
-  if (alarm.name === REMINDER_ALARM) runReminderCheck();
-});
-
-chrome.notifications.onClicked.addListener(async (notificationId) => {
-  if (!notificationId.startsWith("unipa-")) return;
-  const tab = await findTargetTab();
-  if (!tab?.id) return;
-  await chrome.tabs.update(tab.id, { active: true }).catch(() => null);
-  if (tab.windowId != null) await chrome.windows.update(tab.windowId, { focused: true }).catch(() => null);
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -106,10 +109,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       storageKeys.deadlineEntries,
       storageKeys.questionnaireEntries,
       storageKeys.assignmentDetails,
-      storageKeys.deadlineNotifications,
-      storageKeys.notificationKnownItems,
-      storageKeys.taskReminders,
-      storageKeys.reminderNotifications,
       storageKeys.attendanceEntries,
       storageKeys.timetableEntries,
       storageKeys.gradeEntries,
@@ -119,21 +118,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       storageKeys.questionnaireCourseMap,
       storageKeys.outageQueue,
       storageKeys.revertedTasks,
-      storageKeys.hiddenTasks,
-      storageKeys.hiddenQuestionnaires,
       storageKeys.updateWizard,
       "unipa.syllabus.texts"
     ], () => sendResponse({ ok: !chrome.runtime.lastError }));
-    return true;
-  }
-
-  if (message.type === messages.deadlinesUpdated) {
-    handleDeadlinesUpdated(message).then(sendResponse);
-    return true;
-  }
-
-  if (message.type === messages.learningItemsUpdated) {
-    handleLearningItemsUpdated(message).then(sendResponse);
     return true;
   }
 
@@ -277,10 +264,7 @@ async function syncActionAppearance(settings) {
 
 async function syncAlarms(settings) {
   if (settings?.extensionEnabled === false) {
-    await Promise.all([
-      chrome.alarms.clear(KEEPALIVE_ALARM),
-      chrome.alarms.clear(REMINDER_ALARM)
-    ]);
+    await chrome.alarms.clear(KEEPALIVE_ALARM);
     return;
   }
   if (!settings.keepaliveEnabled) {
@@ -293,10 +277,6 @@ async function syncAlarms(settings) {
       await chrome.alarms.create(KEEPALIVE_ALARM, { delayInMinutes: interval, periodInMinutes: interval });
     }
     if (settings.debugLoggingEnabled === true) console.log("[k-smappyon]", "[background] キープアライブ間隔", `${interval}分`);
-  }
-  await chrome.alarms.clear(REMINDER_ALARM);
-  if (settings.deadlineNotificationsEnabled || settings.newItemNotificationsEnabled) {
-    await chrome.alarms.create(REMINDER_ALARM, { delayInMinutes: 1, periodInMinutes: 60 });
   }
 }
 
@@ -347,7 +327,7 @@ async function runKeepalive() {
     return { ok: false, status };
   }
 
-  // 更新案内・資料DLの実行中は並行通信を避ける (ViewState競合による操作無効防止)
+  // 自動更新・資料DLの実行中は並行通信を避ける (ViewState競合による操作無効防止)
   try {
     const flow = await read([storageKeys.updateWizard, storageKeys.materialDownload]);
     const fresh = (state) => state?.active && Number.isFinite(Date.parse(state.updatedAt || "")) &&
@@ -356,7 +336,7 @@ async function runKeepalive() {
       const status = await writeKeepaliveStatus({
         ok: true,
         state: "待機",
-        detail: "更新案内または資料DLの実行中のため、別画面エラーを避けて通信しませんでした。",
+        detail: "自動更新または資料DLの実行中のため、別画面エラーを避けて通信しませんでした。",
         method: "公式通知確認"
       }, null);
       return { ok: true, status };
@@ -376,67 +356,4 @@ async function runKeepalive() {
     }, tab);
     return { ok: false, status };
   }
-}
-
-async function notify(id, title, message) {
-  await chrome.notifications.create(id, { type: "basic", iconUrl: chrome.runtime.getURL("icons/active/icon-128.png"), title, message });
-}
-
-async function handleLearningItemsUpdated(message) {
-  const settings = await getSettings();
-  const kind = message.kind === "questionnaires" ? "questionnaires" : "assignments";
-  const entries = (Array.isArray(message.entries) ? message.entries : []).filter((entry) => {
-    if (kind === "questionnaires") return ["unanswered", "in_progress"].includes(entry.status);
-    return Boolean(entry.id && entry.title);
-  });
-  const result = await read(storageKeys.notificationKnownItems);
-  const known = result[storageKeys.notificationKnownItems] || {};
-  const previous = new Set(Array.isArray(known[kind]) ? known[kind] : []);
-  const currentIds = entries.map((entry) => entry.id).filter(Boolean);
-  const firstScan = !(kind in known);
-  const fresh = firstScan ? [] : entries.filter((entry) => !previous.has(entry.id));
-  known[kind] = currentIds;
-  await write({ [storageKeys.notificationKnownItems]: known });
-
-  if (settings.newItemNotificationsEnabled) {
-    for (const entry of fresh.slice(0, 5)) {
-      const label = kind === "questionnaires" ? "新しいアンケート" : "新しい課題";
-      await notify(`unipa-new-${kind}-${entry.id}`, label, [entry.title, entry.lessonName, entry.date].filter(Boolean).join("／"));
-    }
-  }
-  return { ok: true };
-}
-
-
-
-async function runReminderCheck() {
-  const settings = await getSettings();
-  if (!settings.deadlineNotificationsEnabled) return { ok: true, notified: 0 };
-  const result = await read([storageKeys.deadlineEntries, storageKeys.taskReminders, storageKeys.reminderNotifications]);
-  const entries = namespace.utils.normalizeStoredList(result[storageKeys.deadlineEntries]);
-  const reminders = result[storageKeys.taskReminders] || {};
-  const notified = result[storageKeys.reminderNotifications] || {};
-  const now = Date.now();
-  let count = 0;
-
-  for (const entry of entries) {
-    const due = entry.dueAt ? Date.parse(entry.dueAt) : (namespace.dateUtils.extractDueDate(entry.date)?.getTime() ?? NaN);
-    if (!Number.isFinite(due) || due <= now) continue;
-    const custom = reminders[entry.id];
-    const hours = Number(custom?.hours ?? settings.deadlineNotificationHours ?? 24);
-    if (!Number.isFinite(hours) || hours <= 0) continue;
-    const fingerprint = `${entry.id}:${due}:${hours}`;
-    if (notified[fingerprint] || due - now > hours * 3600000) continue;
-    await notify(`unipa-reminder-${entry.id}`, "K-SMAPYⅡ 課題リマインダー", `${entry.title} の締切は ${formatDateTime(new Date(due).toISOString())} です。`);
-    notified[fingerprint] = new Date().toISOString();
-    count += 1;
-  }
-  await write({ [storageKeys.reminderNotifications]: notified });
-  if (settings.debugLoggingEnabled === true) console.log("[k-smappyon]", "[background] リマインダー確認", `${count}件通知`);
-  return { ok: true, notified: count };
-}
-
-async function handleDeadlinesUpdated(message) {
-  await handleLearningItemsUpdated({ kind: "assignments", entries: message.entries || [] });
-  return runReminderCheck();
 }

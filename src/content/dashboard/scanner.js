@@ -19,6 +19,7 @@
     const found = new Map();
 
     document.querySelectorAll(selectors.signPortal).forEach((badge) => {
+      if (badge.closest('[data-unipa-extension="true"]')) return;
       const container = badge.closest("li, p, .ui-datalist-item, .lessonKeijiArea") || badge.parentElement;
       if (!container) return;
       const titleElement = container.querySelector(selectors.textTitle);
@@ -56,6 +57,7 @@
     const candidates = document.querySelectorAll(`${selectors.uiDatalistItem}, ${selectors.lessonKeijiAreaP}, .dispUpdateKeiji li`);
 
     candidates.forEach((item) => {
+      if (item.closest('[data-unipa-extension="true"]')) return;
       const titleElement = item.querySelector(selectors.textTitle);
       const title = text(titleElement);
       if (!title) return;
@@ -291,7 +293,14 @@
       .trim();
   }
 
-  // プロファイル左パネルの科目リンクを列挙する。左が空の構成では本文にフォールバックする。
+  // プロファイル左パネルの科目リンクを列挙する。
+  // 左パネルに科目が揃っていない画面 (授業画面直行など) では、本文の
+  // syncTransition / addSubmitParam ('funcForm') を持つ遷移リンクから補う。
+  // (資料・Zoom等の無関係リンクは遷移コマンドを持たないため混入しない)
+  function looksLikeCourseCommand(link) {
+    const onclick = String(link.getAttribute?.("onclick") || "");
+    return /syncTransition|addSubmitParam\('funcForm'/.test(onclick);
+  }
   function findCourseLinks() {
     if (!document.querySelector(".jugyoListArea, .yobiContArea, .cpTopArea")) return [];
     const links = [];
@@ -310,8 +319,24 @@
     };
     const left = document.querySelector("#funcLeftContent");
     if (left) collect(left);
-    // 左パネルに科目リンクが無い構成では本文を走査する (資料・Zoom混入に注意)
-    if (!links.length && document.querySelector("#funcContent")) collect(document.querySelector("#funcContent"));
+    // 左パネルに公示科目が揃っていない場合、本文の遷移コマンドリンクで補完する。
+    // (授業画面直行時に左パネルが当日科目のみになる構成の対策)
+    // 同一条件はクラスプロファイル画面でのみ発火させる。portal等の
+    // addSubmitParam('funcForm') カード (クラスプロファイル遷移ボタン) を科目として誤認する防止。
+    const body = document.querySelector("#funcContent");
+    if (links.length < 2 && body && document.querySelector(".yobiContArea, .cpTopArea")) {
+      body.querySelectorAll("a").forEach((link) => {
+        if (!looksLikeCourseCommand(link)) return;
+        if (link.closest("[data-unipa-extension='true']")) return;
+        const clone = link.cloneNode(true);
+        clone.querySelectorAll("[data-unipa-extension='true'], button, .ui-button, img, .ui-icon").forEach((node) => node.remove());
+        const label = cleanCourseLabel(text(clone));
+        if (!label || seen.has(label)) return;
+        if (/^(TOP|ホーム|もどる|戻る|一覧|ヘルプ)$/i.test(label)) return;
+        seen.add(label);
+        links.push({ index: links.length, label, command: true });
+      });
+    }
     return links.slice(0, 30);
   }
 

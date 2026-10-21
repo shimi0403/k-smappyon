@@ -85,7 +85,9 @@
   }
 
   function isExtensionControl(element) {
-    return Boolean(element?.closest?.("#unipa-learning-dashboard, #custom-unipa-questionnaire-panel, [data-unipa-extension='true'], [id^='unipa-ui-helper-']"));
+    // data-unipa-extension は値が "true" だけでなく "shortcut-tab" 等もあるため、
+    // 属性の有無だけで自前UIを排除する (値指定だと自前タブが公式候補に紛れる)。
+    return Boolean(element?.closest?.("#unipa-learning-dashboard, #custom-unipa-questionnaire-panel, [data-unipa-extension], [id^='unipa-ui-helper-']"));
   }
 
   function isUsableControl(element) {
@@ -118,6 +120,10 @@
       if (isUsableControl(element)) score += 250;
       if (element.matches("#funcHeader button, #funcHeader a")) score += 160;
       if (element.matches("button.ui-button, input[type='submit'], input[type='button']")) score += 60;
+      // クラスプロファイル遷移のみ、今日の授業カードの実DOMボタン (addSubmitParam) を優先。
+      // 無条件ボーナスだと「アンケート回答」等のルートもカードボタンを拾って今日の授業から始まる。
+      if (options.preferFuncFormSubmit &&
+          /addSubmitParam\('funcForm'/.test(String(element.getAttribute?.("onclick") || ""))) score += 400;
       return { element, score };
     }).filter((candidate) => candidate.score >= 0)
       .sort((left, right) => right.score - left.score);
@@ -142,13 +148,15 @@
     return match ? match[1] : "";
   }
 
-  // メニューDOMから menuid を学習し、保存済み対応表を拡充する
+  // メニューDOMから menuid を学習し、保存済み対応表を拡充する (初回のみ走査)
+  let learnedMapCache = null;
   async function learnMenuIds(stored) {
     const map = { ...(stored || {}) };
     let updated = false;
+    const menuRoot = document.getElementById("menu") || document;
     for (const [route, config] of Object.entries(ROUTES)) {
       if (map[route] || !(config.menuLabels || []).length) continue;
-      const control = findControlByText(config.menuLabels);
+      const control = findControlByText(config.menuLabels, menuRoot);
       const menuid = control ? extractMenuid(control.getAttribute?.("onclick")) : "";
       if (menuid) {
         map[route] = menuid;
@@ -168,10 +176,12 @@
     if (MENU_IDS[route]) return MENU_IDS[route];
     if (menuidCache.has(route)) return menuidCache.get(route);
     try {
-      const key = namespace.constants.storageKeys.menuMap;
-      const result = await namespace.storage.read(key);
-      const map = await learnMenuIds(result[key] || {});
-      const menuid = map[route] || "";
+      if (!learnedMapCache) {
+        const key = namespace.constants.storageKeys.menuMap;
+        const result = await namespace.storage.read(key);
+        learnedMapCache = await learnMenuIds(result[key] || {});
+      }
+      const menuid = learnedMapCache[route] || "";
       if (menuid) menuidCache.set(route, menuid);
       return menuid;
     } catch (_error) {
@@ -186,7 +196,8 @@
   function fallbackActivate(route) {
     const config = ROUTES[route];
     if (!config) return { ok: false, reason: "unknown-route" };
-    const control = directRouteControl(route) || findControlByText(config.menuLabels);
+    const preferFuncFormSubmit = route === "profile";
+    const control = directRouteControl(route) || findControlByText(config.menuLabels, document, { preferFuncFormSubmit });
     if (!control) return { ok: false, reason: "control-not-found" };
     try {
       if (isUsableControl(control)) control.scrollIntoView({ block: "center", behavior: "auto" });
@@ -195,6 +206,53 @@
     } catch (error) {
       return { ok: false, reason: "click-failed", detail: error?.message || String(error) };
     }
+  }
+
+  function requestNavigation(route, forceMenuid) {
+    const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+    const root = document.documentElement;
+    if (!root) return Promise.resolve({ ok: false, reason: "document-unavailable" });
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        document.removeEventListener(RESPONSE_EVENT, onResponse);
+        resolve(result);
+      };
+      const onResponse = () => {
+        let response = null;
+        try {
+          response = JSON.parse(root.getAttribute(RESPONSE_ATTRIBUTE) || "null");
+        } catch (_error) {
+          response = null;
+        }
+        if (response?.id === requestId) finish(response);
+      };
+      const timeout = setTimeout(() => finish(fallbackActivate(route)), 500);
+      document.addEventListener(RESPONSE_EVENT, onResponse);
+      // menuid判明時は番号指定遷移 (非同期解決後に送信)。
+      resolveMenuid(route).then((menuid) => {
+        if (settled) return;
+        const payload = { id: requestId, route };
+        if (/^[\d_]+$/.test(menuid || "") && (forceMenuid || route !== "profile" || !hasPortalCard(route))) payload.menuid = menuid;
+        root.setAttribute(REQUEST_ATTRIBUTE, JSON.stringify(payload));
+        document.dispatchEvent(new Event(REQUEST_EVENT));
+      }).catch(() => {
+        if (settled) return;
+        root.setAttribute(REQUEST_ATTRIBUTE, JSON.stringify({ id: requestId, route }));
+        document.dispatchEvent(new Event(REQUEST_EVENT));
+      });
+    });
+  }
+
+  // ホームの今日の授業カードのクラスプロファイルボタンが見えるか。
+  // 見えるなら実DOMクリック直行 (メニュー経由のトップ遷移は使わない)。
+  function hasPortalCard(route) {
+    if (route !== "profile") return false;
+    const config = ROUTES[route];
+    return Boolean(findControlByText(config.menuLabels, document, { preferFuncFormSubmit: true, visibleOnly: true }));
   }
 
   function activateRoute(route) {
@@ -219,42 +277,43 @@
       return Promise.resolve(fallbackActivate(route));
     }
 
-    const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
-    const root = document.documentElement;
-    if (!root) return Promise.resolve({ ok: false, reason: "document-unavailable" });
-
-    return new Promise((resolve) => {
-      let settled = false;
-      const finish = (result) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timeout);
-        document.removeEventListener(RESPONSE_EVENT, onResponse);
-        resolve(result);
-      };
-      const onResponse = () => {
-        let response = null;
+    // profileはホームのカードボタン直行を最優先 (ボタンがあればmenuid/トップは使わない)。
+    if (route === "profile") {
+      const all = findControlByText(config.menuLabels, document, { preferFuncFormSubmit: true });
+      namespace.utils.debugLog?.("nav", "profile候補", (() => {
+        if (!all) return null;
+        const onclick = String(all.getAttribute?.("onclick") || "");
+        return {
+          tag: all.tagName, cls: all.className || "",
+          text: getControlText(all).slice(0, 40),
+          onclick: onclick.slice(0, 90),
+          usable: isUsableControl(all)
+        };
+      })());
+      const card = findControlByText(config.menuLabels, document, { preferFuncFormSubmit: true, visibleOnly: true });
+      if (card) {
         try {
-          response = JSON.parse(root.getAttribute(RESPONSE_ATTRIBUTE) || "null");
-        } catch (_error) {
-          response = null;
+          card.scrollIntoView({ block: "center", behavior: "auto" });
+          card.click();
+          navigationLockedUntil = now; // 実クリック遷移後の再試行を固めない
+          namespace.utils.debugLog?.("nav", "profile-card click", {
+            tag: card.tagName, cls: card.className || "",
+            onclick: String(card.getAttribute?.("onclick") || "").slice(0, 90)
+          });
+          return Promise.resolve({ ok: true, mode: "profile-card", label: getControlText(card) });
+        } catch (error) {
+          namespace.utils.debugLog?.("nav", "profile-card click失敗", { message: error?.message || String(error) });
+          // 失敗時はbridgeへフォールバック (menuid=メニュー/トップ経由)
         }
-        if (response?.id === requestId) finish(response);
-      };
-      const timeout = setTimeout(() => finish(fallbackActivate(route)), 500);
-      document.addEventListener(RESPONSE_EVENT, onResponse);
-      // menuid判明時は番号指定遷移 (非同期解決後に送信)
-      resolveMenuid(route).then((menuid) => {
-        if (settled) return;
-        const payload = { id: requestId, route };
-        if (/^[\d_]+$/.test(menuid || "")) payload.menuid = menuid;
-        root.setAttribute(REQUEST_ATTRIBUTE, JSON.stringify(payload));
-        document.dispatchEvent(new Event(REQUEST_EVENT));
-      }).catch(() => {
-        if (settled) return;
-        root.setAttribute(REQUEST_ATTRIBUTE, JSON.stringify({ id: requestId, route }));
-        document.dispatchEvent(new Event(REQUEST_EVENT));
-      });
+      }
+    }
+
+    return requestNavigation(route, false).then((result) => {
+      namespace.utils.debugLog?.("nav", "requestNavigation結果", { route, result: { ...result, path: undefined } });
+      if (result?.ok || route !== "profile") return result;
+      // 失敗時はメニュー (クラスプロファイルトップ) 経由で再試行
+      if (now < navigationLockedUntil) navigationLockedUntil = now;
+      return requestNavigation(route, true);
     });
   }
 

@@ -1,6 +1,8 @@
 (function () {
   const namespace = globalThis.UnipaExt || {};
   let lastCompletionFingerprint = "";
+  // 完了メッセージ非検出のログはページload毎に1回のみ (rescan連打でのスパム防止)。
+  let missMessageLogged = false;
 
   function getMeta() {
     return namespace.scanner.scanAssignmentDetailPage() || {
@@ -38,13 +40,30 @@
       reverted[key] = true;
     }
     await chrome.storage.local.set({ [keys.submittedCache]: cache, [keys.revertedTasks]: reverted });
+    namespace.utils.debugLog?.("assignment", submitted ? "提出済み記録" : "提出済み解除", {
+      key,
+      title: meta.title,
+      lessonName: meta.lessonName,
+      cacheEntries: Object.keys(cache).length
+    });
   }
 
   function interceptAssignmentSubmission() {
-    const messages = Array.from(document.querySelectorAll(".ui-messages-info, .ui-growl-item, #messageDialogArea"));
+    // 完了文言の表示領域はgrowl/messages/ダイアログで差があるため、既知領域を一括収集する。
+    const messages = Array.from(document.querySelectorAll(".ui-messages, .ui-messages-info, .ui-growl-item, #messageArea, #messageDialogArea"));
     const completionText = messages.map((node) => node.textContent || "").join(" ").replace(/\s+/g, " ").trim();
-    if (!/完了|受付|登録しました|提出しました/.test(completionText)) return;
+    if (!/完了|受付|登録しました|提出しました/.test(completionText)) {
+      if (!missMessageLogged && /提出/.test(completionText)) {
+        missMessageLogged = true;
+        namespace.utils.debugLog?.("assignment", "完了メッセージ未検出", { snippet: completionText.slice(0, 100) });
+      }
+      return;
+    }
     const meta = getMeta();
+    namespace.utils.debugLog?.("assignment", "完了メッセージ検出", {
+      snippet: completionText.slice(0, 100),
+      meta: { id: meta.id, title: meta.title, lessonName: meta.lessonName, date: meta.date }
+    });
     const fingerprint = `${meta.id}:${completionText}`;
     if (fingerprint === lastCompletionFingerprint) return;
     lastCompletionFingerprint = fingerprint;

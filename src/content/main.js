@@ -1,6 +1,6 @@
 ;(function () {
   const namespace = globalThis.UnipaExt || {};
-  namespace.build = "20261014-2.1.23";
+  namespace.build = "20261017-2.2.0";
   const { messages } = namespace.constants;
   const { getSettings, sendMessage } = namespace.storage;
   const { isLikelyUnipaPage } = namespace.selectors;
@@ -62,7 +62,7 @@
     else namespace.autoSave?.stop?.();
 
     // 起案メモは下書き設定とは独立に起動可とする
-    if (currentSettings.outageDraftEnabled !== false || currentSettings.maintenancePanelEnabled !== false) namespace.outageDrafts?.start?.(currentSettings);
+    if (currentSettings.outageAutoSubmitEnabled !== false) namespace.outageDrafts?.start?.(currentSettings);
     else namespace.outageDrafts?.stop?.();
 
     if (currentSettings.submissionValidationEnabled !== false) namespace.submissionValidator?.start?.(currentSettings);
