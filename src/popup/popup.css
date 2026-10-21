@@ -526,6 +526,3 @@ body[data-unipa-theme="modern"] input[type="number"] {
   color: var(--text);
 }
 
-body[data-unipa-theme="modern"] .is-extension-disabled main {
-  opacity: 1;
-}
