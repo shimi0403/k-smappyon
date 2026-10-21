@@ -35,17 +35,20 @@ export const SITE_URL = process.env.KSMPY_URL ?? "https://ksmapy.kokugakuin.ac.j
 /**
  * 拡張を読み込んだ状態でブラウザを起動し、persistent context を返す。
  * headed (headless: false) が既定: 拡張の service worker と手動ログイン両方に必要。
+ * extraExtensionPaths: 検証用に併用する別拡張 (例: Dark Reader の unpacked) を渡す。
  */
-export async function launchBrowser({ headless = false } = {}) {
+export async function launchBrowser({ headless = false, extraExtensionPaths = [] } = {}) {
   fs.mkdirSync(PROFILE_DIR, { recursive: true });
 
+  const extensionPaths = [EXTENSION_PATH, ...extraExtensionPaths.map((p) => path.resolve(p))];
+  const joined = extensionPaths.join(",");
   const context = await chromium.launchPersistentContext(PROFILE_DIR, {
     ...browserOptions(),
     headless,
     viewport: null, // 実ウィンドウサイズ(手動ログインしやすい)
     args: [
-      `--disable-extensions-except=${EXTENSION_PATH}`,
-      `--load-extension=${EXTENSION_PATH}`,
+      `--disable-extensions-except=${joined}`,
+      `--load-extension=${joined}`,
     ],
   });
   return context;
