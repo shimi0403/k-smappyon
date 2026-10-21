@@ -1,9 +1,11 @@
 /* k-smappyon theme.css — Material 3 (Flutter風) テーマ。マット: 影・発光・ガラス効果は使わない。
    html[data-unipa-theme="modern"] 配下でのみ有効 (legacy = app.css の従来見た目)。
-   app.css は従来見た目を !important で固定しているため、上書きする宣言は !important にする
-   (本ファイルの方がセレクタ詳細度が高いので !important 同士でも勝つ)。
-   影トークン (--unipa-shadow-*) は :root の none のまま継承させる。 */
-
+   色方針: ダーク配色は拡張が持たない (Dark Reader 等の外部ダーク拡張が担当)。
+   自部品の「色」宣言 (background/color/border-color) には !important を使わない →
+   後から注入される Dark Reader の CSS が上書きできる。
+   一方「形」(border-radius / border-width / no-shadow) は !important で
+   app.css の flat 固定に勝ち続ける (app.css は従来見た目を !important 固定するため、
+   形の上書きは同じ !important で詳細度を高くして勝つ)。 */
 html.unipa-ext-active[data-unipa-theme="modern"] {
   --unipa-surface: #fdfbff;
   --unipa-surface-soft: #f1f3f9;
@@ -28,32 +30,18 @@ html.unipa-ext-active[data-unipa-theme="modern"] {
   --unipa-radius-md: 12px;
   --unipa-radius-lg: 16px;
   --unipa-radius-xl: 20px;
+  --unipa-font: ui-monospace, "Cascadia Mono", Consolas, "MS Gothic", "Noto Sans Mono", monospace;
 }
 
-/* ダークは拡張が自前の面を持つ部品の中だけに効かせる (K-SMAPY本体は白地のままなので、
-   ページに直接置く部品まで暗色トークンにすると白地に明色文字となり読めない) */
-html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] :is(.unipa-dashboard, .unipa-update-wizard, .unipa-update-notice, #unipa-material-group-dialog) {
-  color-scheme: dark;
-  --unipa-surface: #111318;
-  --unipa-surface-soft: #1d2024;
-  --unipa-surface-raised: #191c20;
-  --unipa-text: #e2e2e9;
-  --unipa-text-muted: #c4c6cf;
-  --unipa-line: #44474e;
-  --unipa-line-strong: #8e9099;
-  --unipa-primary: #a6c8ff;
-  --unipa-on-primary: #00315b;
-  --unipa-primary-soft: #2c4d76;
-  --unipa-on-primary-soft: #d3e4ff;
-  --unipa-success: #7fd894;
-  --unipa-success-soft: #16502b;
-  --unipa-warning: #f0c65c;
-  --unipa-warning-soft: #574510;
-  --unipa-danger: #ffb4ab;
-  --unipa-danger-soft: #93000a;
-  --unipa-info: #a6c8ff;
-  --unipa-info-soft: #2c4d76;
-  --unipa-state-hover: rgba(166, 200, 255, 0.08);
+/* 等幅フォント (modernのみ)。ASCII=Cascadia/Consolas, CJK=MS Gothic。
+   letter-spacing は意図的に触らない (字詰まり事故の再発防止)。 */
+html.unipa-ext-active[data-unipa-theme="modern"] body {
+  font-family: var(--unipa-font) !important;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-dashboard, .unipa-update-notice, .unipa-update-wizard, .unipa-row-card, .unipa-task-card, #unipa-material-group-dialog) {
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- 形 (app.css の border-radius: 0 !important を上書き) ---- */
@@ -78,8 +66,8 @@ html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-dashboard, .unipa-da
   border: 1px solid var(--unipa-line) !important;
 }
 
-/* ---- app.css の固定色 (従来見た目) をトークンへ置換。:where() で詳細度を app.css と同じにし、
-   tone-* / is-* など、より詳しい色指定 (警告色など) は app.css 側を生かす ---- */
+/* ---- app.css の固定色 (従来見た目) をトークンへ置換。!important なし (Dark Reader が上書き可)。
+    :where() で詳細度を app.css と同じにし、tone-* / is-* など、より詳しい色指定 (警告色など) は app.css 側を生かす ---- */
 html.unipa-ext-active[data-unipa-theme="modern"] :where(.unipa-dashboard, .unipa-dashboard__tabs, .unipa-metrics, .unipa-metric, .unipa-dashboard-section, .unipa-dashboard__content, .unipa-row-card, .unipa-task-card, .unipa-accordion-count) {
   border-color: var(--unipa-line);
   background: var(--unipa-surface);
@@ -117,7 +105,7 @@ html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-row-card, .unipa-tas
   background: color-mix(in srgb, var(--unipa-primary) 8%, var(--unipa-surface));
 }
 
-/* ---- マット: 影・発光・ガラス効果を消す ---- */
+/* ---- マット: 影・発光・ガラス効果を消す (公式に影があっても消す。これは色ではないので !important) ---- */
 html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-update-wizard, #unipa-material-group-dialog) {
   border-color: var(--unipa-line) !important;
   background: var(--unipa-surface-raised) !important;
@@ -132,7 +120,9 @@ html.unipa-ext-active[data-unipa-theme="modern"] .unipa-assignment-flag {
 
 /* ---- ボタン: M3 outlined / filled ---- */
 html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-button, .unipa-filter-button, .unipa-update-wizard__button) {
-  border: 1px solid var(--unipa-line-strong) !important;
+  border-width: 1px !important;
+  border-style: solid !important;
+  border-color: var(--unipa-line-strong) !important;
   background: transparent !important;
   color: var(--unipa-primary) !important;
   font-weight: 500 !important;
@@ -154,7 +144,7 @@ html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-button.is-primary, .
 
 /* ---- タブ・フィルタ: M3 chips (選択は面の塗り、下線や影なし) ---- */
 html.unipa-ext-active[data-unipa-theme="modern"] .unipa-tab {
-  border: 1px solid transparent !important;
+  border-color: transparent !important;
   background: transparent !important;
   color: var(--unipa-text-muted) !important;
   font-weight: 500 !important;
@@ -170,6 +160,33 @@ html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-tab.is-active, .unip
 html.unipa-ext-active[data-unipa-theme="modern"] .unipa-status.is-neutral {
   background: var(--unipa-surface-soft);
   color: var(--unipa-text-muted);
+}
+
+/* ---- Dark Reader 下: 自前のpin色を解放 (外部ダーク拡張の配色に譲る。形はpinしたまま) ----
+   dark_reader_watcher.js が detection して html[data-unipa-darkreader="true"] を立てる。
+   unset !important で app.css の旧色pinとこの上の modern pin の両方を外し、
+   Dark Reader の (重要度高い) 生成CSS上書きが生ける。 */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] :is(
+  .unipa-button:hover, .unipa-button.is-primary, .unipa-button.is-primary:hover,
+  .unipa-text-button, .unipa-icon-button,
+  .unipa-filter-button, .unipa-filter-button.is-active, .unipa-filter-button:hover,
+  .unipa-update-wizard__button, .unipa-tab, .unipa-tab.is-active,
+  .unipa-update-wizard, #unipa-material-group-dialog) {
+  background: unset !important;
+  color: unset !important;
+  border-color: unset !important;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] .unipa-button {
+  background: unset !important;
+  color: unset !important;
+  border-color: unset !important;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] :is(.unipa-accordion-section > .unipa-accordion-summary) {
+  background: unset !important;
+  color: unset !important;
+  border-color: unset !important;
 }
 
 /* ---- 更新案内バナー (新規UI。legacy でも使うため非スコープ、角丸は modern のみ上で付与) ---- */

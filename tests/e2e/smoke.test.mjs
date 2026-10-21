@@ -95,20 +95,47 @@ test("content script が注入され、モダンUIがマットに効く", async 
   assert.equal(state.taskRadius, "12px", "課題カードだけ角丸が効いていない (row-card と不揃い)");
 });
 
-test("ダーク: 拡張の面だけ暗くし、ページに直接置く部品は明るいまま (白地での可読性)", async () => {
-  const saved = await storageGet("unipa.settings");
-  await storageSet({ "unipa.settings": { ...(saved || {}), themeMode: "dark" } });
+test("既定はライトのみ: mode属性なし・面は自前light・フォントは等幅", async () => {
   const page = await openFakePortal();
-  const colors = await page.evaluate(() => ({
-    mode: document.documentElement.dataset.unipaThemeMode,
-    onPage: getComputedStyle(document.getElementById("e2e-button")).color,
+  const state = await page.evaluate(() => ({
+    modeExists: "unipaThemeMode" in document.documentElement.dataset,
+    surface: getComputedStyle(document.getElementById("e2e-surface")).backgroundColor,
+    bodyFont: getComputedStyle(document.body).fontFamily
+  }));
+  await page.close();
+  assert.equal(state.modeExists, false, "themeMode廃止後もmode属性が残っている");
+  assert.equal(state.surface, "rgb(253, 251, 255)", "dashboardの面が自前lightトークンになっていない");
+  assert.ok(state.bodyFont.includes("Consolas"), "modernスコープのbodyフォントが等幅になっていない");
+});
+
+test("Dark Reader互換: DR検出で自前pin色を解放し、外部CSSの色が勝つ (形は残る)", async () => {
+  const page = await openFakePortal();
+  // fake Dark Reader: style.darkreader を head に注入 (watcher はこれを検出して data-unipa-darkreader を立てる)
+  await page.evaluate(() => {
+    const style = document.createElement("style");
+    style.className = "darkreader";
+    style.textContent = `html:not(#darkreader) body .unipa-button { background: magenta !important; border-radius: 0; } html:not(#darkreader) body #e2e-surface { background: #2b2d42 !important; }`;
+    document.head.appendChild(style);
+  });
+  await page.waitForFunction(() => document.documentElement.dataset.unipaDarkreader === "true", null, { timeout: 5000 });
+  const state = await page.evaluate(() => ({
+    buttonBg: getComputedStyle(document.getElementById("e2e-button")).backgroundColor,
+    buttonRadius: getComputedStyle(document.getElementById("e2e-button")).borderTopLeftRadius,
     surface: getComputedStyle(document.getElementById("e2e-surface")).backgroundColor
   }));
-  await storageSet({ "unipa.settings": saved || {} });
+  // 撤去すると即座にライトへ戻る
+  await page.evaluate(() => {
+    document.querySelector("style.darkreader")?.remove();
+  });
+  await page.waitForFunction(() => !("unipaDarkreader" in document.documentElement.dataset), null, { timeout: 5000 });
+  const restored = await page.evaluate(() => ({
+    surface: getComputedStyle(document.getElementById("e2e-surface")).backgroundColor
+  }));
   await page.close();
-  assert.equal(colors.mode, "dark");
-  assert.equal(colors.onPage, "rgb(41, 83, 126)", "白地のページ上で明色テキストになっている");
-  assert.equal(colors.surface, "rgb(17, 19, 24)", "拡張の面 (ダッシュボード) が暗くなっていない");
+  assert.equal(state.buttonRadius, "999px", "形 (radius) が Dark Reader 相当のCSSに負けた");
+  assert.equal(state.buttonBg, "rgb(255, 0, 255)", "自部品の色がDark Reader相当のCSSで上書きできていない");
+  assert.equal(state.surface, "rgb(43, 45, 66)", "dashboard面がDark Reader相当のCSSで上書きできていない");
+  assert.equal(restored.surface, "rgb(253, 251, 255)", "Dark Reader 撤去後に自前lightに戻っていない");
 });
 
 test("課題取得: badge経路 + fallback行 + 類似重複の統合 (テストは収集しない)", async () => {

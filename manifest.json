@@ -81,6 +81,7 @@
         "src/content/syllabus_refine.js",
         "src/content/update_wizard.js",
         "src/content/update_notice.js",
+        "src/content/dark_reader_watcher.js",
         "src/content/session_keeper.js",
         "src/content/main.js"
       ],

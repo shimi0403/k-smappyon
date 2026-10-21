@@ -32,6 +32,13 @@
     namespace.themeUtils?.applyThemeAttributes?.(document.documentElement, settings);
   }
 
+  // Dark Reader検出 (theme.css のunpin用)。
+  let darkReaderWatcherHandle = null;
+  function ensureDarkReaderWatcher() {
+    if (darkReaderWatcherHandle) return;
+    darkReaderWatcherHandle = namespace.darkReaderWatcher?.start?.(document) ?? null;
+  }
+
   let pollTimer = null;
   let lastRescanAt = 0;
   let visibilityBound = false;
@@ -81,6 +88,8 @@
     namespace.sessionKeeper?.stop?.();
     namespace.updateWizard?.stop?.();
     namespace.updateNotice?.stop?.();
+    darkReaderWatcherHandle?.stop?.();
+    darkReaderWatcherHandle = null;
   }
 
   async function applySettings(settings) {
@@ -89,6 +98,7 @@
     namespace.utils.setDebugEnabled?.(currentSettings.debugLoggingEnabled === true);
     applyUiMode(currentSettings);
     applyTheme(currentSettings);
+    ensureDarkReaderWatcher();
 
     if (!enabled) {
       stopAllFeatures();
