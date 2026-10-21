@@ -12,7 +12,7 @@
    */
   function detect(doc) {
     try {
-      return Boolean(doc?.querySelector?.("meta[name=darkreader]") || doc?.querySelector?.("style.darkreader"));
+      return Boolean(doc?.querySelector?.("meta[name=darkreader]") || doc?.querySelector?.("style.darkreader") || doc?.querySelector?.("link.darkreader"));
     } catch (_error) {
       return false;
     }

@@ -24,9 +24,10 @@ const fakeDoc = (present) => ({
   querySelector: (selector) => (present.includes(selector) ? {} : null)
 });
 
-// Dark Reader の存在検出: meta[name=darkreader] / style.darkreader
+// Dark Reader の存在検出: meta[name=darkreader] / style.darkreader / link.darkreader (staticモード)
 check("meta[name=darkreader] を検出", watcher.detect(fakeDoc(["meta[name=darkreader]"])), true);
 check("style.darkreader を検出", watcher.detect(fakeDoc(["style.darkreader"])), true);
+check("link.darkreader を検出 (staticモード)", watcher.detect(fakeDoc(["link.darkreader"])), true);
 check("どちらも無ければfalse", watcher.detect(fakeDoc([])), false);
 check("querySelector無しのdocでも例外を出さない", watcher.detect({}), false);
 

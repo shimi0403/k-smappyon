@@ -194,6 +194,11 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] :
   border-color: unset !important;
 }
 
+/* wizard の子要素テキストpin (app.css の __heading span / p) も解放 (DR下で暗転面に紛れないように) */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] .unipa-update-wizard :is(p, span) {
+  color: unset !important;
+}
+
 html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] details.unipa-accordion-section:not([open]) > .unipa-accordion-summary,
 html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] :is(.unipa-accordion-section > .unipa-accordion-summary) {
   background: unset !important;

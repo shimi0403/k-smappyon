@@ -135,6 +135,7 @@ test("Dark Reader互換: DR検出で自前pin色を解放し、外部CSSの色�
     buttonBg: getComputedStyle(document.getElementById("e2e-button")).backgroundColor,
     buttonRadius: getComputedStyle(document.getElementById("e2e-button")).borderTopLeftRadius,
     primaryBg: getComputedStyle(document.getElementById("e2e-button-primary")).backgroundColor,
+    tabColor: getComputedStyle(document.getElementById("e2e-tab")).color,
     surface: getComputedStyle(document.getElementById("e2e-surface")).backgroundColor
   }));
   // 撤去すると即座にライトへ戻る
@@ -145,6 +146,7 @@ test("Dark Reader互換: DR検出で自前pin色を解放し、外部CSSの色�
   const restored = await page.evaluate(() => ({
     surface: getComputedStyle(document.getElementById("e2e-surface")).backgroundColor,
     primaryBg: getComputedStyle(document.getElementById("e2e-button-primary")).backgroundColor,
+    tabColor: getComputedStyle(document.getElementById("e2e-tab")).color,
     buttonRadius: getComputedStyle(document.getElementById("e2e-button")).borderTopLeftRadius
   }));
   await page.close();
@@ -152,8 +154,10 @@ test("Dark Reader互換: DR検出で自前pin色を解放し、外部CSSの色�
   assert.equal(state.buttonBg, "rgb(255, 0, 255)", "自部品の色がDark Reader相当のCSSで上書きできていない");
   assert.equal(state.surface, "rgb(43, 45, 66)", "dashboard面がDark Reader相当のCSSで上書きできていない");
   assert.equal(state.primaryBg, "rgba(0, 0, 0, 0)", "DR下で primary pin が解放されていない (unpin blockが効いていない)");
+  assert.notEqual(state.tabColor, "rgb(0, 28, 56)", "DR下でタブの文字色pin (on-primary-soft) が解放されていない (color: unset が効いていない)");
   assert.equal(restored.surface, "rgb(253, 251, 255)", "Dark Reader 撤去後に自前lightに戻っていない");
   assert.equal(restored.primaryBg, "rgb(41, 83, 126)", "Dark Reader 撤去後に primary ボタンの自前色へ戻っていない");
+  assert.equal(restored.tabColor, "rgb(0, 28, 56)", "Dark Reader 撤去後にタブの自前文字色へ戻っていない");
   assert.equal(restored.buttonRadius, "999px", "Dark Reader 撤去後に radius が復元していない");
 });
 
