@@ -26,10 +26,62 @@
     applyUiScale(settings, enabled);
   }
 
+  // MD3風テーマの適用。modernUiEnabled=false なら legacy 属性となり theme.css は効かない。
+  function applyTheme(settings) {
+    const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
+    namespace.themeUtils?.applyThemeAttributes?.(document.documentElement, settings, prefersDark);
+  }
+
+  let prefersDarkMedia = null;
+  function bindPrefersDarkListener(settings) {
+    if (prefersDarkMedia || !window.matchMedia) return;
+    prefersDarkMedia = window.matchMedia("(prefers-color-scheme: dark)");
+    prefersDarkMedia.addEventListener?.("change", (event) => {
+      if (currentSettings?.modernUiEnabled === false) return;
+      namespace.themeUtils?.applyThemeAttributes?.(document.documentElement, currentSettings ?? settings, event.matches);
+    });
+  }
+
+  let pollTimer = null;
+  let lastRescanAt = 0;
+  let visibilityBound = false;
+  const RESCAN_MIN_GAP_MS = 60 * 1000;
+  const RESUME_STALE_MS = 5 * 60 * 1000;
+
+  // 既存calendar:ダッシュボードは MutationObserver 再描画に追従するが、
+  // タブ開いたままの放置では再取得が起きないため定期rescanを足す (取得堅牢化)。
+  function startDeadlinePolling(settings) {
+    stopDeadlinePolling();
+    const minutes = Math.min(60, Math.max(2, Number(settings?.deadlineScanIntervalMinutes) || 10));
+    pollTimer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      if (currentSettings?.extensionEnabled === false) return;
+      if (Date.now() - lastRescanAt < RESCAN_MIN_GAP_MS) return;
+      lastRescanAt = Date.now();
+      namespace.deadlineDashboard?.rescan?.();
+    }, minutes * 60 * 1000);
+    if (!visibilityBound) {
+      visibilityBound = true;
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState !== "visible") return;
+        if (currentSettings?.extensionEnabled === false) return;
+        if (Date.now() - lastRescanAt < RESUME_STALE_MS) return;
+        lastRescanAt = Date.now();
+        namespace.deadlineDashboard?.rescan?.();
+      });
+    }
+  }
+
+  function stopDeadlinePolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = null;
+  }
+
   function stopAllFeatures() {
     namespace.pageEnhancer?.restoreOriginalUi?.();
     namespace.pageEnhancer?.stop?.();
     namespace.deadlineDashboard?.stop?.();
+    stopDeadlinePolling();
     namespace.submissionValidator?.stop?.();
     namespace.questionnaireCounter?.stop?.();
     namespace.autoSave?.stop?.();
@@ -38,6 +90,7 @@
     namespace.externalLinkOpener?.stop?.();
     namespace.sessionKeeper?.stop?.();
     namespace.updateWizard?.stop?.();
+    namespace.updateNotice?.stop?.();
   }
 
   async function applySettings(settings) {
@@ -45,6 +98,8 @@
     const enabled = currentSettings.extensionEnabled !== false;
     namespace.utils.setDebugEnabled?.(currentSettings.debugLoggingEnabled === true);
     applyUiMode(currentSettings);
+    applyTheme(currentSettings);
+    bindPrefersDarkListener(currentSettings);
 
     if (!enabled) {
       stopAllFeatures();
@@ -57,6 +112,8 @@
 
     namespace.pageEnhancer?.applySettings?.(currentSettings);
     namespace.deadlineDashboard?.start?.();
+    lastRescanAt = Date.now();
+    startDeadlinePolling(currentSettings);
 
     if (currentSettings.autosaveEnabled) namespace.autoSave?.start?.(currentSettings);
     else namespace.autoSave?.stop?.();
