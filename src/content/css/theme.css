@@ -1,0 +1,395 @@
+/* k-smappyon theme.css — Material Design 3 (Flutter風) テーマ。
+   html[data-unipa-theme="modern"] 配下でのみ有効 (legacy = app.css の従来見た目)。
+   K-SMAPY 本体の画面は対象外。適用するのは拡張が所有する UI のみ。 */
+
+html.unipa-ext-active[data-unipa-theme="modern"] {
+  /* M3相当トークン (light) — 品牌系統 #005882 から導出した青系 */
+  --unipa-surface: #fdfbff;
+  --unipa-surface-soft: #f6f7fb;
+  --unipa-surface-raised: #ffffff;
+  --unipa-text: #1a1c1e;
+  --unipa-text-muted: #4a4d55;
+  --unipa-line: #c9cbd3;
+  --unipa-line-strong: #8d9098;
+  --unipa-primary: #29537e;
+  --unipa-primary-soft: #d3e4ff;
+  --unipa-primary-on: #ffffff;
+  --unipa-primary-container: #d3e4ff;
+  --unipa-success: #166e34;
+  --unipa-success-soft: #c6eed1;
+  --unipa-warning: #7a5717;
+  --unipa-warning-soft: #fff0c7;
+  --unipa-danger: #b3261e;
+  --unipa-danger-soft: #f9dedc;
+  --unipa-info: #29537e;
+  --unipa-info-soft: #d3e4ff;
+  --unipa-radius-sm: 8px;
+  --unipa-radius-md: 12px;
+  --unipa-radius-lg: 16px;
+  --unipa-radius-xl: 20px;
+  --unipa-radius-full: 999px;
+  --unipa-shadow-sm: 0 1px 2px rgba(20, 30, 45, 0.20), 0 1px 3px 1px rgba(20, 30, 45, 0.10);
+  --unipa-shadow-md: 0 1px 2px rgba(20, 30, 45, 0.20), 0 2px 6px 2px rgba(20, 30, 45, 0.10);
+  --unipa-state-hover: rgba(41, 83, 126, 0.08);
+  --unipa-state-press: rgba(41, 83, 126, 0.12);
+  --unipa-motion: 160ms cubic-bezier(0.2, 0, 0, 1);
+  --unipa-font: "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Meiryo", "Yu Gothic UI", system-ui, sans-serif;
+  font-family: var(--unipa-font);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] {
+  --unipa-surface: #12141a;
+  --unipa-surface-soft: #1b1e25;
+  --unipa-surface-raised: #23262e;
+  --unipa-text: #e4e2e9;
+  --unipa-text-muted: #aeb0b8;
+  --unipa-line: #3d4049;
+  --unipa-line-strong: #64666e;
+  --unipa-primary: #a6c8ff;
+  --unipa-primary-soft: #21476f;
+  --unipa-primary-on: #0b3050;
+  --unipa-primary-container: #2c4d76;
+  --unipa-success: #7fd894;
+  --unipa-success-soft: #16502b;
+  --unipa-warning: #f0c65c;
+  --unipa-warning-soft: #574510;
+  --unipa-danger: #ffb4ab;
+  --unipa-danger-soft: #6d1109;
+  --unipa-info: #a6c8ff;
+  --unipa-info-soft: #21476f;
+  --unipa-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45), 0 1px 3px 1px rgba(0, 0, 0, 0.25);
+  --unipa-shadow-md: 0 1px 3px rgba(0, 0, 0, 0.50), 0 2px 8px 2px rgba(0, 0, 0, 0.30);
+  --unipa-state-hover: rgba(166, 200, 255, 0.10);
+  --unipa-state-press: rgba(166, 200, 255, 0.16);
+}
+
+/* ダークモードでは色スケムを広く反転させる (拡張UI配下のみ) */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] {
+  color-scheme: dark;
+}
+
+/* ---- ダッシュボード: M3 サーフェスカード ---- */
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-dashboard {
+  font-family: var(--unipa-font);
+  background: var(--unipa-surface);
+  border: 1px solid color-mix(in srgb, var(--unipa-line) 55%, transparent);
+  box-shadow: var(--unipa-shadow-md);
+  border-radius: var(--unipa-radius-xl);
+  color: var(--unipa-text);
+  transition: box-shadow var(--unipa-motion), background var(--unipa-motion);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-dashboard__header {
+  border-bottom: 1px solid color-mix(in srgb, var(--unipa-line) 45%, transparent);
+  background: var(--unipa-surface-soft);
+  border-radius: var(--unipa-radius-xl) var(--unipa-radius-xl) 0 0;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-dashboard__header .unipa-dashboard__title h2 {
+  color: var(--unipa-on-surface, var(--unipa-text));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-dashboard__header .unipa-dashboard__title p,
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-dashboard__header .unipa-metrics {
+  color: var(--unipa-text-muted);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-dashboard__header .unipa-metrics > .unipa-metric {
+  background: var(--unipa-surface);
+  border: 1px solid color-mix(in srgb, var(--unipa-line) 45%, transparent);
+  border-radius: var(--unipa-radius-md);
+  box-shadow: none;
+  color: var(--unipa-text-muted);
+  transition: background var(--unipa-motion);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-dashboard__header .unipa-metrics > .unipa-metric:hover {
+  background: var(--unipa-surface-soft);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-dashboard__header .unipa-metrics > .unipa-metric > strong {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-dashboard-section,
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-accordion-section {
+  background: var(--unipa-surface-raised);
+  border: 1px solid color-mix(in srgb, var(--unipa-line) 45%, transparent);
+  border-radius: var(--unipa-radius-lg);
+  box-shadow: var(--unipa-shadow-sm);
+  transition: box-shadow var(--unipa-motion), border-color var(--unipa-motion);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-accordion-summary {
+  border-radius: var(--unipa-radius-lg);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-accordion-summary:hover {
+  background: var(--unipa-state-hover);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-section-heading h3,
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-row-card h4 {
+  font-weight: 600;
+}
+
+/* M3 headline (row-card list tile 群) */
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-row-card {
+  border-radius: var(--unipa-radius-md);
+  border: 1px solid color-mix(in srgb, var(--unipa-line) 40%, transparent);
+  background: var(--unipa-surface-raised);
+  box-shadow: none;
+  transition: background var(--unipa-motion), box-shadow var(--unipa-motion);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-row-card[role="button"]:hover {
+  box-shadow: var(--unipa-shadow-sm);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-row-card.is-unread {
+  background: color-mix(in srgb, var(--unipa-primary-soft) 38%, var(--unipa-surface-raised));
+}
+
+/* ---- M3 chips: タブとフィルタ ---- */
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-dashboard__tabs .unipa-tab {
+  border-radius: var(--unipa-radius-full);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--unipa-text-muted);
+  padding: 6px 14px;
+  transition: background var(--unipa-motion), color var(--unipa-motion);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-dashboard__tabs .unipa-tab:hover {
+  background: var(--unipa-state-hover);
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-dashboard__tabs .unipa-tab.is-active {
+  background: var(--unipa-primary-container);
+  color: var(--unipa-surface);
+  font-weight: 600;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] .unipa-dashboard__tabs .unipa-tab.is-active {
+  color: #dbe8ff;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-filter-button {
+  border-radius: var(--unipa-radius-full);
+  border: 1px solid color-mix(in srgb, var(--unipa-line) 62%, transparent);
+  background: transparent;
+  transition: background var(--unipa-motion), border-color var(--unipa-motion);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-filter-button:hover {
+  background: var(--unipa-state-hover);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-filter-button.is-active {
+  background: var(--unipa-primary-container);
+  color: var(--unipa-surface);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] .unipa-filter-button.is-active {
+  color: #dbe8ff;
+}
+
+/* ---- M3 buttons ---- */
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-button {
+  border-radius: var(--unipa-radius-full);
+  border: 1px solid color-mix(in srgb, var(--unipa-line) 62%, transparent);
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-text);
+  font-family: var(--unipa-font);
+  font-weight: 500;
+  transition: background var(--unipa-motion), box-shadow var(--unipa-motion), border-color var(--unipa-motion);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-button:hover {
+  background: var(--unipa-state-hover);
+  box-shadow: var(--unipa-shadow-sm);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-dashboard__actions .unipa-button,
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-text-button {
+  border-color: transparent;
+  background: transparent;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-button.is-primary {
+  background: var(--unipa-primary);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: var(--unipa-shadow-sm);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-button.is-primary:hover {
+  box-shadow: var(--unipa-shadow-md);
+  background: color-mix(in srgb, var(--unipa-primary) 88%, #ffffff);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] .unipa-button.is-primary {
+  color: var(--unipa-primary-on);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-text-button:hover {
+  background: var(--unipa-state-hover);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-icon-button {
+  border-radius: var(--unipa-radius-full);
+  background: transparent;
+  transition: background var(--unipa-motion);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-icon-button:hover {
+  background: var(--unipa-state-hover);
+}
+
+/* M3 badge (件数は Heavy な縁なし丸チップ) */
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-badge,
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-count-flag,
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-count-sub-flag,
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-assignment-flag,
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-questionnaire-flag {
+  border-radius: var(--unipa-radius-full);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* M3 status chip */
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-status {
+  border-radius: var(--unipa-radius-full);
+  font-weight: 600;
+}
+
+/* ---- M3 banners / snackbar ---- */
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-submission-validator {
+  border-radius: var(--unipa-radius-md);
+  border: none;
+  box-shadow: var(--unipa-shadow-md);
+  font-family: var(--unipa-font);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-questionnaire-counter,
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-questionnaire-counter-summary {
+  border-radius: var(--unipa-radius-full);
+  box-shadow: var(--unipa-shadow-sm);
+  font-family: var(--unipa-font);
+  font-weight: 600;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-navigation-status {
+  border-radius: var(--unipa-radius-full);
+  font-family: var(--unipa-font);
+  font-size: 12px;
+}
+
+/* ---- 更新wizard (M3 elevated material card) ---- */
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-update-wizard {
+  border-radius: var(--unipa-radius-xl);
+  border: none;
+  box-shadow: var(--unipa-shadow-md);
+  font-family: var(--unipa-font);
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-update-wizard .unipa-update-wizard__heading {
+  border-radius: var(--unipa-radius-xl) var(--unipa-radius-xl) 0 0;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-update-wizard .unipa-update-wizard__button {
+  border-radius: var(--unipa-radius-full);
+}
+
+/* ---- 更新案内バナー (modern/legacy両方で使う拡張新UIのため非スコープ) ---- */
+.unipa-update-notice {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483646;
+  width: min(560px, calc(100vw - 24px));
+  font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Meiryo", system-ui, sans-serif;
+  color: var(--unipa-text, #1a1c1e);
+  animation: unipa-notice-in 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.unipa-update-notice__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--unipa-surface-raised, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--unipa-line, #c9cbd3) 55%, transparent);
+  border-radius: 20px;
+  box-shadow: var(--unipa-shadow-md, 0 1px 2px rgba(20, 30, 45, 0.2), 0 2px 6px 2px rgba(20, 30, 45, 0.1));
+}
+
+.unipa-update-notice__title {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.unipa-update-notice__text {
+  display: block;
+  font-size: 12.5px;
+  color: var(--unipa-text-muted, #4a4d55);
+  line-height: 1.5;
+}
+
+.unipa-update-notice__actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.unipa-update-notice__button {
+  padding: 6px 16px;
+  border: none;
+  border-radius: 999px;
+  background: var(--unipa-primary, #29537e);
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: box-shadow 160ms cubic-bezier(0.2, 0, 0, 1), background 160ms;
+}
+
+.unipa-update-notice__button:hover {
+  box-shadow: 0 1px 2px rgba(20, 30, 45, 0.2), 0 2px 6px 2px rgba(20, 30, 45, 0.1);
+}
+
+.unipa-update-notice__button--ghost {
+  background: transparent;
+  color: var(--unipa-primary, #29537e);
+}
+
+.unipa-update-notice__button--ghost:hover {
+  background: color-mix(in srgb, var(--unipa-primary, #29537e) 10%, transparent);
+}
+
+@keyframes unipa-notice-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.unipa-ext-active[data-unipa-theme="modern"] * {
+    transition-duration: 0ms !important;
+  }
+}

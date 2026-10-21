@@ -44,7 +44,8 @@
       ],
       "all_frames": false,
       "css": [
-        "src/content/css/app.css"
+        "src/content/css/app.css",
+        "src/content/css/theme.css"
       ],
       "run_at": "document_start"
     },
