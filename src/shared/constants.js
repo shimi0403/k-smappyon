@@ -54,6 +54,7 @@
       dashboardShowSubmitted: true,
       submissionValidationEnabled: true,
       questionnaireCharacterCountEnabled: true,
+      stopQuestionnaireTimer: false,
       syllabusSearchToolsEnabled: true,
       syllabusSearchSoundEnabled: true,
       bulletinReadEnabled: true,

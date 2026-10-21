@@ -1269,6 +1269,22 @@ html.unipa-ext-active #unipa-settings-overlay .unipa-settings-frame {
   background: #fff !important;
 }
 
+/* 回答タイマー停止中チップ (Dark Reader 追従可のため !important は付けない) */
+.unipa-timer-chip {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2147483645;
+  padding: 6px 10px;
+  border: 1px solid var(--unipa-line-strong);
+  border-radius: 999px;
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-text);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: none;
+}
+
 #unipa-maintenance-banner {
   position: sticky !important;
   top: 0 !important;

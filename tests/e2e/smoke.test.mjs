@@ -24,6 +24,35 @@ const FAKE_PORTAL = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <div class="ui-dialog" id="e2e-ui-dialog">公式ダイアログ</div>
 <input class="ui-inputfield" id="e2e-ui-input" type="text">
 <div id="headerForm"><header><a href="#"><img id="e2e-header-logo" src="https://ksmapy.kokugakuin.ac.jp/img/upLogo.png" width="120" height="40" alt="logo"><img id="e2e-upex-logo" src="https://ksmapy.kokugakuin.ac.jp/errpage/upex-logo.gif" width="300&quot;" height="40" alt="logo"></a></header><nav><a class="headerBtn" href="#">設定</a></nav></div>
+<div id="funcForm:remainingTimeArea"><span id="fake-dispTestTime">00:02</span></div>
+<script>
+  // 実ページ (Jga00703.xhtml) の回答時間制限タイマーを模した再現スクリプト
+  var testTimeUseFlg = true;
+  var testTimeLimitSec = 2;
+  var remainingTestSec = 2;
+  var useTestSec = 0;
+  var useTestSecFirst = 0;
+  var testStartTimeSec = Math.floor(new Date().getTime() / 1000);
+  var interval;
+  function submitAns() { window.__autoSubmitted = true; }
+  function setRemainingTime() {
+    if (testTimeUseFlg && !interval) {
+      if (remainingTestSec <= 0) { submitAns(); return; }
+      useTestSec = remainingTestSec;
+      useTestSecFirst = useTestSec;
+      interval = setInterval(removeTime, 1000);
+    }
+  }
+  function removeTime() {
+    useTestSec = useTestSecFirst - (Math.floor(new Date().getTime() / 1000) - testStartTimeSec);
+    if (useTestSec <= 0) { submitAns(); clearInterval(interval); }
+    dispTestTime();
+  }
+  function dispTestTime() {
+    document.getElementById("fake-dispTestTime").textContent = "00:0" + Math.max(0, useTestSec);
+  }
+  document.addEventListener("DOMContentLoaded", function () { setRemainingTime(); });
+</script>
 </body></html>`;
 
 let context;
@@ -216,6 +245,36 @@ test("早期適用: 動的に追加された科目行が即座に色付けされ
   assert.equal(state.colored, true, "動的追加された授業カードに科目色が付いていない (描画前に適用されていない)");
   assert.ok(state.border, "科目色の変数が設定されていない");
   assert.equal(state.weekday, true, "曜日バッジに色が付いていない");
+});
+
+test("回答タイマー: 停止設定ONなら自動提出されない (OFFならされる)", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+
+  // OFF: 公式どおり自動提出される (テストの前提確認)
+  await storageSet({ "unipa.settings": { ...(saved || {}), stopQuestionnaireTimer: false } });
+  const running = await openFakePortal();
+  await running.waitForTimeout(3500);
+  const runningState = await running.evaluate(() => ({
+    autoSubmitted: Boolean(window.__autoSubmitted),
+    display: document.getElementById("fake-dispTestTime")?.textContent || ""
+  }));
+  await running.close();
+  assert.equal(runningState.autoSubmitted, true, "OFF設定なのに公式タイマーが自動提出していない (前提が崩れている)");
+
+  // ON: タイマーが止まり自動提出されない
+  await storageSet({ "unipa.settings": { ...(saved || {}), stopQuestionnaireTimer: true } });
+  const stopped = await openFakePortal();
+  await stopped.waitForTimeout(3500);
+  const stoppedState = await stopped.evaluate(() => ({
+    autoSubmitted: Boolean(window.__autoSubmitted),
+    display: document.getElementById("fake-dispTestTime")?.textContent || "",
+    chip: Boolean(document.getElementById("unipa-questionnaire-timer-chip"))
+  }));
+  await stopped.close();
+  assert.equal(stoppedState.autoSubmitted, false, "停止設定ONなのに自動提出された (タイマーが止まっていない)");
+  assert.notEqual(stoppedState.display, "00:00", "停止設定ONなのに残り時間が0まで進んだ");
+  assert.equal(stoppedState.chip, true, "停止中であることが画面上で確認できない");
 });
 
 test("既定はライトのみ: mode属性なし・面は自前light・フォントは等幅", async () => {

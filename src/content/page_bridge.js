@@ -9,7 +9,12 @@
   const SESSION_RESPONSE_EVENT = "unipa-ui-helper:session-response";
   const SESSION_REQUEST_ATTRIBUTE = "data-unipa-session-request";
   const SESSION_RESPONSE_ATTRIBUTE = "data-unipa-session-response";
+  const TIMER_REQUEST_EVENT = "unipa-ui-helper:timer-request";
+  const TIMER_RESPONSE_EVENT = "unipa-ui-helper:timer-response";
+  const TIMER_REQUEST_ATTRIBUTE = "data-unipa-timer-request";
+  const TIMER_RESPONSE_ATTRIBUTE = "data-unipa-timer-response";
   let navigationLockedUntil = 0;
+  let timerKeeper = null;
 
   // 属性値は "true" / "shortcut-tab" 等が混在するため値指定せず自前UIを排除する。
   const EXTENSION_ROOT_SELECTOR = "#unipa-learning-dashboard, #custom-unipa-questionnaire-panel, [data-unipa-extension], [id^='unipa-ui-helper-']";
@@ -276,6 +281,48 @@
     }
   }
 
+  // 回答時間制限タイマー (Jga00703.xhtml の setRemainingTime/removeTime) を停止する。
+  // ページ側のグローバル関数を無効化し、実行中の interval も clear する。
+  // AJAX再描画で関数が再定義された場合に備えて定期確認で無効化を維持する。
+  function neutralizeAnswerTimer() {
+    const win = globalThis;
+    try {
+      if (win.interval) {
+        clearInterval(win.interval);
+        win.interval = null;
+      }
+    } catch (_error) {}
+    const noop = function () {};
+    ["setRemainingTime", "removeTime", "addTime", "dispTestTime"].forEach((name) => {
+      try {
+        if (typeof win[name] === "function") win[name] = noop;
+      } catch (_error) {}
+    });
+  }
+
+  function handleTimerRequest() {
+    const root = document.documentElement;
+    if (!root) return;
+    let request = null;
+    try {
+      request = JSON.parse(root.getAttribute(TIMER_REQUEST_ATTRIBUTE) || "{}");
+    } catch (_error) {
+      request = null;
+    }
+    if (!request?.id) return;
+    const detected = typeof globalThis.setRemainingTime === "function"
+      || typeof globalThis.remainingTestSec === "number";
+    neutralizeAnswerTimer();
+    if (!timerKeeper) timerKeeper = setInterval(neutralizeAnswerTimer, 200);
+    respond(TIMER_RESPONSE_ATTRIBUTE, TIMER_RESPONSE_EVENT, {
+      id: request.id,
+      ok: true,
+      detected,
+      stopped: true
+    });
+  }
+
   document.addEventListener(REQUEST_EVENT, handleRequest);
   document.addEventListener(SESSION_REQUEST_EVENT, handleSessionRequest);
+  document.addEventListener(TIMER_REQUEST_EVENT, handleTimerRequest);
 })();

@@ -94,6 +94,7 @@
         "src/content/outage_drafts.js",
         "src/content/external_link_opener.js",
         "src/content/questionnaire_counter.js",
+        "src/content/questionnaire_timer.js",
         "src/content/syllabus_refine.js",
         "src/content/update_wizard.js",
         "src/content/update_notice.js",

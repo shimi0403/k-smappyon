@@ -81,6 +81,7 @@
     stopDeadlinePolling();
     namespace.submissionValidator?.stop?.();
     namespace.questionnaireCounter?.stop?.();
+    namespace.questionnaireTimer?.stop?.();
     namespace.autoSave?.stop?.();
     namespace.outageDrafts?.stop?.();
     namespace.syllabusRefine?.stop?.();
@@ -133,6 +134,9 @@
 
     if (currentSettings.questionnaireCharacterCountEnabled !== false) namespace.questionnaireCounter?.start?.();
     else namespace.questionnaireCounter?.stop?.();
+
+    // 回答時間制限タイマーの停止 (設定ONのときのみ)
+    namespace.questionnaireTimer?.start?.(currentSettings);
     namespace.syllabusRefine?.start?.(currentSettings);
 
     if (currentSettings.keepaliveEnabled) namespace.sessionKeeper?.start?.(currentSettings);
