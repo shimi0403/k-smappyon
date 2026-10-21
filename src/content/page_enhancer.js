@@ -670,206 +670,25 @@
   const WEEKDAY_CHARS = WEEKDAY_EXPAND_RULES.map((rule) => rule.day);
 
   function clearForeignCourseColors() {
-    if (!namespace.courseColors) return;
-    // ダッシュボードの色分けは ui_renderer が所有するため消さない
-    const panel = document.getElementById(namespace.constants?.PANEL_ID || "");
-    document.querySelectorAll(".unipa-course-colored, .unipa-course-colored--row, .unipa-course-colored--cell, .unipa-weekday-colored")
-      .forEach((element) => {
-        if (panel && (element === panel || panel.contains(element))) return;
-        namespace.courseColors.clearCourseColor(element);
-      });
+    namespace.courseColoring?.clearForeignCourseColors?.();
   }
 
   function applyCourseColors(settings) {
-    if (!namespace.courseColors) return;
-    const enabled = settings.courseColorCodingEnabled !== false;
-    clearForeignCourseColors();
-    if (!enabled) return;
-    // 授業カード（ポータル・時間割の lessonArea）
-    document.querySelectorAll("#portalCont .lessonArea, #funcContent .lessonArea").forEach((card) => {
-      const title = normalize(card.querySelector(".lessonTitle")?.textContent);
-      if (title) namespace.courseColors.applyCourseColor(card, title);
-      const periodText = normalize(card.querySelector(".lessonHead .period, .lessonHead")?.textContent);
-      const dayMatch = periodText.match(/^([月火水木金土日])/) || [];
-      const periodMatch = periodText.match(/(\d{1,2})\s*(?:時限|限|講時|校時)?/) || [];
-      const badges = card.querySelectorAll(".lessonHead .period, .lessonHead");
-      if (dayMatch[1]) {
-        badges.forEach((badge) => {
-          if (badge.closest("[data-unipa-extension='true']")) return;
-          namespace.courseColors.applyWeekdayColor(badge, dayMatch[1], { period: periodMatch[1] });
-        });
-      } else if (/オンデマンド/i.test(card.textContent || "")) {
-        badges.forEach((badge) => {
-          if (badge.closest("[data-unipa-extension='true']")) return;
-          namespace.courseColors.applyWeekdayColor(badge, null, { ondemand: true });
-        });
-      }
-    });
-    // 科目リンク（公式 a.ctrl-globalFixed）の着色は廃止
-    // クラスプロファイルの科目行
-    if (isClassProfilePage()) {
-      document.querySelectorAll(".jugyoListArea tr, .jugyoListArea .ui-panel").forEach((row) => {
-        if (row.closest("[data-unipa-extension='true']")) return;
-        const key = normalize(row.querySelector("th, td, .ui-panel-title")?.textContent);
-        if (key) namespace.courseColors.applyCourseColor(row, key);
-      });
-    }
+    namespace.courseColoring?.apply?.(settings);
   }
 
   function applyHeaderLogoReplacement(settings) {
-    const enabled = settings.replaceHeaderLogoEnabled !== false;
-    // 誤って置換済みの右上ボタン画像があれば先に戻す
-    document.querySelectorAll("img[data-unipa-logo-replaced='true']").forEach((img) => {
-      if (!isHeaderLogoImage(img)) restoreHeaderLogo(img);
-    });
-    if (!enabled) {
-      document.querySelectorAll("#headerForm img[data-unipa-logo-replaced='true']").forEach((img) => restoreHeaderLogo(img));
-      return;
-    }
-    document.querySelectorAll("#headerForm > header > a:first-child img, #headerForm img[src*='upLogo' i]").forEach((img) => {
-      if (img.closest("[data-unipa-extension='true']")) return;
-      if (!isHeaderLogoImage(img)) return;
-      if (img.dataset.unipaLogoReplaced === "true") return;
-      if (!img.dataset.unipaOriginalSrc) {
-        img.dataset.unipaOriginalSrc = img.getAttribute("src") || img.src || "";
-        img.dataset.unipaOriginalHeight = img.getAttribute("height") || "";
-      }
-      try {
-        img.src = chrome.runtime.getURL("icons/upLogo.png");
-      } catch (_error) {
-        return;
-      }
-      const originalHeight = parseInt(img.dataset.unipaOriginalHeight || "", 10);
-      if (Number.isFinite(originalHeight) && originalHeight > 0) {
-        img.setAttribute("height", String(Math.max(16, Math.round(originalHeight * 0.8))));
-        const originalWidth = parseInt(img.getAttribute("width") || "", 10);
-        if (Number.isFinite(originalWidth) && originalWidth > 0) img.setAttribute("width", String(Math.round(originalWidth * 0.8)));
-      } else {
-        img.setAttribute("height", "40");
-      }
-      img.dataset.unipaLogoReplaced = "true";
-    });
-  }
-
-  // 大学ロゴ本体だけを対象にする（右上の setting/favorite/logout 等は除外）
-  function isHeaderLogoImage(img) {
-    if (!img || img.closest(".headerBtn, nav")) return false;
-    if (img.closest("#headerForm > header > a:first-child")) return true;
-    const original = img.dataset.unipaOriginalSrc || img.getAttribute("src") || "";
-    return /upLogo|univLogo/i.test(original);
+    namespace.headerLogo?.apply?.(settings);
   }
 
   function restoreHeaderLogo(img) {
-    if (img.dataset.unipaOriginalSrc) img.setAttribute("src", img.dataset.unipaOriginalSrc);
-    if (img.dataset.unipaOriginalHeight) img.setAttribute("height", img.dataset.unipaOriginalHeight);
-    else img.removeAttribute("height");
-    delete img.dataset.unipaLogoReplaced;
-    delete img.dataset.unipaOriginalSrc;
-    delete img.dataset.unipaOriginalHeight;
+    namespace.headerLogo?.restore?.(img);
   }
 
   // 右上の操作ボタンの隣にk-smappyon設定ボタンを同じUIで置く。
   // 公式と同形の li > a.headerBtn (画像2状態+見出し) で作る。
   function applyKsmappyonSettingsButton(settings) {
-    const debug = (message, extra) => namespace.utils.debugLog?.("header-button", message, extra);
-    if (settings.showHeaderActionButtons === false) {
-      document.getElementById("unipa-ksmappyon-settings-button")?.remove();
-      debug("skip", { reason: "header-actions-hidden" });
-      return;
-    }
-    if (document.getElementById("unipa-ksmappyon-settings-button")?.isConnected) return;
-    const nav = document.querySelector("#headerForm nav") || document.querySelector("header nav");
-    const anchors = Array.from(nav?.querySelectorAll("a.headerBtn") || [])
-      .filter((element) => !element.closest('[data-unipa-extension="true"]'));
-    const settingAnchor = anchors.find((element) => /setting/i.test(element.textContent || ""));
-    const visibleAnchor = anchors.find((element) => element.offsetParent !== null);
-    const model = settingAnchor || visibleAnchor || anchors[0];
-    if (!nav || !model) {
-      debug("skip", { reason: "no-header-buttons" });
-      return;
-    }
-    const openSettings = () => {
-      try {
-        toggleSettingsOverlay();
-      } catch (_error) {
-        try {
-          window.open(chrome.runtime.getURL("src/popup/popup.html?view=full"), "_blank");
-        } catch (_ignored) {}
-      }
-    };
-    const toggleSettingsOverlay = () => {
-      const existing = document.getElementById("unipa-settings-overlay");
-      if (existing) {
-        existing.remove();
-        document.removeEventListener("keydown", closeSettingsOnEscape, true);
-        return;
-      }
-      const overlay = document.createElement("div");
-      overlay.id = "unipa-settings-overlay";
-      overlay.dataset.unipaExtension = "true";
-      const backdrop = document.createElement("div");
-      backdrop.className = "unipa-settings-backdrop";
-      backdrop.addEventListener("click", () => toggleSettingsOverlay());
-      const dialog = document.createElement("div");
-      dialog.className = "unipa-settings-dialog";
-      dialog.setAttribute("role", "dialog");
-      dialog.setAttribute("aria-label", "pyonの設定");
-      const closeButton = document.createElement("button");
-      closeButton.type = "button";
-      closeButton.className = "unipa-settings-close";
-      closeButton.textContent = "閉じる";
-      closeButton.addEventListener("click", () => toggleSettingsOverlay());
-      const frame = document.createElement("iframe");
-      frame.className = "unipa-settings-frame";
-      frame.setAttribute("title", "pyonの設定");
-      try {
-        frame.src = chrome.runtime.getURL("src/popup/popup.html?view=full");
-      } catch (_error) {
-        return;
-      }
-      dialog.append(closeButton, frame);
-      overlay.append(backdrop, dialog);
-      document.body?.append(overlay);
-      document.addEventListener("keydown", closeSettingsOnEscape, true);
-    };
-    const closeSettingsOnEscape = (event) => {
-      if (event.key === "Escape") toggleSettingsOverlay();
-    };
-    const li = document.createElement("li");
-    const anchor = document.createElement("a");
-    anchor.className = String(model.className || "ui-commandlink ui-widget headerBtn")
-      .split(/\s+/).filter((name) => name && name !== "dispNone").join(" ");
-    anchor.id = "unipa-ksmappyon-settings-button";
-    anchor.dataset.unipaExtension = "true";
-    anchor.href = "#";
-    anchor.setAttribute("aria-label", "pyonの設定を開く");
-    anchor.setAttribute("title", "pyonの設定を開く");
-    // web_accessible_resources で公開済みの画像のみ使える (icon-48)。
-    let iconUrl = "";
-    try {
-      iconUrl = chrome.runtime.getURL("icons/active/icon-48.png");
-    } catch (_error) {}
-    for (let index = 0; index < 2; index += 1) {
-      const cell = document.createElement("span");
-      if (iconUrl) {
-        const image = document.createElement("img");
-        image.src = iconUrl;
-        image.alt = "pyon";
-        cell.append(image, document.createElement("br"));
-      }
-      cell.append(document.createTextNode("pyon"));
-      anchor.append(cell);
-    }
-    anchor.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      openSettings(event);
-    });
-    li.append(anchor);
-    const settingLi = settingAnchor?.closest("li");
-    if (settingLi?.isConnected) settingLi.insertAdjacentElement("beforebegin", li);
-    else (model.closest("li") || nav).append(li);
-    debug("配置", { after: settingLi ? "settingの左" : "末尾" });
+    namespace.headerButton?.apply?.(settings);
   }
 
   let assignmentMarkRunning = false;

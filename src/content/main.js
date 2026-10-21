@@ -96,6 +96,8 @@
     currentSettings = settings || {};
     const enabled = currentSettings.extensionEnabled !== false;
     namespace.utils.setDebugEnabled?.(currentSettings.debugLoggingEnabled === true);
+    // 次のページ遷移時に document_start で同期的に読めるように設定スナップショットを残す
+    namespace.earlyUx?.writeSnapshot?.(currentSettings);
     applyUiMode(currentSettings);
     applyTheme(currentSettings);
     ensureDarkReaderWatcher();

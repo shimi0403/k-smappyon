@@ -206,6 +206,14 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] :
   border-color: unset !important;
 }
 
+/* メンテナンス帯 (「操作を控えてください」) も Dark Reader の配色に任せる
+   (app.css は #id 级别的 important で固定しているので id を含む詳細度で上書きする) */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] #unipa-maintenance-banner {
+  background: unset !important;
+  color: unset !important;
+  border-bottom-color: unset !important;
+}
+
 /* ---- 更新案内バナー (新規UI。legacy でも使うため非スコープ、角丸は modern のみ上で付与) ---- */
 .unipa-update-notice {
   position: fixed;

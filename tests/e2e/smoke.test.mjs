@@ -23,6 +23,7 @@ const FAKE_PORTAL = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <button class="ui-button" id="e2e-ui-button" type="button">公式ボタン</button>
 <div class="ui-dialog" id="e2e-ui-dialog">公式ダイアログ</div>
 <input class="ui-inputfield" id="e2e-ui-input" type="text">
+<div id="headerForm"><header><a href="#"><img id="e2e-upex-logo" src="https://ksmapy.kokugakuin.ac.jp/errpage/upex-logo.gif" width="300&quot;" height="40" alt="logo"></a></header><nav><a class="headerBtn" href="#">設定</a></nav></div>
 </body></html>`;
 
 let context;
@@ -89,7 +90,11 @@ test("content script が注入され、モダンUIがマットに効く", async 
       uiButtonRadius: getComputedStyle(document.getElementById("e2e-ui-button")).borderTopLeftRadius,
       uiButtonShadow: getComputedStyle(document.getElementById("e2e-ui-button")).boxShadow,
       uiDialogRadius: getComputedStyle(document.getElementById("e2e-ui-dialog")).borderTopLeftRadius,
-      uiInputRadius: getComputedStyle(document.getElementById("e2e-ui-input")).borderTopLeftRadius
+      uiInputRadius: getComputedStyle(document.getElementById("e2e-ui-input")).borderTopLeftRadius,
+      logoReplaced: document.getElementById("e2e-upex-logo")?.dataset?.unipaLogoReplaced === "true",
+      logoSrc: document.getElementById("e2e-upex-logo")?.getAttribute("src") || "",
+      logoHidden: getComputedStyle(document.getElementById("e2e-upex-logo")).visibility,
+      settingsButton: Boolean(document.getElementById("unipa-ksmappyon-settings-button"))
     };
   });
   await page.close();
@@ -104,6 +109,35 @@ test("content script が注入され、モダンUIがマットに効く", async 
   assert.equal(state.uiButtonShadow, "none", "公式ボタンの影が残っている (マット)");
   assert.equal(state.uiDialogRadius, "20px", "公式ダイアログの角丸が効いていない");
   assert.equal(state.uiInputRadius, "12px", "公式入力欄の角丸が効いていない");
+  assert.equal(state.logoReplaced, true, "公式ロゴ (upex-logo.gif) が拡張のヘッダー画像に差し替わっていない");
+  assert.ok(state.logoSrc.startsWith("chrome-extension://") && state.logoSrc.includes("upLogo.png"), `差し替え後のsrcが不正: ${state.logoSrc}`);
+  assert.equal(state.logoHidden, "visible", "差し替え済みロゴが非表示のまま (隠しCSSが解除されていない)");
+  assert.equal(state.settingsButton, true, "ヘッダーに設定ボタンが挿入されていない");
+});
+
+test("早期適用: 動的に追加された科目行が即座に色付けされる (待ち時間なし)", async () => {
+  const page = await openFakePortal();
+  const state = await page.evaluate(async () => {
+    const host = document.createElement("div");
+    host.id = "portalCont";
+    document.body.appendChild(host);
+    const card = document.createElement("div");
+    card.className = "lessonArea";
+    card.id = "e2e-late-card";
+    card.innerHTML = '<div class="lessonHead"><span class="period">月1</span></div><div class="lessonTitle">美術史</div>';
+    host.appendChild(card);
+    // 1tick だけ待つ (300ms デバウンスの適用ならまだ色が付かない)
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return {
+      colored: card.classList.contains("unipa-course-colored"),
+      border: card.style.getPropertyValue("--unipa-course-border"),
+      weekday: Boolean(card.querySelector(".period")?.classList.contains("unipa-weekday-colored"))
+    };
+  });
+  await page.close();
+  assert.equal(state.colored, true, "動的追加された授業カードに科目色が付いていない (描画前に適用されていない)");
+  assert.ok(state.border, "科目色の変数が設定されていない");
+  assert.equal(state.weekday, true, "曜日バッジに色が付いていない");
 });
 
 test("既定はライトのみ: mode属性なし・面は自前light・フォントは等幅", async () => {
@@ -159,6 +193,32 @@ test("Dark Reader互換: DR検出で自前pin色を解放し、外部CSSの色�
   assert.equal(restored.primaryBg, "rgb(41, 83, 126)", "Dark Reader 撤去後に primary ボタンの自前色へ戻っていない");
   assert.equal(restored.tabColor, "rgb(0, 28, 56)", "Dark Reader 撤去後にタブの自前文字色へ戻っていない");
   assert.equal(restored.buttonRadius, "999px", "Dark Reader 撤去後に radius が復元していない");
+});
+
+test("Dark Reader下: メンテナンス帯 (「操作を控えてください」) もDark Reader配色に従う", async () => {
+  const page = await openFakePortal();
+  await page.evaluate(() => {
+    const style = document.createElement("style");
+    style.className = "darkreader";
+    style.textContent = "html:not(#darkreader) body #unipa-maintenance-banner { background: #203040 !important; color: #eeeeee !important; }";
+    document.head.appendChild(style);
+  });
+  await page.waitForFunction(() => document.documentElement.dataset.unipaDarkreader === "true", null, { timeout: 5000 });
+  const state = await page.evaluate(() => {
+    let banner = document.getElementById("unipa-maintenance-banner");
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "unipa-maintenance-banner";
+      banner.dataset.mode = "in";
+      banner.textContent = "定期メンテナンス中(2:00〜5:00)のため操作を控えてください。";
+      document.body.prepend(banner);
+    }
+    const style = getComputedStyle(banner);
+    return { bg: style.backgroundColor, color: style.color };
+  });
+  await page.close();
+  assert.equal(state.bg, "rgb(32, 48, 64)", "メンテナンス帯がDark Reader配色に従っていない (light帯のまま)");
+  assert.equal(state.color, "rgb(238, 238, 238)", "メンテナンス帯の文字色がDark Reader配色に従っていない");
 });
 
 test("課題取得: badge経路 + fallback行 + 類似重複の統合 (テストは収集しない)", async () => {

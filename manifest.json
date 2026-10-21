@@ -56,6 +56,22 @@
       "all_frames": false,
       "js": [
         "src/shared/constants.js",
+        "src/shared/utils.js",
+        "src/content/course_colors.js",
+        "src/content/header_logo.js",
+        "src/content/header_button.js",
+        "src/content/course_coloring.js",
+        "src/content/early_ux.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "*://ksmapy.kokugakuin.ac.jp/*"
+      ],
+      "all_frames": false,
+      "js": [
+        "src/shared/constants.js",
         "src/shared/storage.js",
         "src/shared/utils.js",
         "src/shared/selectors.js",
