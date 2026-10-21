@@ -112,6 +112,7 @@
 
     namespace.pageEnhancer?.applySettings?.(currentSettings);
     namespace.deadlineDashboard?.start?.();
+    namespace.updateNotice?.start?.(currentSettings);
     lastRescanAt = Date.now();
     startDeadlinePolling(currentSettings);
 

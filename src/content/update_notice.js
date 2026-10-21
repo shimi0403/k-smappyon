@@ -1,0 +1,105 @@
+(function () {
+  const namespace = globalThis.UnipaExt || {};
+  const NOTICE_ID = "unipa-update-notice";
+  const key = namespace.constants?.storageKeys?.updateNotice || "ksmappyon.update.notice";
+  const { read, write } = namespace.storage || {};
+
+  function currentVersion() {
+    try {
+      return String(chrome.runtime.getManifest().version || "");
+    } catch (_error) {
+      return "";
+    }
+  }
+
+  // 純状態判定: 表示要否 + 基準record作成要否。
+  // 初回 (record無し) は 表示せず 基準を作る だけ。バナーは「バージョンが変わった後」に出る。
+  function decideNotice(record, version) {
+    const baseline = !record || (!record.version && !record.dismissedAt);
+    if (!version) return { show: false, baseline };
+    if (baseline) return { show: false, baseline: true };
+    return { show: record.version !== version, baseline: false };
+  }
+
+  async function readRecord() {
+    const bag = await read([key]);
+    const record = bag?.[key];
+    return record && typeof record === "object" ? record : null;
+  }
+
+  async function saveRecord(record) {
+    await write({ [key]: { ...record, version: currentVersion(), recordedAt: new Date().toISOString() } });
+  }
+
+  function el(tag, className, textContent) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (textContent !== undefined) node.textContent = textContent;
+    return node;
+  }
+
+  function removeNotice() {
+    document.getElementById(NOTICE_ID)?.remove();
+  }
+
+  function renderNotice(version, onAfter) {
+    removeNotice();
+    const rootElement = el("div", "unipa-update-notice");
+    rootElement.id = NOTICE_ID;
+    rootElement.setAttribute("data-unipa-extension", "true");
+
+    const card = el("div", "unipa-update-notice__card");
+    const title = el("strong", "unipa-update-notice__title", `k-smappyon v${version} に更新されました`);
+    const body = el("span", "unipa-update-notice__text", "ページ内からの更新確認が使えるようになりました。課題の巡回も定期的に自動更新されます。");
+    const actions = el("div", "unipa-update-notice__actions");
+
+    const startButton = el("button", "unipa-update-notice__button");
+    startButton.type = "button";
+    startButton.textContent = "確認を始める";
+    startButton.addEventListener("click", async () => {
+      try {
+        await namespace.updateWizard?.start?.({ source: "update-notice" });
+      } finally {
+        await dismiss();
+        onAfter?.();
+      }
+    });
+
+    const laterButton = el("button", "unipa-update-notice__button unipa-update-notice__button--ghost");
+    laterButton.type = "button";
+    laterButton.textContent = "後で";
+    laterButton.addEventListener("click", async () => {
+      await dismiss();
+      onAfter?.();
+    });
+
+    actions.append(startButton, laterButton);
+    card.append(title, body, actions);
+    rootElement.append(card);
+    document.body?.append(rootElement);
+  }
+
+  async function dismiss() {
+    await saveRecord({ version: currentVersion(), dismissedAt: new Date().toISOString() });
+    removeNotice();
+  }
+
+  async function start(_settings) {
+    if (window.top !== window || !document.body) return;
+    const version = currentVersion();
+    const record = await readRecord();
+    const decision = decideNotice(record, version);
+    if (decision.baseline) {
+      await saveRecord({ version });
+      return;
+    }
+    if (decision.show) renderNotice(version);
+  }
+
+  function stop() {
+    removeNotice();
+  }
+
+  namespace.updateNotice = { decideNotice, start, stop, dismiss };
+  globalThis.UnipaExt = namespace;
+})();
