@@ -268,3 +268,34 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] :
     animation: none;
   }
 }
+
+/* ---- 公式部品 (PrimeFaces .ui-*) の MD3 着付け: 「形」のみ。
+   色 (background/color/border-color) は公式の色を生かし、Dark Reader がダーク化する。
+   公式の影 (ui-widget 等) はマット方針で消す。 layout/display は触らない (dropdown 等を壊さない)。 ---- */
+html.unipa-ext-active[data-unipa-theme="modern"] .ui-button {
+  border-radius: 999px !important;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .ui-tabs,
+html.unipa-ext-active[data-unipa-theme="modern"] .ui-tabs .ui-tabs-nav {
+  border-radius: var(--unipa-radius-lg) !important;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .ui-tabs .ui-tabs-nav > li {
+  border-radius: 999px !important;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] :is(.ui-inputfield, .ui-inputtextarea) {
+  border-radius: var(--unipa-radius-md) !important;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .ui-dialog {
+  border-radius: var(--unipa-radius-xl) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"] .ui-widget {
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
