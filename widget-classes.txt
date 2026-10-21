@@ -1,2 +1,0 @@
-.unipa-auto-login-cancel
-.unipa-ext-active

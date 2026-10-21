@@ -1,46 +1,152 @@
-// スモークテスト: 拡張が Playwright 制御のブラウザで正しく読み込まれるか。
+// e2e: 拡張を Playwright 制御のブラウザで読み込み、実際に動いているかを確認する。
+// 偽の K-SMAPY ページを context.route で返すため、ログイン不要で決定的に動く
+// (content script は URL 一致で注入されるので、本物と同じ manifest 読込順・storage で走る)。
 // 使い方: npm run test:e2e
-import test from "node:test";
+import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { launchBrowser, waitForServiceWorker, SITE_URL } from "./browser.mjs";
+import { launchBrowser, waitForServiceWorker } from "./browser.mjs";
 
-test("k-smappyon 拡張が読み込まれ、service worker が起動する", { timeout: 120000 }, async () => {
-  const context = await launchBrowser();
-  try {
-    // 1) MV3 service worker (background)
-    //    --load-extension が無効だとここで落ちる
-    const sw = await waitForServiceWorker(context, 15000);
-    assert.ok(sw, "拡張の service worker が起動しません (--load-extension が無視された可能性があります)");
-    assert.ok(
-      sw.url().includes("src/background/service_worker.js"),
-      `service worker URL が不正です: ${sw.url()}`
-    );
-    console.log(`✓ 拡張組み込みOK (sw: ${sw.url()})`);
+const FAKE_URL = "https://ksmapy.kokugakuin.ac.jp/__e2e__/portal";
+const FAKE_PORTAL = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>K-SMAPY e2e</title></head><body>
+<div id="portalLessonList"><div class="lessonMain">
+  <div class="lessonTitle">木曜 芸術学B</div>
+  <ul><li><span class="signPortal">課題</span><span class="textTitle">第3回レポート</span><span class="textDate">2099/11/02 23:59</span></li></ul>
+  <div class="lessonKeijiArea">
+    <p>第3回レポートを提出すること 期限：2099/11/02 23:59</p>
+    <p>コメントペーパーの提出 期限：2099/12/24 23:59</p>
+    <p>第4回小テスト 2099/11/05 23:59</p>
+  </div>
+</div></div>
+<div data-unipa-extension="true"><button class="unipa-button" id="e2e-button" type="button">ボタン</button><span class="unipa-tab is-active" id="e2e-tab">タブ</span></div>
+<div class="unipa-dashboard" id="e2e-surface"></div>
+</body></html>`;
 
-    // 2) K-SMAPY を開き、拡張の対象ドメイン上であれば content script の注入も確認。
-    //    未ログインだと login.microsoftonline.com へリダイレクトされるのでその場合はスキップ。
-    const page = context.pages()[0] ?? (await context.newPage());
-    await page.goto(SITE_URL, { waitUntil: "domcontentloaded" });
-    // SAML リダイレクトなどの追尾転送が静まるまで待つ
-    await page.waitForLoadState("networkidle", { timeout: 10000 }).catch(() => {});
+let context;
+let sw;
 
-    if (new URL(page.url()).hostname.includes("ksmapy.kokugakuin.ac.jp")) {
-      const injected = await page
-        .evaluate(() => ({
-          css: !!document.querySelector('link[href^="chrome-extension://"][href*="app.css"]'),
-          ui: document.querySelectorAll("[data-unipa-extension]").length,
-        }))
-        .catch(() => null); // 評価中に転送が飛んだ場合
-      if (injected && injected.css) {
-        console.log(`✓ content script 注入OK (拡張UI要素: ${injected.ui}個)`);
-      } else {
-        console.log(`- 注入確認をスキップ (転送中のため評価不能)`);
-      }
-    } else {
-      console.log(`- 未ログイン → SAMLログイン (${new URL(page.url()).host}) へリダイレクト。注入確認はスキップ。`);
-      console.log("  先に npm run e2e:login でログインすると、ここまでの表示動作も確認できます。");
-    }
-  } finally {
-    await context.close().catch(() => {});
+before(async () => {
+  context = await launchBrowser();
+  sw = await waitForServiceWorker(context, 15000);
+  await context.route("https://ksmapy.kokugakuin.ac.jp/__e2e__/**", (route) =>
+    route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: FAKE_PORTAL }));
+});
+
+after(async () => {
+  await context?.close().catch(() => {});
+});
+
+const storageGet = (key) => sw.evaluate((k) => chrome.storage.local.get(k).then((bag) => bag[k]), key);
+const storageSet = (items) => sw.evaluate((value) => chrome.storage.local.set(value), items);
+const storageRemove = (key) => sw.evaluate((k) => chrome.storage.local.remove(k), key);
+
+async function openFakePortal() {
+  const page = await context.newPage();
+  await page.goto(FAKE_URL);
+  // applySettings 完了の目印 (theme 属性は main.js が付ける)
+  await page.waitForFunction(() => document.documentElement.dataset.unipaTheme, null, { timeout: 15000 });
+  return page;
+}
+
+test("service worker が起動する", () => {
+  assert.ok(sw, "拡張の service worker が起動しません (--load-extension が無視された可能性があります)");
+  assert.ok(sw.url().includes("src/background/service_worker.js"), `service worker URL が不正です: ${sw.url()}`);
+});
+
+test("content script が注入され、モダンUIがマットに効く", async () => {
+  const page = await openFakePortal();
+  const state = await page.evaluate(() => {
+    const html = document.documentElement;
+    const button = getComputedStyle(document.getElementById("e2e-button"));
+    const tab = getComputedStyle(document.getElementById("e2e-tab"));
+    return {
+      active: html.classList.contains("unipa-ext-active"),
+      theme: html.dataset.unipaTheme,
+      primary: getComputedStyle(html).getPropertyValue("--unipa-primary").trim(),
+      buttonRadius: button.borderTopLeftRadius,
+      buttonShadow: button.boxShadow,
+      tabShadow: tab.boxShadow
+    };
+  });
+  await page.close();
+  assert.equal(state.active, true, "html.unipa-ext-active が無い (content script 未注入)");
+  assert.equal(state.theme, "modern");
+  assert.equal(state.primary, "#29537e", "theme.css のトークンが効いていない");
+  assert.equal(state.buttonRadius, "999px", "app.css の !important に負けて角丸が効いていない");
+  assert.equal(state.buttonShadow, "none");
+  assert.equal(state.tabShadow, "none", "選択タブの下線影が残っている");
+});
+
+test("ダーク: 拡張の面だけ暗くし、ページに直接置く部品は明るいまま (白地での可読性)", async () => {
+  const saved = await storageGet("unipa.settings");
+  await storageSet({ "unipa.settings": { ...(saved || {}), themeMode: "dark" } });
+  const page = await openFakePortal();
+  const colors = await page.evaluate(() => ({
+    mode: document.documentElement.dataset.unipaThemeMode,
+    onPage: getComputedStyle(document.getElementById("e2e-button")).color,
+    surface: getComputedStyle(document.getElementById("e2e-surface")).backgroundColor
+  }));
+  await storageSet({ "unipa.settings": saved || {} });
+  await page.close();
+  assert.equal(colors.mode, "dark");
+  assert.equal(colors.onPage, "rgb(41, 83, 126)", "白地のページ上で明色テキストになっている");
+  assert.equal(colors.surface, "rgb(17, 19, 24)", "拡張の面 (ダッシュボード) が暗くなっていない");
+});
+
+test("課題取得: badge経路 + fallback行 + 類似重複の統合 (テストは収集しない)", async () => {
+  await storageRemove("unipa.deadline.entries");
+  const page = await openFakePortal();
+  let titles = [];
+  const until = Date.now() + 15000;
+  while (Date.now() < until) {
+    const stored = await storageGet("unipa.deadline.entries");
+    const list = Array.isArray(stored) ? stored : stored?.entries || [];
+    titles = list.filter((item) => item.lessonName === "木曜 芸術学B").map((item) => item.title).sort();
+    if (titles.length) break;
+    await page.waitForTimeout(250);
   }
+  await page.close();
+  assert.deepEqual(titles, ["コメントペーパーの提出", "第3回レポート"]);
+});
+
+test("更新案内: 版が変わるとページ内に出て、「後で」で現行版が記録される", async () => {
+  await storageSet({ "ksmappyon.update.notice": { version: "0.0" } });
+  const page = await openFakePortal();
+  const card = page.locator("#unipa-update-notice .unipa-update-notice__card");
+  await card.waitFor({ timeout: 15000 });
+  const look = await card.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return { shadow: style.boxShadow, radius: style.borderTopLeftRadius };
+  });
+  assert.equal(look.shadow, "none");
+  assert.equal(look.radius, "20px");
+  await page.getByRole("button", { name: "後で" }).click();
+  await page.locator("#unipa-update-notice").waitFor({ state: "detached" });
+  const record = await storageGet("ksmappyon.update.notice");
+  const version = await sw.evaluate(() => chrome.runtime.getManifest().version);
+  await page.close();
+  assert.equal(record?.version, version);
+});
+
+test("popup: モダンUIの切替が popup とページの両方に効く", async () => {
+  const portal = await openFakePortal();
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${new URL(sw.url()).host}/src/popup/popup.html`);
+  await popup.waitForFunction(() => document.body.dataset.unipaTheme === "modern");
+  const look = await popup.evaluate(() => {
+    const style = getComputedStyle(document.querySelector(".settings-section"));
+    const tab = getComputedStyle(document.querySelector('.panel-tabs button[aria-selected="true"]'));
+    return { shadow: style.boxShadow, radius: style.borderTopLeftRadius, tabShadow: tab.boxShadow };
+  });
+  assert.equal(look.shadow, "none");
+  assert.equal(look.tabShadow, "none", "選択タブの発光影が残っている");
+  assert.notEqual(look.radius, "4px", ".shell * の 4px 固定に負けて角丸が効いていない");
+
+  await popup.evaluate(() => document.getElementById("modernUiEnabled").click());
+  await popup.waitForFunction(() => document.body.dataset.unipaTheme === "legacy");
+  await portal.waitForFunction(() => document.documentElement.dataset.unipaTheme === "legacy");
+  // 元に戻す (テスト用プロファイルを既定状態に保つ)
+  await popup.evaluate(() => document.getElementById("modernUiEnabled").click());
+  await portal.waitForFunction(() => document.documentElement.dataset.unipaTheme === "modern");
+  await popup.close();
+  await portal.close();
 });

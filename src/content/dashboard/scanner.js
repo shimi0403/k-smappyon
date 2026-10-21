@@ -49,7 +49,8 @@
     });
 
     harvestFallbackDeadlines(found);
-    return dedupeSimilarEntries(Array.from(found.values()));
+    const entries = Array.from(found.values());
+    return namespace.deadlineHarvest?.dedupeSimilarEntries?.(entries) ?? entries;
   }
 
   // 構造変化 (signPortal badge消失等) へのfallback: 期限日付+課題keywordを持つ行を
