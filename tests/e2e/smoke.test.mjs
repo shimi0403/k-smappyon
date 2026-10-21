@@ -24,15 +24,31 @@ const FAKE_PORTAL = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
 
 let context;
 let sw;
+// テストは偽ページで実データを書くため、プロファイルの実データを退避して復元する
+// (このプロファイルは実サイト検証にも使うため、偽の課題を残さない)。
+const MANAGED_KEYS = ["unipa.deadline.entries", "unipa.bulletin.entries", "submittedCache", "ksmappyon.update.notice"];
+let managedSnapshot = null;
 
 before(async () => {
   context = await launchBrowser();
   sw = await waitForServiceWorker(context, 15000);
+  managedSnapshot = await sw.evaluate((keys) => chrome.storage.local.get(keys), MANAGED_KEYS);
   await context.route("https://ksmapy.kokugakuin.ac.jp/__e2e__/**", (route) =>
     route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: FAKE_PORTAL }));
 });
 
 after(async () => {
+  if (sw && managedSnapshot !== null) {
+    await sw.evaluate(({ keys, snapshot }) => {
+      const restore = {};
+      const missing = [];
+      keys.forEach((key) => {
+        if (Object.prototype.hasOwnProperty.call(snapshot, key)) restore[key] = snapshot[key];
+        else missing.push(key);
+      });
+      return chrome.storage.local.set(restore).then(() => (missing.length ? chrome.storage.local.remove(missing) : null));
+    }, { keys: MANAGED_KEYS, snapshot: managedSnapshot }).catch(() => null);
+  }
   await context?.close().catch(() => {});
 });
 
