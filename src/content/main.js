@@ -26,20 +26,10 @@
     applyUiScale(settings, enabled);
   }
 
-  // MD3風テーマの適用。modernUiEnabled=false なら legacy 属性となり theme.css は効かない。
+  // MD3風テーマの適用 (形のみ)。ダーク配色はDark Reader等の外部拡張が担当する。
+  // modernUiEnabled=false なら legacy 属性となり theme.css は効かない。
   function applyTheme(settings) {
-    const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
-    namespace.themeUtils?.applyThemeAttributes?.(document.documentElement, settings, prefersDark);
-  }
-
-  let prefersDarkMedia = null;
-  function bindPrefersDarkListener(settings) {
-    if (prefersDarkMedia || !window.matchMedia) return;
-    prefersDarkMedia = window.matchMedia("(prefers-color-scheme: dark)");
-    prefersDarkMedia.addEventListener?.("change", (event) => {
-      if (currentSettings?.modernUiEnabled === false) return;
-      namespace.themeUtils?.applyThemeAttributes?.(document.documentElement, currentSettings ?? settings, event.matches);
-    });
+    namespace.themeUtils?.applyThemeAttributes?.(document.documentElement, settings);
   }
 
   let pollTimer = null;
@@ -99,7 +89,6 @@
     namespace.utils.setDebugEnabled?.(currentSettings.debugLoggingEnabled === true);
     applyUiMode(currentSettings);
     applyTheme(currentSettings);
-    bindPrefersDarkListener(currentSettings);
 
     if (!enabled) {
       stopAllFeatures();

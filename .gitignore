@@ -17,3 +17,6 @@ node_modules/
 docs/recon/*
 !docs/recon/README.md
 !docs/recon/summary.md
+
+# superpowers scratch workspace
+.superpowers/

@@ -45,8 +45,7 @@
   function applyPopupTheme(settings) {
     const themeUtils = globalThis.UnipaExt?.themeUtils;
     if (!themeUtils || !document.body) return;
-    const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
-    themeUtils.applyThemeAttributes(document.body, settings, prefersDark);
+    themeUtils.applyThemeAttributes(document.body, settings);
   }
 
   function isFullPageView() {

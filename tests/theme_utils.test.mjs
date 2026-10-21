@@ -10,7 +10,7 @@ globalThis.UnipaExt = {};
 const code = readFileSync(path.join(root, "..", "src", "shared", "theme_utils.js"), "utf8");
 new Function(code)();
 
-const { resolveThemeMode, applyThemeAttributes } = globalThis.UnipaExt.themeUtils;
+const { applyThemeAttributes } = globalThis.UnipaExt.themeUtils;
 
 let failures = 0;
 function check(name, actual, expected) {
@@ -19,12 +19,8 @@ function check(name, actual, expected) {
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : ` (actual=${String(actual)} / expected=${String(expected)})`}`);
 }
 
-check("dark指定は強制dark", resolveThemeMode("dark", false), "dark");
-check("light指定は強制light", resolveThemeMode("light", true), "light");
-check("system+OS darkはdark", resolveThemeMode("system", true), "dark");
-check("system+OS lightはlight", resolveThemeMode("system", false), "light");
-check("未収載値はsystem扱い+OS dark", resolveThemeMode("unknown", true), "dark");
-check("null はsystem扱い+OS light", resolveThemeMode(null, false), "light");
+// ダーク配色は拡張を持たない (Dark Reader 等の外部ダーク拡張が担当するため)
+check("resolveThemeMode は廃止", globalThis.UnipaExt.themeUtils.resolveThemeMode, undefined);
 
 function fakeHtml() {
   return { dataset: {} };
@@ -32,29 +28,32 @@ function fakeHtml() {
 
 {
   const html = fakeHtml();
-  applyThemeAttributes(html, {}, false);
+  applyThemeAttributes(html, {});
   check("既定=modern", html.dataset.unipaTheme, "modern");
-  check("既定=theme light(system+OS light)", html.dataset.unipaThemeMode, "light");
+  check("mode属性は作らない", "unipaThemeMode" in html.dataset, false);
 }
 
 {
   const html = fakeHtml();
-  applyThemeAttributes(html, { modernUiEnabled: false, themeMode: "dark" }, true);
+  // 旧バージョンの残留属性を掃除する
+  html.dataset.unipaThemeMode = "dark";
+  applyThemeAttributes(html, {});
+  check("modern適用時も残留mode属性を掃除", "unipaThemeMode" in html.dataset, false);
+}
+
+{
+  const html = fakeHtml();
+  // 旧設定に themeMode 残留があっても無視する
+  applyThemeAttributes(html, { modernUiEnabled: false, themeMode: "dark" });
   check("modernUiEnabled=false はlegacy", html.dataset.unipaTheme, "legacy");
-  check("legacy時はmode属性を掃除", "unipaThemeMode" in html.dataset, false);
-}
-
-{
-  const html = fakeHtml();
-  applyThemeAttributes(html, { themeMode: "dark" }, false);
-  check("themeMode=darkはdark attr", html.dataset.unipaThemeMode, "dark");
+  check("legacy時もmode属性なし", "unipaThemeMode" in html.dataset, false);
 }
 
 {
   const html = null;
   let threw = false;
   try {
-    applyThemeAttributes(html, {}, false);
+    applyThemeAttributes(html, {});
   } catch (_error) {
     threw = true;
   }
