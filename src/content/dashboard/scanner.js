@@ -49,7 +49,7 @@
     });
 
     harvestFallbackDeadlines(found);
-    return Array.from(found.values());
+    return dedupeSimilarEntries(Array.from(found.values()));
   }
 
   // 構造変化 (signPortal badge消失等) へのfallback: 期限日付+課題keywordを持つ行を
@@ -61,7 +61,7 @@
 
     candidates.forEach((row) => {
       if (row.closest('[data-unipa-extension="true"]')) return;
-      // badge経路が既に担う行は触らない (重複の実害はないがIO削減)
+      // badge経路が既に担う行は触らない (同一行再解析のIO削減)
       if (row.querySelector(selectors.signPortal)) return;
       if (row.textContent.length > 400) return; // ページ全体級の巨大コンテナを除外
 
@@ -72,7 +72,7 @@
       const lessonName = parsed.lesson;
       if (!lessonName || lessonName === namespace.constants.OTHER_LESSON_NAME) return;
 
-      const id = makeId(parsed.type, parsed.title.slice(0, 120), lessonName, parsed.date);
+      const id = makeId(parsed.type, parsed.title, lessonName, parsed.date);
       if (found.has(id)) return;
       found.set(id, {
         id,

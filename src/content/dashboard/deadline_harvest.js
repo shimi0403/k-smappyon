@@ -54,6 +54,23 @@
     return { type: classification, title, date: dateText, lesson };
   }
 
-  namespace.deadlineHarvest = { parseCandidate, cleanTitle, findDateText };
+  // badge経路とfallback経路の "近い題名" を dataProcessor.cacheMatches 相当で統合する。
+  // ID一致だけでは分離した同一タスク (badge経路の短題名 vs 行本文由来の長題名) を1本化する。
+  function dedupeSimilarEntries(entries) {
+    const list = Array.isArray(entries) ? entries : [];
+    const cacheMatches = namespace.dataProcessor?.cacheMatches;
+    if (!cacheMatches) return list;
+    const keep = [];
+    list.forEach((entry) => {
+      const similar = keep.some((existing) => cacheMatches(
+        { title: entry.title, lessonName: entry.lessonName || "" },
+        { title: existing.title, lessonName: existing.lessonName || "" }
+      ));
+      if (!similar) keep.push(entry);
+    });
+    return keep;
+  }
+
+  namespace.deadlineHarvest = { parseCandidate, cleanTitle, findDateText, dedupeSimilarEntries };
   globalThis.UnipaExt = namespace;
 })();

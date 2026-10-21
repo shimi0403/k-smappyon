@@ -34,7 +34,6 @@ html.unipa-ext-active[data-unipa-theme="modern"] {
   --unipa-state-press: rgba(41, 83, 126, 0.12);
   --unipa-motion: 160ms cubic-bezier(0.2, 0, 0, 1);
   --unipa-font: "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Meiryo", "Yu Gothic UI", system-ui, sans-serif;
-  font-family: var(--unipa-font);
 }
 
 html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] {
@@ -63,8 +62,14 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] {
   --unipa-state-press: rgba(166, 200, 255, 0.16);
 }
 
-/* ダークモードでは色スケムを広く反転させる (拡張UI配下のみ) */
-html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] {
+/* ダークモードでは拡張UI配下のネイティブフォーム/スクロールバーにのみ暗色スケムを与える
+   (K-SMAPY本体画面はライトのまま) */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] .unipa-dashboard,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] .unipa-update-wizard,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] [data-unipa-extension="true"] {
+  color-scheme: dark;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] .unipa-dashboard * {
   color-scheme: dark;
 }
 

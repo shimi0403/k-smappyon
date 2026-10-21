@@ -57,12 +57,16 @@
     startButton.type = "button";
     startButton.textContent = "確認を始める";
     startButton.addEventListener("click", async () => {
+      let result = null;
       try {
-        await namespace.updateWizard?.start?.({ source: "update-notice" });
-      } finally {
-        await dismiss();
-        onAfter?.();
+        result = await namespace.updateWizard?.start?.({ source: "update-notice" });
+      } catch (_error) {
+        result = null;
       }
+      // wizardが実行を拒否した場合 (DL実行中など) はバナーを維持し、承認記録を書かない。
+      if (result?.ok === false) return;
+      await dismiss();
+      onAfter?.();
     });
 
     const laterButton = el("button", "unipa-update-notice__button unipa-update-notice__button--ghost");
