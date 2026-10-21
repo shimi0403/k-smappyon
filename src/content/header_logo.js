@@ -20,34 +20,42 @@
   // 隠す対象は「差し替え対象そのもの」だけに絞る (差し替えない画像を消さないため)。
   //  - 停止画面の意匠画像 (upex-logo) はページ内のどこでも差し替える
   //  - ヘッダーの大学ロゴは位置指定のみ (src依存だと nav/headerBtn の画像まで巻き込む)
-  const HIDE_CSS_SELECTORS = [
-    "img[src*='upex-logo' i]:not([data-unipa-logo-replaced='true'])",
-    "#headerForm > header > a:first-child img:not([data-unipa-logo-replaced='true'])"
-  ];
-  const HIDE_CSS_SELECTOR = HIDE_CSS_SELECTORS.join(", ");
+  // ヘッダーと停止画面は設定が別なので、隠すCSSも別に持つ。
+  const HIDE_CSS_SELECTORS = {
+    header: ["#headerForm > header > a:first-child img:not([data-unipa-logo-replaced='true'])"],
+    stop: ["img[src*='upex-logo' i]:not([data-unipa-logo-replaced='true'])"]
+  };
+  const HIDE_CSS_SELECTOR = [...HIDE_CSS_SELECTORS.header, ...HIDE_CSS_SELECTORS.stop].join(", ");
 
-  // 差し替え対象かどうか。右上の操作ボタン画像 (headerBtn/nav) は除外する。
-  function isLogoImage(img) {
-    if (!img || img.closest?.("[data-unipa-extension='true']")) return false;
+  // 画像の種類を判定する: "stop" (停止画面の意匠画像) / "header" (ヘッダーの大学ロゴ) / null
+  function imageKind(img) {
+    if (!img || img.closest?.("[data-unipa-extension='true']")) return null;
     const original = img.dataset?.unipaOriginalSrc || img.getAttribute?.("src") || "";
-    // errpage/upex-logo.gif は公式の意匠画像 (差し替え指定あり)
-    if (/upex-logo/i.test(original)) return true;
-    if (img.closest?.(".headerBtn, nav")) return false;
-    if (img.closest?.(HEADER_LOGO_SELECTOR)) return true;
-    if (img.closest?.("#headerForm") && /upLogo|univLogo/i.test(original)) return true;
-    return false;
+    // errpage/upex-logo.gif は停止画面の意匠画像 (利用側の指定で常に差し替える)
+    if (STOP_LOGO_PATTERN.test(original)) return "stop";
+    // 右上の操作ボタン画像 (headerBtn/nav) は除外する
+    if (img.closest?.(".headerBtn, nav")) return null;
+    if (img.closest?.(HEADER_LOGO_SELECTOR)) return "header";
+    if (img.closest?.("#headerForm") && /upLogo|univLogo/i.test(original)) return "header";
+    return null;
   }
 
-  // 差し替え中だけ公式画像を隠す (無効時は隠さない)。
-  function setHideFlag(enabled) {
+  // 差し替え対象かどうか (停止画面 or ヘッダー)。
+  function isLogoImage(img) {
+    return imageKind(img) !== null;
+  }
+
+  // 差し替え中だけ公式画像を隠す (無効時は隠さない)。ヘッダーと停止画面で別フラグ。
+  function setHideFlag(enabled, kind = "header") {
     const html = document.documentElement;
     if (!html?.dataset) return;
-    const current = html.dataset.unipaLogoHide;
-    // 変化が無ければ書き換えない (属性変更はページ全体 Causes style 再計算になるため)
+    const key = kind === "stop" ? "unipaLogoHideStop" : "unipaLogoHideHeader";
+    const current = html.dataset[key];
+    // 変化が無ければ書き換えない (属性変更はページ全体の style 再計算になるため)
     if (enabled) {
-      if (current !== "true") html.dataset.unipaLogoHide = "true";
+      if (current !== "true") html.dataset[key] = "true";
     } else if (current) {
-      delete html.dataset.unipaLogoHide;
+      delete html.dataset[key];
     }
   }
 
@@ -91,26 +99,28 @@
    */
   function apply(settings, options = {}) {
     const root = options.root || document;
-    const enabled = settings?.replaceHeaderLogoEnabled !== false;
+    // ヘッダーの大学ロゴは設定で切替、停止画面の意匠画像は常に差し替える
+    const headerEnabled = settings?.replaceHeaderLogoEnabled !== false;
+    const stopEnabled = true;
+    const isEnabled = (kind) => (kind === "stop" ? stopEnabled : headerEnabled);
 
-    // 誤って置換済みの画像があれば先に戻す
+    // 差し替えた画像のうち「今は差し替えないべきもの」を元に戻す
     const replaced = [];
     if (root?.matches?.("img[data-unipa-logo-replaced='true']")) replaced.push(root);
     root?.querySelectorAll?.("img[data-unipa-logo-replaced='true']").forEach((img) => replaced.push(img));
     replaced.forEach((img) => {
-      if (!isLogoImage(img)) restore(img);
+      const kind = imageKind(img);
+      if (!kind || !isEnabled(kind)) restore(img);
     });
 
-    if (!enabled) {
-      replaced.forEach((img) => restore(img));
-      setHideFlag(false);
-      return;
-    }
-    setHideFlag(true);
+    setHideFlag(headerEnabled, "header");
+    setHideFlag(stopEnabled, "stop");
 
     collect(root).forEach((img) => {
       if (img.closest?.("[data-unipa-extension='true']")) return;
-      if (!isLogoImage(img)) return;
+      const kind = imageKind(img);
+      if (!kind) return;
+      if (!isEnabled(kind)) return;
       if (img.dataset?.unipaLogoReplaced === "true") return;
       if (!img.dataset?.unipaOriginalSrc) {
         img.dataset.unipaOriginalSrc = img.getAttribute("src") || img.src || "";
@@ -118,7 +128,7 @@
         img.dataset.unipaOriginalWidth = img.getAttribute("width") || "";
       }
       const originalSrc = img.dataset.unipaOriginalSrc || "";
-      const isStopLogo = STOP_LOGO_PATTERN.test(originalSrc);
+      const isStopLogo = kind === "stop";
       try {
         img.src = chrome.runtime.getURL(isStopLogo ? REPLACEMENT_ASSET.stop : REPLACEMENT_ASSET.default);
       } catch (_error) {

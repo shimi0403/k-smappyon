@@ -75,7 +75,7 @@
     currentSettings = writeSnapshot(settings);
     // 設定が確定したのでロゴ状態を反映 (無効なら元に戻し、隠しフラグも解除)
     namespace.headerLogo?.apply?.(currentSettings);
-    namespace.headerLogo?.setHideFlag?.(currentSettings.replaceHeaderLogoEnabled !== false);
+    namespace.headerLogo?.setHideFlag?.(currentSettings.replaceHeaderLogoEnabled !== false, "header");
     if (currentSettings.extensionEnabled === false) {
       stop();
     }
@@ -83,14 +83,15 @@
   }
 
   // 差し替え前の公式ロゴを隠す (data属性が划るまで不可視にする)。
-  // 隠すかどうかは html[data-unipa-logo-hide] で切り替える (設定OFF時は隠さない)。
+  // 隠すかどうかは html[data-unipa-logo-hide-header|stop] で切り替える (設定OFF時は隠さない)。
   function injectHideStyle() {
-    const selectors = namespace.headerLogo?.HIDE_CSS_SELECTORS || [];
-    if (!selectors.length || document.getElementById(STYLE_ID)) return;
+    const groups = namespace.headerLogo?.HIDE_CSS_SELECTORS || {};
+    if (!groups.header?.length || document.getElementById(STYLE_ID)) return;
     // 全セレクタに属性スコープを付ける (1つだけ付けると他は常時隠れる)
-    const scoped = selectors
-      .map((part) => `html[data-unipa-logo-hide="true"] ${part.trim()}`)
-      .join(", ");
+    const scoped = [
+      ...groups.header.map((part) => `html[data-unipa-logo-hide-header="true"] ${part.trim()}`),
+      ...groups.stop.map((part) => `html[data-unipa-logo-hide-stop="true"] ${part.trim()}`)
+    ].join(", ");
     const style = document.createElement("style");
     style.id = STYLE_ID;
     style.textContent = `${scoped} { visibility: hidden !important; }`;
@@ -118,7 +119,8 @@
     observer?.disconnect();
     observer = null;
     started = false;
-    namespace.headerLogo?.setHideFlag?.(false);
+    namespace.headerLogo?.setHideFlag?.(false, "header");
+    namespace.headerLogo?.setHideFlag?.(false, "stop");
     namespace.headerLogo?.restoreAll?.();
     document.getElementById("unipa-ksmappyon-settings-button")?.remove();
     namespace.courseColoring?.clearForeignCourseColors?.();
@@ -135,7 +137,9 @@
     started = true;
     injectHideStyle();
     // 差し替えが有効なら、描画前から公式ロゴを隠す (差し替え完了|data属性| で解除される)
-    namespace.headerLogo?.setHideFlag?.(currentSettings.replaceHeaderLogoEnabled !== false);
+    namespace.headerLogo?.setHideFlag?.(currentSettings.replaceHeaderLogoEnabled !== false, "header");
+    // 停止画面の意匠画像は設定と独立で常に差し替えるので、その隠しも最初から掛ける
+    namespace.headerLogo?.setHideFlag?.(true, "stop");
 
     observer = new MutationObserver((mutations) => {
       if (stopped) return;

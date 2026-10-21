@@ -100,11 +100,11 @@ async function openFakePortal({ init } = {}) {
 
 // ロゴが「一会でも」差し替え前/非表示で描画されたかを記録する (ちらつき検証用)。
 // 記録は init script から行い、ページがDOMDice{div>Parsesする前からの状態を拾う。
-async function trackLogoStates(page) {
-  await page.addInitScript(() => {
+async function trackLogoStates(page, id = "e2e-upex-logo") {
+  await page.addInitScript((targetId) => {
     window.__logoTrace = [];
     const record = () => {
-      const img = document.getElementById("e2e-upex-logo");
+      const img = document.getElementById(targetId);
       if (!img) return;
       const entry = {
         src: img.getAttribute("src") || "",
@@ -117,7 +117,7 @@ async function trackLogoStates(page) {
       }
     };
     new MutationObserver(record).observe(document, { childList: true, subtree: true, attributes: true });
-  });
+  }, id);
 }
 
 test("service worker が起動する", () => {
@@ -195,7 +195,7 @@ test("ロゴ差し替え: 公式ロゴを拡張画像へ (停止画面は添付�
   assert.equal(leaked.length, 0, `差し替え前の公式ロゴが可視状態になった: ${JSON.stringify(leaked)}`);
 });
 
-test("ロゴ差し替えOFF: 公式ロゴは差し替えず・隠しもしない (一瞬も消えない)", async (t) => {
+test("ロゴ差し替えOFF: ヘッダーロゴは差し替えず・隠しもしない (停止画面の画像は常に差し替え)", async (t) => {
   const saved = await storageGet("unipa.settings");
   t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
   await storageSet({ "unipa.settings": { ...(saved || {}), replaceHeaderLogoEnabled: false } });
@@ -203,23 +203,29 @@ test("ロゴ差し替えOFF: 公式ロゴは差し替えず・隠しもしない
   // (1枚目のページで拡張が設定スナップショットを保存する)
   const warmup = await openFakePortal();
   await warmup.close();
-  const page = await openFakePortal({ init: trackLogoStates });
+  const page = await openFakePortal({ init: (p) => trackLogoStates(p, "e2e-header-logo") });
   const state = await page.evaluate(() => {
-    const img = document.getElementById("e2e-upex-logo");
+    const header = document.getElementById("e2e-header-logo");
+    const stop = document.getElementById("e2e-upex-logo");
     return {
-      replaced: img?.dataset?.unipaLogoReplaced === "true",
-      src: img?.getAttribute("src") || "",
-      visible: img ? getComputedStyle(img).visibility : "",
+      headerReplaced: header?.dataset?.unipaLogoReplaced === "true",
+      headerSrc: header?.getAttribute("src") || "",
+      headerVisible: header ? getComputedStyle(header).visibility : "",
+      stopReplaced: stop?.dataset?.unipaLogoReplaced === "true",
+      stopSrc: stop?.getAttribute("src") || "",
       trace: window.__logoTrace || []
     };
   });
   await page.close();
-  assert.equal(state.replaced, false, "設定OFFなのにロゴが差し替えられている");
-  assert.ok(state.src.includes("upex-logo.gif"), `設定OFFなのに差し替え先が変わっている: ${state.src}`);
-  assert.equal(state.visible, "visible", "設定OFFなのにロゴが非表示のまま (隠しCSSが解除されていない)");
-  // OFF設定では「一会でも」差し替え/非表示にならない (早期適用の取り下げ確認)
+  assert.equal(state.headerReplaced, false, "設定OFFなのにヘッダーロゴが差し替えられている");
+  assert.ok(state.headerSrc.includes("upLogo.png"), `設定OFFなのにヘッダーロゴのsrcが変わっている: ${state.headerSrc}`);
+  assert.equal(state.headerVisible, "visible", "設定OFFなのにヘッダーロゴが非表示のまま (隠しCSSが解除されていない)");
+  // 停止画面の意匠画像は設定と独立で常に差し替える
+  assert.equal(state.stopReplaced, true, "停止画面の画像が差し替えられていない");
+  assert.ok(state.stopSrc.includes("k-smappyonheader.png"), `停止画面の差し替え先が不正: ${state.stopSrc}`);
+  // OFF設定ではヘッダーロゴが「一会でも」差し替え/非表示にならない
   const touched = state.trace.filter((entry) => entry.replaced === true || entry.hidden === true);
-  assert.equal(touched.length, 0, `設定OFFなのにロゴが差し替え/非表示になった: ${JSON.stringify(touched)}`);
+  assert.equal(touched.length, 0, `設定OFFなのにヘッダーロゴが差し替え/非表示になった: ${JSON.stringify(touched)}`);
 });
 
 test("早期適用: 動的に追加された科目行が即座に色付けされる (待ち時間なし)", async () => {
