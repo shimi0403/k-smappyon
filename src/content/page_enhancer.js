@@ -1357,6 +1357,8 @@
       applyHeaderLogoReplacement(currentSettings);
       applyFunctionHeaderVisibility();
       ensureMaintenanceBanner();
+      // 実settingsを早期適用側へ同期 (古いスナップショットでの再差し替えを防ぐ)
+      namespace.earlyUx?.updateSettings?.(currentSettings);
     } finally {
       applying = false;
       observeDocument();

@@ -28,6 +28,14 @@
     return false;
   }
 
+  // 差し替え中だけ公式画像を隠す (無効時は隠さない)。
+  function setHideFlag(enabled) {
+    const html = document.documentElement;
+    if (!html?.dataset) return;
+    if (enabled) html.dataset.unipaLogoHide = "true";
+    else delete html.dataset.unipaLogoHide;
+  }
+
   function restore(img) {
     if (!img) return;
     if (img.dataset?.unipaOriginalSrc) img.setAttribute("src", img.dataset.unipaOriginalSrc);
@@ -68,8 +76,10 @@
 
     if (!enabled) {
       replaced.forEach((img) => restore(img));
+      setHideFlag(false);
       return;
     }
+    setHideFlag(true);
 
     collect(root).forEach((img) => {
       if (img.closest?.("[data-unipa-extension='true']")) return;
@@ -98,6 +108,6 @@
     });
   }
 
-  namespace.headerLogo = { apply, isLogoImage, restore, LOGO_SELECTOR, HIDE_CSS_SELECTOR };
+  namespace.headerLogo = { apply, isLogoImage, restore, setHideFlag, LOGO_SELECTOR, HIDE_CSS_SELECTOR };
   globalThis.UnipaExt = namespace;
 })();

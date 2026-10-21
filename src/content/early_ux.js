@@ -44,13 +44,28 @@
     }
   }
 
+  // idle の適用 (page_enhancer) が実settingsを確定したら早期側へ同期する。
+  // これにより「設定をOFFにした直後」も早期適用が古い値で再差し替えしない。
+  function updateSettings(settings) {
+    writeSnapshot(settings);
+    currentSettings = readSnapshot();
+    namespace.headerLogo?.setHideFlag?.(currentSettings.replaceHeaderLogoEnabled !== false);
+    return currentSettings;
+  }
+
   // 差し替え前の公式ロゴを隠す (data属性が划るまで不可視にする)。
+  // 隠すかどうかは html[data-unipa-logo-hide] で切り替える (設定OFF時は隠さない)。
   function injectHideStyle() {
     const selector = namespace.headerLogo?.HIDE_CSS_SELECTOR;
     if (!selector || document.getElementById(STYLE_ID)) return;
+    // 全セレクタに属性スコープを付ける (1つだけ付けると他は常時隠れる)
+    const scoped = selector
+      .split(",")
+      .map((part) => `html[data-unipa-logo-hide="true"] ${part.trim()}`)
+      .join(", ");
     const style = document.createElement("style");
     style.id = STYLE_ID;
-    style.textContent = `${selector} { visibility: hidden !important; }`;
+    style.textContent = `${scoped} { visibility: hidden !important; }`;
     (document.head || document.documentElement)?.appendChild(style);
   }
 
@@ -75,6 +90,8 @@
     currentSettings = readSnapshot();
     if (currentSettings.extensionEnabled === false) return;
     injectHideStyle();
+    // 差し替えが有効なら、描画前から公式ロゴを隠す (差し替え完了|data属性| で解除される)
+    namespace.headerLogo?.setHideFlag?.(currentSettings.replaceHeaderLogoEnabled !== false);
 
     const observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
@@ -106,7 +123,7 @@
     document.addEventListener("DOMContentLoaded", applyAll, { once: true });
   }
 
-  namespace.earlyUx = { start, writeSnapshot, readSnapshot, SETTINGS_KEY };
+  namespace.earlyUx = { start, writeSnapshot, readSnapshot, updateSettings, SETTINGS_KEY };
   globalThis.UnipaExt = namespace;
 
   // document_start で即座に開始する (DOMが無い環境では開始しない)

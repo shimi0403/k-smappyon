@@ -30,7 +30,7 @@ let context;
 let sw;
 // テストは偽ページで実データを書くため、プロファイルの実データを退避して復元する
 // (このプロファイルは実サイト検証にも使うため、偽の課題を残さない)。
-const MANAGED_KEYS = ["unipa.deadline.entries", "unipa.bulletin.entries", "submittedCache", "ksmappyon.update.notice"];
+const MANAGED_KEYS = ["unipa.deadline.entries", "unipa.bulletin.entries", "submittedCache", "ksmappyon.update.notice", "unipa.settings"];
 let managedSnapshot = null;
 
 before(async () => {
@@ -113,6 +113,25 @@ test("content script が注入され、モダンUIがマットに効く", async 
   assert.ok(state.logoSrc.startsWith("chrome-extension://") && state.logoSrc.includes("upLogo.png"), `差し替え後のsrcが不正: ${state.logoSrc}`);
   assert.equal(state.logoHidden, "visible", "差し替え済みロゴが非表示のまま (隠しCSSが解除されていない)");
   assert.equal(state.settingsButton, true, "ヘッダーに設定ボタンが挿入されていない");
+});
+
+test("ロゴ差し替えOFF: 公式ロゴは差し替えず・隠しもしない", async () => {
+  const saved = await storageGet("unipa.settings");
+  await storageSet({ "unipa.settings": { ...(saved || {}), replaceHeaderLogoEnabled: false } });
+  const page = await openFakePortal();
+  const state = await page.evaluate(() => {
+    const img = document.getElementById("e2e-upex-logo");
+    return {
+      replaced: img?.dataset?.unipaLogoReplaced === "true",
+      src: img?.getAttribute("src") || "",
+      visible: img ? getComputedStyle(img).visibility : ""
+    };
+  });
+  await page.close();
+  await storageSet({ "unipa.settings": saved || {} });
+  assert.equal(state.replaced, false, "設定OFFなのにロゴが差し替えられている");
+  assert.ok(state.src.includes("upex-logo.gif"), `設定OFFなのに差し替え先が変わっている: ${state.src}`);
+  assert.equal(state.visible, "visible", "設定OFFなのにロゴが非表示のまま (隠しCSSが解除されていない)");
 });
 
 test("早期適用: 動的に追加された科目行が即座に色付けされる (待ち時間なし)", async () => {
