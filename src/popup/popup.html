@@ -73,6 +73,11 @@
 <label class="toggle-row"><span><strong>完了履歴</strong></span><input id="dashboardShowSubmitted" type="checkbox"/></label>
 </div>
 </details>
+<details class="settings-section" open=""><summary>外観</summary>
+<p class="help-text section-intro">拡張機能が追加するUI (ダッシュボード・各種バナー) の見た目を切り替えます。K-SMAPY本体の画面は変わりません。</p>
+<label class="toggle-row"><span><strong>モダンUI (Material 3風)</strong><small>角丸・影・配色をFlutter風のデザインに統一</small></span><input id="modernUiEnabled" type="checkbox"/></label>
+<label class="field-row"><span>テーマの色</span><select id="themeMode"><option value="system">OS設定に合わせる</option><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
+</details>
 </section>
 <section aria-labelledby="tab-profile" class="tab-panel" data-popup-panel="profile" hidden="" id="panel-profile" role="tabpanel">
 <details class="settings-section" open=""><summary>科目の目印</summary>
@@ -191,6 +196,7 @@
 </div>
 <script src="../shared/constants.js"></script>
 <script src="../shared/utils.js"></script>
+<script src="../shared/theme_utils.js"></script>
 <script src="popup.js"></script>
 </body>
 </html>

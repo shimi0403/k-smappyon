@@ -41,6 +41,14 @@
     document.body.classList.toggle("is-extension-disabled", !loadedExtensionEnabled);
   }
 
+  // popup自身にもテーマ属性を付与 (popup.cssのmodernスコープ用)
+  function applyPopupTheme(settings) {
+    const themeUtils = globalThis.UnipaExt?.themeUtils;
+    if (!themeUtils || !document.body) return;
+    const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
+    themeUtils.applyThemeAttributes(document.body, settings, prefersDark);
+  }
+
   function isFullPageView() {
     return new URLSearchParams(location.search).get("view") === "full" || window.matchMedia("(min-width: 860px)").matches;
   }
@@ -133,6 +141,7 @@
     current.uiScale = clampNumber(current.uiScale, 75, 115, defaults.uiScale);
     await chrome.storage.local.set({ [SETTINGS_KEY]: current });
     renderExtensionState(current.extensionEnabled !== false);
+    applyPopupTheme(current);
     await notifySettingsChanged();
     setMessage(current.extensionEnabled === false ? "k-smappyonをOFFにしました" : "設定を保存しました");
     if (wasSmart !== smartMode) {
@@ -165,6 +174,7 @@
       input.addEventListener(eventName, queueSave);
     });
     renderExtensionState(settings.extensionEnabled !== false);
+    applyPopupTheme(settings);
   }
 
   function downloadJson(filename, value) {
