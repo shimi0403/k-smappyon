@@ -427,22 +427,9 @@ body[data-unipa-theme="modern"] {
   --m3-radius-lg: 16px;
   --m3-radius-full: 999px;
   --m3-state-hover: rgba(41, 83, 126, 0.08);
-}
-
-body[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] {
-  --bg: #12141a;
-  --surface: #1b1e25;
-  --surface-soft: #23262e;
-  --text: #e4e2e9;
-  --muted: #aeb0b8;
-  --line: #3d4049;
-  --line-strong: #64666e;
-  --primary: #a6c8ff;
-  --success: #7fd894;
-  --warning-soft: #574510;
-  --danger: #ffb4ab;
-  --danger-soft: #6d1109;
-  color-scheme: dark;
+  /* 等幅フォント (ASCII=Cascadia/Consolas, CJK=MS Gothic)。letter-spacingは触らない */
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, "MS Gothic", "Noto Sans Mono", monospace;
+  font-family: var(--font-mono);
 }
 
 body[data-unipa-theme="modern"] .hero {
