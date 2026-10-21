@@ -17,7 +17,7 @@ const FAKE_PORTAL = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
     <p>第4回小テスト 2099/11/05 23:59</p>
   </div>
 </div></div>
-<div data-unipa-extension="true"><button class="unipa-button" id="e2e-button" type="button">ボタン</button><span class="unipa-tab is-active" id="e2e-tab">タブ</span></div>
+<div data-unipa-extension="true"><button class="unipa-button" id="e2e-button" type="button">ボタン</button><button class="unipa-button is-primary" id="e2e-button-primary" type="button">主ボタン</button><span class="unipa-tab is-active" id="e2e-tab">タブ</span></div>
 <article class="unipa-task-card" id="e2e-task"><h4 class="unipa-task-card__title">課題</h4></article>
 <div class="unipa-dashboard" id="e2e-surface"></div>
 <button class="ui-button" id="e2e-ui-button" type="button">公式ボタン</button>
@@ -121,17 +121,20 @@ test("既定はライトのみ: mode属性なし・面は自前light・フォン
 
 test("Dark Reader互換: DR検出で自前pin色を解放し、外部CSSの色が勝つ (形は残る)", async () => {
   const page = await openFakePortal();
-  // fake Dark Reader: style.darkreader を head に注入 (watcher はこれを検出して data-unipa-darkreader を立てる)
+  // fake Dark Reader: style.darkreader を head に注入 (watcher はこれを検出して data-unipa-darkreader を立てる)。
+  // is-primary は外して置く → DR下で primary の面が透明になるのは unpin block の効能の証明になる
+  // (unpin が無いと自前 pin の rgb(41,83,126) / app.css の旧色が復活する)。
   await page.evaluate(() => {
     const style = document.createElement("style");
     style.className = "darkreader";
-    style.textContent = `html:not(#darkreader) body .unipa-button { background: magenta !important; border-radius: 0; } html:not(#darkreader) body #e2e-surface { background: #2b2d42 !important; }`;
+    style.textContent = `html:not(#darkreader) body .unipa-button:not(.is-primary) { background: magenta !important; border-radius: 0; } html:not(#darkreader) body #e2e-surface { background: #2b2d42 !important; }`;
     document.head.appendChild(style);
   });
   await page.waitForFunction(() => document.documentElement.dataset.unipaDarkreader === "true", null, { timeout: 5000 });
   const state = await page.evaluate(() => ({
     buttonBg: getComputedStyle(document.getElementById("e2e-button")).backgroundColor,
     buttonRadius: getComputedStyle(document.getElementById("e2e-button")).borderTopLeftRadius,
+    primaryBg: getComputedStyle(document.getElementById("e2e-button-primary")).backgroundColor,
     surface: getComputedStyle(document.getElementById("e2e-surface")).backgroundColor
   }));
   // 撤去すると即座にライトへ戻る
@@ -140,13 +143,18 @@ test("Dark Reader互換: DR検出で自前pin色を解放し、外部CSSの色�
   });
   await page.waitForFunction(() => !("unipaDarkreader" in document.documentElement.dataset), null, { timeout: 5000 });
   const restored = await page.evaluate(() => ({
-    surface: getComputedStyle(document.getElementById("e2e-surface")).backgroundColor
+    surface: getComputedStyle(document.getElementById("e2e-surface")).backgroundColor,
+    primaryBg: getComputedStyle(document.getElementById("e2e-button-primary")).backgroundColor,
+    buttonRadius: getComputedStyle(document.getElementById("e2e-button")).borderTopLeftRadius
   }));
   await page.close();
   assert.equal(state.buttonRadius, "999px", "形 (radius) が Dark Reader 相当のCSSに負けた");
   assert.equal(state.buttonBg, "rgb(255, 0, 255)", "自部品の色がDark Reader相当のCSSで上書きできていない");
   assert.equal(state.surface, "rgb(43, 45, 66)", "dashboard面がDark Reader相当のCSSで上書きできていない");
+  assert.equal(state.primaryBg, "rgba(0, 0, 0, 0)", "DR下で primary pin が解放されていない (unpin blockが効いていない)");
   assert.equal(restored.surface, "rgb(253, 251, 255)", "Dark Reader 撤去後に自前lightに戻っていない");
+  assert.equal(restored.primaryBg, "rgb(41, 83, 126)", "Dark Reader 撤去後に primary ボタンの自前色へ戻っていない");
+  assert.equal(restored.buttonRadius, "999px", "Dark Reader 撤去後に radius が復元していない");
 });
 
 test("課題取得: badge経路 + fallback行 + 類似重複の統合 (テストは収集しない)", async () => {

@@ -61,9 +61,11 @@ html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-button, .unipa-text-
   border-radius: 999px !important;
 }
 
-/* 角丸カードは左右の枠も必要 (legacy は左右枠なしの帯表示) */
+/* 角丸カードは左右の枠も必要 (legacy は左右枠なしの帯表示)。
+   border-color は色扱い → ここでは pin しない (:where のトークン群が供給し、DR が上書き可) */
 html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-dashboard, .unipa-dashboard-section.unipa-accordion-section[open]) {
-  border: 1px solid var(--unipa-line) !important;
+  border-width: 1px !important;
+  border-style: solid !important;
 }
 
 /* ---- app.css の固定色 (従来見た目) をトークンへ置換。!important なし (Dark Reader が上書き可)。
@@ -105,8 +107,11 @@ html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-row-card, .unipa-tas
   background: color-mix(in srgb, var(--unipa-primary) 8%, var(--unipa-surface));
 }
 
-/* ---- マット: 影・発光・ガラス効果を消す (公式に影があっても消す。これは色ではないので !important) ---- */
-html.unipa-ext-active[data-unipa-theme="modern"] :is(.unipa-update-wizard, #unipa-material-group-dialog) {
+/* ---- マット: 影・発光・ガラス効果を消す (公式に影があっても消す。これは色ではないので !important) ----
+   dialog は :where() で id を詳細度から除く (app.css 側の #id 指定は通常宣言なので、
+   (0,2,1)+!important で足りる。unpin 側も同じ詳細度落ちで DR に譲れる) ---- */
+html.unipa-ext-active[data-unipa-theme="modern"] .unipa-update-wizard,
+html.unipa-ext-active[data-unipa-theme="modern"] :where(#unipa-material-group-dialog) {
   border-color: var(--unipa-line) !important;
   background: var(--unipa-surface-raised) !important;
   color: var(--unipa-text) !important;
@@ -170,8 +175,7 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] :
   .unipa-button:hover, .unipa-button.is-primary, .unipa-button.is-primary:hover,
   .unipa-text-button, .unipa-icon-button,
   .unipa-filter-button, .unipa-filter-button.is-active, .unipa-filter-button:hover,
-  .unipa-update-wizard__button, .unipa-tab, .unipa-tab.is-active,
-  .unipa-update-wizard, #unipa-material-group-dialog) {
+  .unipa-update-wizard__button, .unipa-tab, .unipa-tab.is-active) {
   background: unset !important;
   color: unset !important;
   border-color: unset !important;
@@ -183,6 +187,14 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] .
   border-color: unset !important;
 }
 
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] .unipa-update-wizard,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] :where(#unipa-material-group-dialog) {
+  background: unset !important;
+  color: unset !important;
+  border-color: unset !important;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] details.unipa-accordion-section:not([open]) > .unipa-accordion-summary,
 html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] :is(.unipa-accordion-section > .unipa-accordion-summary) {
   background: unset !important;
   color: unset !important;
