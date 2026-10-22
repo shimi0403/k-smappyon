@@ -14,14 +14,8 @@
   color-scheme: light;
 }
 
-/* 公式K-SMAPYIIと同じフォント (unipa_pc + Yu Gothic) */
-@font-face {
-  font-family: "unipa_pc";
-  src: url("fonts/unipa_pc.woff2") format("woff2");
-  font-style: normal;
-  font-weight: normal;
-}
-
+/* 公式K-SMAPYIIと同じフォント指定。Webフォントは同梱せず、
+   無ければYu Gothic等へフォールバックさせる */
 * { box-sizing: border-box; }
 
 html,
@@ -276,7 +270,7 @@ select { max-width: 150px; padding: 6px 8px; }
 }
 .brand-logo {
   display: block;
-  height: 26px;
+  height: 30px;
   width: auto;
 }
 .brand--simple > strong {
