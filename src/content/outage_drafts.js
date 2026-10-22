@@ -127,7 +127,6 @@
     banner.id = BANNER_ID;
     banner.dataset.unipaExtension = "true";
     banner.setAttribute("role", "status");
-    banner.style.cssText = "position:sticky;top:0;z-index:1200;padding:8px 12px;text-align:center;font-size:12px;font-weight:700;background:var(--unipa-warning-soft, #fef6ec);border-bottom:2px solid var(--unipa-warning, #e17009);";
     const target = document.querySelector("#funcContent") || document.body;
     target?.prepend(banner);
     return banner;
@@ -220,25 +219,25 @@
       overlay.dataset.unipaExtension = "true";
       overlay.setAttribute("role", "dialog");
       overlay.setAttribute("aria-modal", "true");
-      overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.4);";
+      overlay.className = "unipa-outage-overlay";
       const box = document.createElement("div");
-      box.style.cssText = "max-width:min(440px,calc(100vw - 48px));padding:20px;border-radius:12px;background:var(--unipa-surface-raised, #fff);color:var(--unipa-text, #222);font-size:14px;line-height:1.6;";
+      box.className = "unipa-outage-dialog";
       const title = document.createElement("p");
-      title.style.cssText = "margin:0 0 8px;font-weight:800;";
+      title.className = "unipa-outage-dialog-title";
       title.textContent = "サービスが復旧しました";
       const body = document.createElement("p");
-      body.style.cssText = "margin:0 0 16px;";
+      body.className = "unipa-outage-dialog-body";
       body.textContent = `下書き「${entry.title || "無題"}」を自動提出しますか？`;
       const actions = document.createElement("div");
-      actions.style.cssText = "display:flex;gap:8px;justify-content:flex-end;";
+      actions.className = "unipa-outage-dialog-actions";
       const okButton = document.createElement("button");
       okButton.type = "button";
+      okButton.className = "unipa-outage-button is-primary";
       okButton.textContent = "提出する";
-      okButton.style.cssText = "padding:8px 16px;border:0;border-radius:8px;background:var(--unipa-primary, #005882);color:var(--unipa-on-primary, #fff);font-weight:700;cursor:pointer;";
       const cancelButton = document.createElement("button");
       cancelButton.type = "button";
+      cancelButton.className = "unipa-outage-button";
       cancelButton.textContent = "後で手動提出";
-      cancelButton.style.cssText = "padding:8px 16px;border:1px solid var(--unipa-line-strong, #999);border-radius:8px;background:var(--unipa-surface-raised, #fff);color:var(--unipa-text, #222);cursor:pointer;";
       const done = (value) => {
         overlay.remove();
         resolve(value);
@@ -326,13 +325,14 @@
     }, true);
   }
 
-  function showToast(message) {    let toast = document.getElementById("unipa-outage-draft-toast");
+  function showToast(message) {
+    let toast = document.getElementById("unipa-outage-draft-toast");
     if (!toast) {
       toast = document.createElement("div");
       toast.id = "unipa-outage-draft-toast";
       toast.dataset.unipaExtension = "true";
       toast.setAttribute("role", "status");
-      toast.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;max-width:min(520px,calc(100vw - 32px));padding:10px 16px;border-radius:999px;background:var(--unipa-primary, #005882);color:var(--unipa-on-primary, #fff);font-size:13px;";
+      toast.style.display = "none";
       document.body?.appendChild(toast);
     }
     toast.textContent = message;
@@ -547,29 +547,29 @@
     overlay.id = "unipa-outage-paste-confirm";
     overlay.dataset.unipaExtension = "true";
     overlay.setAttribute("role", "dialog");
-    overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.4);";
+    overlay.className = "unipa-outage-overlay";
     const box = document.createElement("div");
-    box.style.cssText = "max-width:min(520px,calc(100vw - 48px));padding:20px;border-radius:12px;background:var(--unipa-surface-raised, #fff);color:var(--unipa-text, #222);font-size:14px;line-height:1.6;";
+    box.className = "unipa-outage-dialog";
     const title = document.createElement("p");
-    title.style.cssText = "margin:0 0 8px;font-weight:800;";
+    title.className = "unipa-outage-dialog-title";
     title.textContent = "起案を貼り付けますか";
     const body = document.createElement("p");
-    body.style.cssText = "margin:0 0 8px;";
+    body.className = "unipa-outage-dialog-body";
     body.textContent = `「${draft.title || "無題"}」の内容は以下の通りです。`;
     const area = document.createElement("textarea");
     area.readOnly = true;
     area.value = draft.text || "";
-    area.style.cssText = "width:100%;min-height:120px;box-sizing:border-box;padding:8px;border:1px solid var(--unipa-line-strong, #999);border-radius:8px;font-size:13px;";
+    area.className = "unipa-outage-dialog-field";
     const actions = document.createElement("div");
-    actions.style.cssText = "display:flex;gap:8px;justify-content:flex-end;margin-top:12px;";
+    actions.className = "unipa-outage-dialog-actions";
     const okButton = document.createElement("button");
     okButton.type = "button";
+    okButton.className = "unipa-outage-button is-primary";
     okButton.textContent = "貼り付ける";
-    okButton.style.cssText = "padding:8px 16px;border:0;border-radius:8px;background:var(--unipa-primary, #005882);color:var(--unipa-on-primary, #fff);font-weight:700;cursor:pointer;";
     const cancelButton = document.createElement("button");
     cancelButton.type = "button";
+    cancelButton.className = "unipa-outage-button";
     cancelButton.textContent = "やめる";
-    cancelButton.style.cssText = "padding:8px 16px;border:1px solid var(--unipa-line-strong, #999);border-radius:8px;background:var(--unipa-surface-raised, #fff);color:var(--unipa-text, #222);cursor:pointer;";
     okButton.addEventListener("click", () => {
       overlay.remove();
       if (!document.contains(field) || String(fieldValue(field) || "").trim()) {
@@ -603,8 +603,8 @@
       button.type = "button";
       button.dataset.unipaPaste = draft.itemId;
       button.dataset.unipaExtension = "true";
+      button.className = "unipa-outage-paste";
       button.textContent = "起案を貼り付け";
-      button.style.cssText = "margin-top:4px;padding:4px 12px;border:1px solid var(--unipa-primary, #005882);border-radius:8px;background:var(--unipa-primary-soft, #e8f4f8);color:var(--unipa-primary, #005882);font-size:12px;cursor:pointer;";
       button.addEventListener("click", () => {
         showPasteConfirm(draft, field);
       });
@@ -739,38 +739,44 @@
     function memoArea(item, questionIndex, questionText, placeholder) {
       const key = draftKey(item.itemId, questionIndex);
       const area = document.createElement("textarea");
+      area.className = "unipa-outage-area";
       area.dataset.draftKey = key;
       area.placeholder = placeholder || "ここに入力（端末に自動保存）";
       area.value = draftByKey.get(key)?.text || "";
-      area.style.cssText = "width:100%;min-height:64px;box-sizing:border-box;padding:8px;border:1px solid var(--unipa-line-strong, #999);border-radius:8px;font-size:13px;";
       const status = document.createElement("p");
-      status.style.cssText = "margin:4px 0 0;color:var(--unipa-success, #0a7);font-size:12px;";
+      status.className = "unipa-outage-status";
       if (area.value) status.textContent = "保存済み";
       let timer = null;
       area.addEventListener("input", () => {
         status.textContent = "保存中…";
+        status.className = "unipa-outage-status is-pending";
         clearTimeout(timer);
         timer = setTimeout(() => {
           saveMaintenanceDraft(item, questionIndex, area.value).then(() => {
             status.textContent = area.value.trim() ? "保存済み" : "";
-          }).catch(() => { status.textContent = "保存失敗"; });
+            status.className = "unipa-outage-status";
+          }).catch(() => {
+            status.textContent = "保存失敗";
+            status.className = "unipa-outage-status is-failed";
+          });
         }, 800);
       });
       const removeButton = document.createElement("button");
       removeButton.type = "button";
+      removeButton.className = "unipa-outage-remove";
       removeButton.textContent = "起案を削除";
-      removeButton.style.cssText = "margin-top:6px;padding:4px 12px;border:1px solid var(--unipa-line-strong, #999);border-radius:8px;background:var(--unipa-surface-raised, #fff);color:var(--unipa-text, #222);cursor:pointer;font-size:12px;";
       removeButton.addEventListener("click", () => {
         removeMaintenanceDrafts((draft) => (draft.key || draft.itemId) === key).then(() => {
           area.value = "";
           status.textContent = "";
+          status.className = "unipa-outage-status";
         }).catch(() => null);
       });
       const wrap = document.createElement("div");
-      wrap.style.cssText = "margin:0 0 8px;";
+      wrap.className = "unipa-outage-memo";
       if (questionText) {
         const question = document.createElement("p");
-        question.style.cssText = "margin:0 0 4px;font-weight:700;font-size:12px;";
+        question.className = "unipa-outage-question";
         question.textContent = questionText;
         wrap.append(question);
       }
@@ -781,36 +787,35 @@
     const panel = document.createElement("section");
     panel.id = MAINT_PANEL_ID;
     panel.dataset.unipaExtension = "true";
-    panel.style.cssText = "max-width:720px;margin:16px auto;padding:16px;border:2px solid var(--unipa-primary, #005882);border-radius:12px;background:var(--unipa-surface-raised, #fff);color:var(--unipa-text, #222);font-size:13px;line-height:1.6;";
     const heading = document.createElement("h2");
-    heading.style.cssText = "margin:0 0 4px;font-size:15px;";
+    heading.className = "unipa-outage-heading";
     heading.textContent = deadEnd ? "操作無効画面での起案メモ" : "停止中の起案メモ";
     const intro = document.createElement("p");
-    intro.style.cssText = "margin:0 0 12px;color:var(--unipa-text-muted, #444);";
+    intro.className = "unipa-outage-intro";
     intro.textContent = deadEnd
       ? "この画面は操作できませんが、ここでの入力は端末に保存され、課題・回答画面で自動復元します（テキストのみ）。"
       : "サーバー停止中のため送信できません。ここでの入力は端末に保存され、復旧後に課題・回答画面で自動復元します（テキストのみ）。";
     panel.append(heading, intro);
     if (!items.length) {
       const empty = document.createElement("p");
-      empty.style.cssText = "margin:0;color:var(--unipa-text-muted, #444);";
+      empty.className = "unipa-outage-empty";
       empty.textContent = "未提出・未回答のキャッシュがありません。事前に各画面を開いて一覧を読み込んでください。";
       panel.append(empty);
     }
     items.forEach((item) => {
       const block = document.createElement("div");
-      block.style.cssText = "margin:0 0 12px;padding:10px;border:1px solid var(--unipa-line, #ccc);border-radius:8px;";
+      block.className = "unipa-outage-item";
       const title = document.createElement("p");
-      title.style.cssText = "margin:0 0 2px;font-weight:700;";
+      title.className = "unipa-outage-item-title";
       title.textContent = `【${item.type}】${item.title}`;
       const meta = document.createElement("p");
-      meta.style.cssText = "margin:0 0 6px;color:var(--unipa-text-muted, #555);font-size:12px;";
+      meta.className = "unipa-outage-meta";
       meta.textContent = [item.lessonName, item.date, item.requiresFile ? "ファイル提出あり（自動提出対象外）" : "", item.basis ? `推定：${item.basis}` : ""].filter(Boolean).join(" / ");
       block.append(title, meta);
       const questions = item.type === "アンケート" && Array.isArray(item.questions) ? item.questions : [];
       if (questions.length) {
         const note = document.createElement("p");
-        note.style.cssText = "margin:0 0 8px;color:var(--unipa-text-muted, #555);font-size:12px;";
+        note.className = "unipa-outage-note";
         note.textContent = `設問 ${questions.length}件（回答画面の取得分）。設問ごとに入力してください。`;
         block.append(note);
         questions.forEach((question, index) => {

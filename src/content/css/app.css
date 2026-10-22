@@ -1404,3 +1404,237 @@ html.unipa-ext-active #portalSupport li.ui-datalist-item[data-unipa-extension="t
 html.unipa-ext-active #portalSupport li.ui-datalist-item[data-unipa-extension="true"] .signPortal.unipa-kind-questionnaire {
   box-shadow: inset 0 0 0 2px #c79a00 !important;
 }
+
+
+/* ===== 停止中の起案メモ (メンテナンスの課題入力) — Material 3 自前UI =====
+   停止画面・操作無効画面は公式の外装が無いため、legacy/modern を問わず
+   Material 3 仕様で描く。配色はトークンに従う (現行テーマが持つ色を使う)。
+   「形」(radius) 方だけ app.css の全体 square 規定に !important で勝つ。
+   「色」は重要マークを付けない → Dark Reader 有効時は DR の配色に譲る。 */
+
+/* --- 起案パネル --- */
+html.unipa-ext-active #unipa-maintenance-draft-panel {
+  width: min(720px, calc(100% - 32px));
+  margin: 16px auto;
+  padding: 20px;
+  border: 1px solid color-mix(in srgb, var(--unipa-primary) 24%, var(--unipa-line));
+  border-radius: 20px !important;
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-text);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-heading {
+  margin: 0 0 6px !important;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-intro,
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-meta,
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-note,
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-empty {
+  margin: 0 !important;
+  color: var(--unipa-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-intro { margin: 0 0 14px !important; }
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-item {
+  margin: 0 0 12px !important;
+  padding: 14px;
+  border: 1px solid var(--unipa-line);
+  border-radius: 12px !important;
+  background: var(--unipa-surface-soft);
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-item-title {
+  margin: 0 0 2px !important;
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-question {
+  margin: 10px 0 4px !important;
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-memo { margin: 8px 0 0 !important; }
+
+html.unipa-ext-active #unipa-maintenance-draft-panel textarea.unipa-outage-area {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 10px 12px !important;
+  border: 1px solid var(--unipa-line);
+  border-radius: 12px !important;
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-text);
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel textarea.unipa-outage-area:focus {
+  border-color: var(--unipa-primary);
+  outline: none;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-status {
+  margin: 4px 0 0 !important;
+  font-size: 11px;
+  color: var(--unipa-success);
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-status.is-pending { color: var(--unipa-text-muted); }
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-status.is-failed { color: var(--unipa-danger); font-weight: 700; }
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-remove {
+  margin-top: 8px;
+  padding: 6px 14px;
+  border: 1px solid var(--unipa-line-strong);
+  border-radius: 999px !important;
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-danger);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-remove:hover {
+  background: var(--unipa-danger-soft);
+}
+
+/* --- 貼り付けボタン (回答画面の欄の横) --- */
+html.unipa-ext-active [data-unipa-paste] {
+  margin-top: 4px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px !important;
+  background: var(--unipa-primary-soft);
+  color: var(--unipa-on-primary-soft);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* --- 確認ダイアログ (自動提出 / 貼り付け) --- */
+html.unipa-ext-active .unipa-outage-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+html.unipa-ext-active .unipa-outage-dialog {
+  box-sizing: border-box;
+  width: min(440px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 24px !important;
+  border: 1px solid var(--unipa-line);
+  border-radius: 24px !important;
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-text);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+html.unipa-ext-active #unipa-outage-paste-confirm .unipa-outage-dialog {
+  width: min(520px, 100%);
+}
+
+html.unipa-ext-active .unipa-outage-dialog-title {
+  margin: 0 0 8px !important;
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active .unipa-outage-dialog-body {
+  margin: 0 0 12px !important;
+  color: var(--unipa-text-muted);
+}
+
+html.unipa-ext-active .unipa-outage-dialog-field {
+  display: block;
+  width: 100%;
+  min-height: 120px;
+  box-sizing: border-box;
+  padding: 10px 12px !important;
+  border: 1px solid var(--unipa-line);
+  border-radius: 12px !important;
+  background: var(--unipa-surface-soft);
+  color: var(--unipa-text);
+  font-size: 13px;
+  resize: vertical;
+}
+
+html.unipa-ext-active .unipa-outage-dialog-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+html.unipa-ext-active .unipa-outage-button {
+  padding: 9px 18px;
+  border: 1px solid color-mix(in srgb, var(--unipa-line-strong) 72%, transparent);
+  border-radius: 999px !important;
+  background: transparent;
+  color: var(--unipa-primary);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+html.unipa-ext-active .unipa-outage-button:hover { background: var(--unipa-state-hover); }
+
+html.unipa-ext-active .unipa-outage-button.is-primary {
+  border-color: var(--unipa-primary);
+  background: var(--unipa-primary);
+  color: var(--unipa-on-primary);
+}
+
+/* --- 下書き保存バナー / トースト --- */
+html.unipa-ext-active #unipa-outage-draft-banner {
+  position: sticky !important;
+  top: 0;
+  z-index: 1200;
+  padding: 8px 12px !important;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.6;
+  background: var(--unipa-warning-soft);
+  color: var(--unipa-warning) !important;
+  border-bottom: 2px solid color-mix(in srgb, var(--unipa-warning) 55%, transparent);
+}
+
+html.unipa-ext-active #unipa-outage-draft-toast {
+  position: fixed !important;
+  left: 50% !important;
+  bottom: 24px !important;
+  transform: translateX(-50%) !important;
+  z-index: 2147483647;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 12px 20px;
+  border-radius: 999px !important;
+  background: var(--unipa-inverse-bg, #333333);
+  color: var(--unipa-inverse-text, #ffffff);
+  font-size: 13px;
+  line-height: 1.5;
+}
