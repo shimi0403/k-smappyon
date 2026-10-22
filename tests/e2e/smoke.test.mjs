@@ -535,11 +535,21 @@ test("更新案内: 版が変わるとページ内に出て、「後で」で現
   assert.ok((await notes.locator("#releaseFeatures li").count()) > 0, "新機能が表示されない");
   await page.getByRole("button", { name: "閉じる" }).first().click();
   await overlay.waitFor({ state: "detached", timeout: 5000 });
+  // 更新履歴を開いたらトーストは隠れる (記録は更新履歴側で消える)
+  await page.locator("#unipa-update-notice").waitFor({ state: "detached", timeout: 5000 });
+  await page.close();
+});
+
+test("更新案内: 「後で」でトーストを消して現行版を記録する", async () => {
+  await storageSet({ "ksmappyon.update.notice": { version: "0.0" } });
+  const version = await sw.evaluate(() => chrome.runtime.getManifest().version);
+  const page = await openFakePortal();
+  await page.locator("#unipa-update-notice").waitFor({ timeout: 15000 });
   await page.getByRole("button", { name: "後で" }).click();
   await page.locator("#unipa-update-notice").waitFor({ state: "detached" });
   const record = await storageGet("ksmappyon.update.notice");
   await page.close();
-  assert.equal(record?.version, version);
+  assert.equal(record?.version, version, "「後で」で現行版が記録されない");
 });
 
 test("キャッシュ削除: 更新案内がもう一度出る", async (t) => {

@@ -28,7 +28,7 @@ button { font: inherit; }
 button:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 25%, transparent); outline-offset: 3px; }
 [hidden] { display: none !important; }
 .welcome-shell { width: min(1040px, calc(100% - 40px)); margin: 0 auto; padding: 54px 0 40px; }
-body.is-embedded .welcome-shell { width: min(760px, calc(100% - 32px)); padding: 20px 0 28px; }
+body.is-embedded .welcome-shell { width: min(840px, calc(100% - 32px)); padding: 20px 0 28px; }
 body.is-embedded .welcome-header img { width: 56px; height: 56px; }
 body.is-embedded h1 { font-size: clamp(22px, 3.4vw, 30px); }
 .welcome-header { display: flex; align-items: center; gap: 22px; margin-bottom: 24px; }

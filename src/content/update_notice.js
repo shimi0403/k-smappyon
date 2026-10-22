@@ -76,8 +76,11 @@
       try {
         namespace.headerButton?.openOverlay?.({
           title: "更新履歴",
-          frameUrl: chrome.runtime.getURL("src/welcome/welcome.html?mode=update&embed=1")
+          frameUrl: chrome.runtime.getURL("src/welcome/welcome.html?mode=update&embed=1"),
+          variant: "center"
         });
+        // オーバーレイを開いたらトーストは隠す (更新履歴側で記録も消える)
+        removeNotice();
       } catch (_error) {}
     });
 

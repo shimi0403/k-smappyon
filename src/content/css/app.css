@@ -1280,6 +1280,15 @@ html.unipa-ext-active #unipa-settings-overlay .unipa-settings-frame {
   border: 0 !important;
   background: var(--unipa-surface-raised, #fff) !important;
 }
+/* 更新履歴は画面中央に大きく表示する (設定オーバーレイは右上・小さめ) */
+html.unipa-ext-active #unipa-settings-overlay .unipa-settings-dialog--center {
+  top: 50% !important;
+  right: auto !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  width: min(900px, calc(100vw - 48px)) !important;
+  height: min(84vh, calc(100vh - 48px)) !important;
+}
 
 /* 回答タイマー停止中チップ (Dark Reader 追従可のため !important は付けない) */
 .unipa-timer-chip {

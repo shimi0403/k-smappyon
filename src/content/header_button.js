@@ -3,7 +3,8 @@
   const namespace = globalThis.UnipaExt || {};
 
   // ページ内オーバーレイ (設定画面・更新履歴) を開く。frameUrl を渡すと iframe で表示する。
-  function openOverlay({ title, frameUrl }) {
+  // variant: "center" で画面中央・大きく表示する (更新履歴用)。
+  function openOverlay({ title, frameUrl, variant }) {
     const existing = document.getElementById("unipa-settings-overlay");
     if (existing) {
       existing.remove();
@@ -15,16 +16,16 @@
     overlay.dataset.unipaExtension = "true";
     const backdrop = document.createElement("div");
     backdrop.className = "unipa-settings-backdrop";
-    backdrop.addEventListener("click", () => openOverlay({ title, frameUrl }));
+    backdrop.addEventListener("click", () => openOverlay({ title, frameUrl, variant }));
     const dialog = document.createElement("div");
-    dialog.className = "unipa-settings-dialog";
+    dialog.className = variant === "center" ? "unipa-settings-dialog unipa-settings-dialog--center" : "unipa-settings-dialog";
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-label", title);
     const closeButton = document.createElement("button");
     closeButton.type = "button";
     closeButton.className = "unipa-settings-close";
     closeButton.textContent = "閉じる";
-    closeButton.addEventListener("click", () => openOverlay({ title, frameUrl }));
+    closeButton.addEventListener("click", () => openOverlay({ title, frameUrl, variant }));
     const frame = document.createElement("iframe");
     frame.className = "unipa-settings-frame";
     frame.setAttribute("title", title);
