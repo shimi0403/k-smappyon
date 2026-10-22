@@ -45,7 +45,7 @@
       toast.id = "unipa-cleanup-toast";
       toast.dataset.unipaExtension = "true";
       toast.setAttribute("role", "status");
-      toast.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:1200;max-width:min(520px,calc(100vw - 32px));padding:10px 16px;border-radius:999px;background:#333;color:#fff;font-size:13px;";
+      toast.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:1200;max-width:min(520px,calc(100vw - 32px));padding:10px 16px;border-radius:999px;background:var(--unipa-inverse-bg, #333);color:var(--unipa-inverse-text, #fff);font-size:13px;";
       document.body?.appendChild(toast);
     }
     toast.textContent = `期限切れの完了履歴${count}件を整理しました`;

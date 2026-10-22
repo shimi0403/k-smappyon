@@ -307,17 +307,50 @@ test("回答タイマー: 停止設定ONなら自動提出されない (OFFな�
   assert.equal(stoppedState.chip, true, "停止中であることが画面上で確認できない");
 });
 
-test("既定はライトのみ: mode属性なし・面は自前light・フォントは等幅", async () => {
+test("既定はライトのみ: mode属性・面は自前light・フォントは等幅", async () => {
   const page = await openFakePortal();
   const state = await page.evaluate(() => ({
-    modeExists: "unipaThemeMode" in document.documentElement.dataset,
+    mode: document.documentElement.dataset.unipaThemeMode ?? null,
     surface: getComputedStyle(document.getElementById("e2e-surface")).backgroundColor,
     bodyFont: getComputedStyle(document.body).fontFamily
   }));
   await page.close();
-  assert.equal(state.modeExists, false, "themeMode廃止後もmode属性が残っている");
+  assert.equal(state.mode, "light", "既定 (OS light) で mode属性が light になっていない");
   assert.equal(state.surface, "rgb(253, 251, 255)", "dashboardの面が自前lightトークンになっていない");
   assert.ok(state.bodyFont.includes("Consolas"), "modernスコープのbodyフォントが等幅になっていない");
+});
+
+test("自前ダーク: themeMode=dark で面と文字が暗色になる / DR有効時はDR優先で自前ダークを出さない", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  await storageSet({ "unipa.settings": { ...(saved || {}), themeMode: "dark" } });
+
+  const dark = await openFakePortal();
+  const darkState = await dark.evaluate(() => ({
+    mode: document.documentElement.dataset.unipaThemeMode ?? null,
+    surface: getComputedStyle(document.getElementById("e2e-surface")).backgroundColor,
+    color: getComputedStyle(document.getElementById("e2e-surface")).color,
+    buttonBg: getComputedStyle(document.getElementById("e2e-button")).backgroundColor
+  }));
+  await dark.close();
+  assert.equal(darkState.mode, "dark", "themeMode=dark で mode属性が dark になっていない");
+  assert.equal(darkState.surface, "rgb(18, 20, 26)", "dashboardの面が暗色トークンになっていない");
+  assert.equal(darkState.color, "rgb(228, 226, 233)", "dashboardの文字色が暗色トークンになっていない");
+
+  // DR有効時は自前ダークを出さない (DR優先)
+  const dr = await openFakePortal();
+  await dr.evaluate(() => {
+    const style = document.createElement("style");
+    style.className = "darkreader";
+    style.textContent = "html:not(#darkreader) body #e2e-surface { background: #2b2d42 !important; }";
+    document.head.appendChild(style);
+  });
+  await dr.waitForFunction(() => document.documentElement.dataset.unipaDarkreader === "true", null, { timeout: 5000 });
+  const drState = await dr.evaluate(() => ({
+    surface: getComputedStyle(document.getElementById("e2e-surface")).backgroundColor
+  }));
+  await dr.close();
+  assert.notEqual(drState.surface, "rgb(18, 20, 26)", "DR有効時に自前ダークの面が残っている (DR優先になっていない)");
 });
 
 test("Dark Reader互換: DR検出で自前pin色を解放し、外部CSSの色が勝つ (形は残る)", async () => {

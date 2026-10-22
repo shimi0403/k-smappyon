@@ -27,10 +27,48 @@ html.unipa-ext-active[data-unipa-theme="modern"] {
   --unipa-info: #29537e;
   --unipa-info-soft: #d3e4ff;
   --unipa-state-hover: rgba(41, 83, 126, 0.08);
+  /* 公式の茶アクセント (明モードは元の色) */
+  --unipa-accent: #c0a27c;
+  --unipa-accent-soft: rgba(210, 180, 140, 0.2);
+  /* 反転面 (トースト等) */
+  --unipa-inverse-bg: #333333;
+  --unipa-inverse-text: #ffffff;
   --unipa-radius-md: 12px;
   --unipa-radius-lg: 16px;
   --unipa-radius-xl: 20px;
   --unipa-font: ui-monospace, "Cascadia Mono", Consolas, "MS Gothic", "Noto Sans Mono", monospace;
+}
+
+/* ダーク配色 (自前)。Dark Reader 等の外部ダーク拡張が有効なときは
+   :not([data-unipa-darkreader="true"]) で効かなくなり、外部拡張の配色に譲る (DR優先)。 */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]) {
+  --unipa-surface: #12141a;
+  --unipa-surface-soft: #1b1e25;
+  --unipa-surface-raised: #23262e;
+  --unipa-text: #e4e2e9;
+  --unipa-text-muted: #aeb0b8;
+  --unipa-line: #3d4049;
+  --unipa-line-strong: #64666e;
+  --unipa-primary: #a6c8ff;
+  --unipa-on-primary: #00284d;
+  --unipa-primary-soft: #1e3a5f;
+  --unipa-on-primary-soft: #d6e3ff;
+  --unipa-success: #7fd894;
+  --unipa-success-soft: #16351f;
+  --unipa-warning: #e2b96a;
+  --unipa-warning-soft: #3a2f12;
+  --unipa-danger: #ffb4ab;
+  --unipa-danger-soft: #3d1a17;
+  --unipa-info: #a6c8ff;
+  --unipa-info-soft: #1e3a5f;
+  --unipa-state-hover: rgba(166, 200, 255, 0.10);
+  /* 公式の茶アクセントは色相を保ったまま彩度だけ落とす */
+  --unipa-accent: #a49c93;
+  --unipa-accent-soft: rgba(164, 156, 147, 0.18);
+  --unipa-inverse-bg: #e4e2e9;
+  --unipa-inverse-text: #12141a;
+  /* 公式の茶アクセントは色相を保ったまま彩度だけ落とす */
+  --unipa-accent: #a49c93;
 }
 
 /* 等幅フォント (modernのみ)。ASCII=Cascadia/Consolas, CJK=MS Gothic。

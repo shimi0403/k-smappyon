@@ -45,7 +45,8 @@
       "all_frames": false,
       "css": [
         "src/content/css/app.css",
-        "src/content/css/theme.css"
+        "src/content/css/theme.css",
+        "src/content/css/dark_site.css"
       ],
       "run_at": "document_start"
     },
@@ -57,6 +58,7 @@
       "js": [
         "src/shared/constants.js",
         "src/shared/utils.js",
+        "src/shared/theme_utils.js",
         "src/content/course_colors.js",
         "src/content/header_logo.js",
         "src/content/header_button.js",

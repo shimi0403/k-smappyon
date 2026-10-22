@@ -1,0 +1,259 @@
+/* k-smappyon dark_site.css — 公式ページ (PrimeFaces + 公式独自CSS) の暗色化シート。
+   適用条件: モダンUI + ダーク配色 (自前) + Dark Reader 等が未有効 (DR有効時はDR優先)。
+
+   書き方のポイント:
+   - 公式CSSは拡張CSSより後に読み込まれ、#portalSupport / #funcForm 等はID指定で詳細度を上回る。
+     そこで各ルールの先頭に :not(#unipa-dark-force) を入れてID級1段を足し、公式のID指定にも勝てる
+     ようにしている (該当IDは存在しないので一致はしない)。
+   - 色はすべて !important (公式側も !important を使うため)
+   - 影は使わない (マット)
+   - 公式の茶アクセントは色相を保ったまま彩度だけ落とす (--unipa-accent)
+   - リッチテキストエディタ (froala / codemirror) は白のまま残す (可読性)
+*/
+
+/* ---- 1. ページ地と基本文字 ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) body,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #mainWrap,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #mainWrapBottom,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-widget-content,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-panel-content,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-corner-all {
+  background-color: var(--unipa-surface) !important; color: var(--unipa-text) !important;
+}
+/* ---- 2. ヘッダー / ナビ / メニュー ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #headerForm,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #headerForm header,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #headerForm nav,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #menu,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-menubar,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-menu,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-menuitem,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-menuitem-link {
+  background-color: var(--unipa-surface-soft) !important; color: var(--unipa-text) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-menuitem-link:hover,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-menuitem-link.ui-state-hover {
+  background-color: var(--unipa-state-hover) !important; color: var(--unipa-text) !important;
+}
+/* ---- 3. タブ ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-tabs-nav,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-tabs-panels {
+  background-color: transparent !important; color: var(--unipa-text) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-tabs-nav > li:not(.ui-tabs-selected):not(.ui-state-active) {
+  background-color: var(--unipa-surface-raised) !important; border-color: var(--unipa-line) !important; color: var(--unipa-text) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-tabs-nav > li.ui-tabs-selected,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-tabs-nav > li.ui-state-active {
+  background-color: var(--unipa-primary-soft) !important; border-color: transparent !important; color: var(--unipa-on-primary-soft) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-tabs-nav > li a {
+  color: inherit !important;
+}
+/* ---- 4. ポータルの左右パネル ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .portalSub,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .portalSubDetail,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .linkArea,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ourscheduleArea,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .portalMain {
+  background-color: var(--unipa-surface-soft) !important; color: var(--unipa-text) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .portalSubDetail,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .linkArea {
+  background-color: var(--unipa-surface-raised) !important; color: var(--unipa-text) !important;
+}
+/* ---- 5. 表 ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) table,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-datatable,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-datatable-thead,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-datatable-tbody {
+  background-color: var(--unipa-surface) !important; color: var(--unipa-text) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) table th,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) table td,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-datatable-thead > tr > th,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-datatable-tbody > tr > td {
+  background-color: transparent !important; border-color: var(--unipa-line) !important; color: var(--unipa-text) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) table th,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-datatable-thead > tr > th {
+  background-color: var(--unipa-surface-soft) !important; color: var(--unipa-text) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) table tr:hover td {
+  background-color: var(--unipa-state-hover) !important;
+}
+/* ---- 6. 入力欄 ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) input[type="text"],
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) input[type="password"],
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) input[type="number"],
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) input[type="date"],
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) input[type="search"],
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) input[type="tel"],
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) input[type="email"],
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) textarea,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) select,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-inputfield,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-inputtextarea,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-selectonemenu {
+  background-color: var(--unipa-surface-raised) !important; border-color: var(--unipa-line-strong) !important; color: var(--unipa-text) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) input::placeholder,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) textarea::placeholder {
+  color: var(--unipa-text-muted) !important;
+}
+/* ---- 7. ボタン ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-button,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-button.ui-widget,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .btnRegist,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .btnL,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-state-default {
+  background-color: var(--unipa-surface-raised) !important; border-color: var(--unipa-line-strong) !important; color: var(--unipa-text) !important; box-shadow: none !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-button .ui-button-text,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-button-text {
+  color: inherit !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-button:hover,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-state-default:hover {
+  background-color: var(--unipa-state-hover) !important; border-color: var(--unipa-primary) !important; color: var(--unipa-text) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .btnAltColor,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .btnRegist {
+  background-color: var(--unipa-accent) !important; border-color: var(--unipa-accent) !important; color: #12141a !important;
+}
+/* ---- 8. ダイアログ ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-dialog,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-dialog-content,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-dialog-buttonpane,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-confirm-dialog {
+  background-color: var(--unipa-surface-raised) !important; color: var(--unipa-text) !important; box-shadow: none !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-dialog-titlebar,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-widget-header {
+  background-color: var(--unipa-surface-soft) !important; border-color: var(--unipa-line) !important; color: var(--unipa-text) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-widget-overlay {
+  background-color: rgba(0, 0, 0, 0.6) !important;
+}
+/* ---- 9. リンク / 強調文字 ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) a,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-widget-content a,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-menuitem-link {
+  color: var(--unipa-primary) !important;
+}
+/* ---- 10. 罫線 / 区切り ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) hr,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-separator {
+  background-color: var(--unipa-line) !important; border-color: var(--unipa-line) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-widget-footer {
+  background-color: var(--unipa-surface-soft) !important; border-color: var(--unipa-line) !important; color: var(--unipa-text) !important;
+}
+/* ---- 11. 状態バッジ (module.css) ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .signPortal,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .signPortalKeiji,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .signStillAns,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .workTemp,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .signClass,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .sTest,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .keijiStShoninYet,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .keijiStNew,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .signStillAccept,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .signClickerBefore,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .signTestBefore {
+  background-color: var(--unipa-surface-soft) !important; border-color: var(--unipa-line-strong) !important; color: var(--unipa-text) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .zonePreRes,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .zonePreRes a,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .zonePreCancel,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .zonePreCancel a,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .zoneJugyo,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .zoneJugyo a {
+  background-color: var(--unipa-surface-soft) !important; color: var(--unipa-text) !important;
+}
+/* ---- 12. 公式メッセージダイアログ ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .infoMessageDlgAlt,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .warnMessageDlgAlt,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .errMessageDlgAlt,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .rx-messageDialog {
+  background-color: var(--unipa-surface-raised) !important; color: var(--unipa-text) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .infoMessageDlgAlt ul li,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .infoMessageDlgAlt .ui-dialog-titlebar {
+  color: var(--unipa-primary) !important; background-color: transparent !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .warnMessageDlgAlt ul li,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .warnMessageDlgAlt .ui-dialog-titlebar {
+  color: var(--unipa-warning) !important; background-color: transparent !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .errMessageDlgAlt ul li,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .errMessageDlgAlt .ui-dialog-titlebar {
+  color: var(--unipa-danger) !important; background-color: transparent !important;
+}
+/* ---- 13. その他の公式部品 ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-paginator,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-messages,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-message,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-notification,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-tooltip,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-growl,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-autocomplete-panel,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-autocomplete-item,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-panelgrid-cell,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-fieldset,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-fieldset-legend {
+  background-color: var(--unipa-surface-raised) !important; color: var(--unipa-text) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-progressbar {
+  background-color: var(--unipa-surface-soft) !important; color: var(--unipa-text) !important;
+}
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-state-error,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-state-error a,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-state-error .ui-widget-header {
+  color: var(--unipa-danger) !important; background-color: var(--unipa-danger-soft) !important;
+}
+/* ---- 14. ヘッダーの操作ボタン (白地の枠を消して暗地に馴染ませる) ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .headerBtn,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .headerBtn span {
+  background-color: transparent !important; color: var(--unipa-text) !important; border-color: transparent !important;
+}
+/* ---- 15. ログイン画面 ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #loginForm,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #loginForm .ui-widget-content,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .loginLogoArea {
+  background-color: var(--unipa-surface) !important; color: var(--unipa-text) !important;
+}
+
+/* ---- 16. 公式の茶アクセント (色相維持・彩度落とし) ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #portalCont h2 span {
+  background-color: var(--unipa-accent) !important;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .portalTitle {
+  background-color: var(--unipa-accent-soft) !important;
+  color: var(--unipa-text) !important;
+}
+
+/* ---- 17. ログイン画面 (K-SMAPYII の告知パネル) ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #login .information,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #login .infoMain,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #login .loginMain {
+  background-color: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #login .information {
+  background-color: var(--unipa-surface) !important;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #login .loginForm {
+  background-color: var(--unipa-surface-soft) !important;
+  color: var(--unipa-text) !important;
+}
+
+/* ---- 18. クラスプロファイル等 بق�� ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .textWeblearning {
+  background-color: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+  border-color: var(--unipa-line-strong) !important;
+}

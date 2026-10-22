@@ -118,6 +118,7 @@
       classProfileAutoExpandSun: true,
       classProfileAutoExpandOthers: true,
       modernUiEnabled: true,
+      themeMode: "system",
       deadlineScanIntervalMinutes: 10,
       debugLoggingEnabled: false
     },

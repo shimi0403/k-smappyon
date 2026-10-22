@@ -4,15 +4,29 @@
   // モダンUI (MD3相当) の適用状態を data 属性で示す。
   // theme.css は html[data-unipa-theme="modern"] 配下でのみ効くため、
   // modernUiEnabled=false なら legacy (従来スタイル) に戻る。
-  // ダーク配色は拡張が持たない: Dark Reader 等の外部ダーク拡張が担当する
-  // (拡張自身の色宣言は !important を使わず上書き可能性を残す)。
-  function applyThemeAttributes(htmlElement, settings) {
+  // 配色は themeMode (light/dark/system) で決める。
+  // ただし Dark Reader 等の外部ダーク拡張が有効なときは Dark Reader 側に任せる
+  // (CSS側で :not([data-unipa-darkreader="true"]) を付けて自前ダークを効かせない)。
+  function resolveThemeMode(mode, prefersDark) {
+    if (mode === "dark") return "dark";
+    if (mode === "light") return "light";
+    return prefersDark ? "dark" : "light";
+  }
+
+  function applyThemeAttributes(htmlElement, settings, prefersDark) {
     if (!htmlElement?.dataset) return;
     const modern = settings?.modernUiEnabled !== false;
     htmlElement.dataset.unipaTheme = modern ? "modern" : "legacy";
-    delete htmlElement.dataset.unipaThemeMode; // 旧版の残留属性を掃除
+    if (!modern) {
+      delete htmlElement.dataset.unipaThemeMode;
+      return;
+    }
+    htmlElement.dataset.unipaThemeMode = resolveThemeMode(
+      String(settings?.themeMode || "system"),
+      Boolean(prefersDark)
+    );
   }
 
-  namespace.themeUtils = { applyThemeAttributes };
+  namespace.themeUtils = { resolveThemeMode, applyThemeAttributes };
   globalThis.UnipaExt = namespace;
 })();

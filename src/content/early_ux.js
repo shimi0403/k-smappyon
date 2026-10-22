@@ -17,6 +17,7 @@
   const SNAPSHOT_KEYS = [
     "extensionEnabled",
     "modernUiEnabled",
+    "themeMode",
     "replaceHeaderLogoEnabled",
     "showHeaderActionButtons",
     "courseColorCodingEnabled"
@@ -133,13 +134,22 @@
   // モダンUIのテーマ属性を document_start で先行付与する。
   // main.js (document_idle) まで待っていると、遷移直後に描画される
   // 自前UI (更新ウィザード等) が一度だけ legacy 見た目になる。
-  // 実設定 (main.js / style_sanitizer) が確定した時点で上書きされる。
+  // 配色 (light/dark) も同時に付け、dark シートを初回描画から効かせる。
   function applyThemeEarly(settings) {
     const html = document.documentElement;
     if (!html?.dataset) return;
     const modern = settings?.modernUiEnabled !== false;
     html.dataset.unipaTheme = modern ? "modern" : "legacy";
+    if (!modern) {
+      delete html.dataset.unipaThemeMode;
+      return;
+    }
     if (modern) html.classList.add("unipa-ext-active");
+    const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
+    const resolved = namespace.themeUtils?.resolveThemeMode
+      ? namespace.themeUtils.resolveThemeMode(String(settings?.themeMode || "system"), prefersDark)
+      : "light";
+    html.dataset.unipaThemeMode = resolved;
   }
 
   function start() {

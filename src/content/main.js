@@ -26,10 +26,24 @@
     applyUiScale(settings, enabled);
   }
 
-  // MD3風テーマの適用 (形のみ)。ダーク配色はDark Reader等の外部拡張が担当する。
+  // MD3風テーマの適用。配色は themeMode (light/dark/system)。
+  // Dark Reader 等が有効なときは CSS 側で自前ダークを効かせない (DR優先)。
   // modernUiEnabled=false なら legacy 属性となり theme.css は効かない。
   function applyTheme(settings) {
-    namespace.themeUtils?.applyThemeAttributes?.(document.documentElement, settings);
+    const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
+    namespace.themeUtils?.applyThemeAttributes?.(document.documentElement, settings, prefersDark);
+  }
+
+  // system 追従: OSの配色設定が変わったら切り替える
+  let prefersDarkMedia = null;
+  function bindPrefersDarkListener(settings) {
+    if (prefersDarkMedia || !window.matchMedia) return;
+    prefersDarkMedia = window.matchMedia("(prefers-color-scheme: dark)");
+    prefersDarkMedia.addEventListener?.("change", () => {
+      if (currentSettings?.modernUiEnabled === false) return;
+      if (String(currentSettings?.themeMode || "system") !== "system") return;
+      applyTheme(currentSettings);
+    });
   }
 
   // Dark Reader検出 (theme.css のunpin用)。
@@ -102,6 +116,7 @@
     namespace.earlyUx?.writeSnapshot?.(currentSettings);
     applyUiMode(currentSettings);
     applyTheme(currentSettings);
+    bindPrefersDarkListener(currentSettings);
     ensureDarkReaderWatcher();
 
     if (!enabled) {

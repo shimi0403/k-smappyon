@@ -8,11 +8,21 @@
    * Dark Reader 等の外部ダーク拡張が動く場合、html[data-unipa-darkreader="true"] を立てる。
    * theme.css はこの属性の下で自前の pin 色 (background/color/border-color) を解除し、
    * 外部拡張の配色に譲る (形 = radius / 帯 / no-shadow は pin したまま)。
-   * 検出: <meta name="darkreader"> と <style class="darkreader"> (Dark Reader が動的に注入する面)。
+   * 検出: Dark Reader 自身のマーカー
+   *   - html[data-darkreader-mode]  (dynamic / filter / static)
+   *   - <style id="dark-reader-style">
+   *   - <meta name="darkreader">
+   *   - <style|meta class="darkreader">
    */
   function detect(doc) {
     try {
-      return Boolean(doc?.querySelector?.("meta[name=darkreader]") || doc?.querySelector?.("style.darkreader") || doc?.querySelector?.("link.darkreader"));
+      return Boolean(
+        doc?.querySelector?.("html[data-darkreader-mode]")
+        || doc?.querySelector?.("#dark-reader-style")
+        || doc?.querySelector?.("meta[name=darkreader]")
+        || doc?.querySelector?.("style.darkreader")
+        || doc?.querySelector?.("link.darkreader")
+      );
     } catch (_error) {
       return false;
     }
