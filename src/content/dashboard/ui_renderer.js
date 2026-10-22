@@ -538,7 +538,7 @@
   }
 
   // 公式ホームの「重要」タブへ未提出課題・未回答アンケートを追記する。
-  // スマートモードON時のみ。お知らせ・リンク行には触れない。
+  // 「重要タブに課題・アンケートを統合」がONのときのみ。お知らせ・リンク行には触れない。
   // dashboardEnabled:false でも動作する (renderDashboardとは独立)。
   function findImportantPanel() {
     const tabsRoot = document.querySelector("#portalSupport .ui-tabs");
@@ -619,7 +619,7 @@
 
   function injectImportantExtras(state) {
     document.querySelectorAll('#portalSupport li.ui-datalist-item[data-unipa-extension="true"]').forEach((node) => node.remove());
-    if (!state || state.settings?.smartModeEnabled === false) return;
+    if (!state || state.settings?.portalConsolidationEnabled !== true) return;
     const panel = findImportantPanel();
     if (!panel || !panel.isConnected) return;
     const tasks = visibleTasks(state);

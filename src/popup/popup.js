@@ -115,27 +115,27 @@
     return input.value;
   }
 
-  // 「設定の固定」で固定された項目は変更できないようにする (入力無効化+見た目)。
-  function applyLockState(locked) {
+  // 「設定の固定」で入力できなくする項目 (値はそのまま使う)。
+  function applyLockState(lockedKeys) {
+    const locked = new Set(lockedKeys || []);
     settingIds.forEach((id) => {
       const input = $(id);
       if (!input) return;
-      const isLocked = id !== "smartModeEnabled" && Object.prototype.hasOwnProperty.call(locked, id);
+      const isLocked = id !== "smartModeEnabled" && locked.has(id);
       input.disabled = isLocked;
       input.closest("label")?.classList.toggle("is-locked", isLocked);
-      if (isLocked && input.type === "checkbox" && typeof locked[id] === "boolean") input.checked = locked[id];
     });
   }
 
-  // 保存済みの値 (固定の適用後) を画面へ反映する。
-  function renderSettings(settings, locked) {
+  // 保存済みの値を画面へ反映する。
+  function renderSettings(settings, lockedKeys) {
     settingIds.forEach((id) => {
       const input = $(id);
       if (!input) return;
       if (typeof settings[id] === "boolean") input.checked = settings[id];
       else if (settings[id] !== undefined) input.value = settings[id];
     });
-    applyLockState(locked);
+    applyLockState(lockedKeys);
   }
 
   async function notifySettingsChanged() {
@@ -168,12 +168,12 @@
     const snapResult = await chrome.storage.local.get(SNAPSHOT_KEY);
     const plan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({
       stored, defaults, smartMode, lockVisible, snapshot: snapResult[SNAPSHOT_KEY] || null
-    }) || { next: { ...defaults, ...stored, smartModeEnabled: smartMode }, locked: {}, forced: {}, restoredKeys: [], snapshotData: null, snapshotRemove: false };
+    }) || { next: { ...defaults, ...stored, smartModeEnabled: smartMode }, lockedKeys: [], forced: {}, restoredKeys: [], snapshotData: null, snapshotRemove: false };
     const current = plan.next;
     if (plan.snapshotData) await chrome.storage.local.set({ [plan.snapshotKey]: plan.snapshotData });
     if (plan.snapshotRemove) await chrome.storage.local.remove(plan.snapshotKey).catch(() => null);
     const restored = new Set(plan.restoredKeys);
-    const lockedIds = new Set(Object.keys(plan.locked || {}));
+    const lockedIds = new Set(plan.lockedKeys || []);
     const forcedIds = new Set(Object.keys(plan.forced || {}));
     settingIds.forEach((id) => {
       if (lockedIds.has(id)) return;
@@ -193,8 +193,8 @@
     // 「設定の固定」のON/OFF をすぐ反映する (再読込なしで入力可否が変わる)
     const after = await chrome.storage.local.get(SETTINGS_KEY);
     const afterPlan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({ stored: after[SETTINGS_KEY] || {}, defaults })
-      || { next: after[SETTINGS_KEY] || {}, locked: {} };
-    renderSettings({ ...afterPlan.next, ...afterPlan.locked }, afterPlan.locked);
+      || { next: after[SETTINGS_KEY] || {}, lockedKeys: [] };
+    renderSettings(afterPlan.next, afterPlan.lockedKeys);
     await notifySettingsChanged();
     setMessage(current.extensionEnabled === false ? "k-smappyonをOFFにしました" : "設定を保存しました");
     if (wasSmart !== smartMode) {
@@ -211,15 +211,15 @@
     const result = await chrome.storage.local.get(SETTINGS_KEY);
     const stored = result[SETTINGS_KEY] || {};
     const plan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({ stored, defaults })
-      || { next: { ...defaults, ...stored }, locked: {} };
-    const settings = { ...plan.next, ...plan.locked };
+      || { next: { ...defaults, ...stored }, lockedKeys: [] };
+    const settings = plan.next;
     settingIds.forEach((id) => {
       const input = $(id);
       if (!input) return;
       const eventName = input.matches("input[type='checkbox'], select") ? "change" : "input";
       input.addEventListener(eventName, queueSave);
     });
-    renderSettings(settings, plan.locked);
+    renderSettings(settings, plan.lockedKeys);
     renderExtensionState(settings.extensionEnabled !== false);
     applyPopupTheme(settings);
     bindPopupSchemeListener(settings);

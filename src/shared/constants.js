@@ -123,8 +123,8 @@
       deadlineScanIntervalMinutes: 10,
       debugLoggingEnabled: false
     },
-    // 「設定の固定」がONのあいだ固定する値：公式の表示をすべて出す値で固定する。
-    // getSettings と popup の表示で上書きし、入力は変更できないようにする。
+    // 「設定の固定」がONのあいだ 入力できなくするキー：公式の表示トグル一式。
+    // 値そのものは変えない (ユーザーの選んだ表示はそのまま使われる)。
     lockedVisibleSettings: {
       showLegacyDialogMarkers: true,
       showProcessingText: true,

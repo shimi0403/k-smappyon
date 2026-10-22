@@ -67,9 +67,9 @@
         modeMigrated = true;
       }
       const plan = namespace.utils.computeSmartSettings({ stored, defaults });
-      const settings = { ...plan.next, ...plan.locked };
-      // 統合の移行フラグはここで保存する (以降はユーザーの選択に従う)
-      if (plan.next.smartIntegrationMigrated === true && stored.smartIntegrationMigrated !== true) {
+      const settings = plan.next;
+      // スマートモード方針の移行フラグはここで保存する (以降はユーザーの選択に従う)
+      if (plan.next.smartModePresetMigrated === true && stored.smartModePresetMigrated !== true) {
         await write({ [storageKeys.settings]: plan.next });
       } else if (modeMigrated) {
         await write({ [storageKeys.settings]: { ...defaults, ...stored } });
@@ -88,7 +88,7 @@
       if (plan.snapshotRemove) jobs.push(remove(plan.snapshotKey));
       await Promise.all(jobs);
       await write({ [storageKeys.settings]: plan.next });
-      return { ...plan.next, ...plan.locked };
+      return plan.next;
     });
   }
   function sendMessage(message) {

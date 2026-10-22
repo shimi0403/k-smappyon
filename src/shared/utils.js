@@ -108,14 +108,15 @@
       return { ok: false, reason: error?.message || String(error) };
     }
   }
-  // スマートモード (重要タブ統合) と「設定の固定」(公式表示の固定) の共通算出処理。
+  // スマートモード (重要タブ統合) と「設定の固定」(公式表示のロック) の共通算出処理。
   // storage.setSettings と popup の保存処理の両方から使う (二重実装の分裂防止)。
   // stored: 現在の保存値 / defaults: 既定値 / smartMode: 次=ONかOFF
   // lockVisible: 「設定の固定」ONか (未指定なら保存値から判定)
   // patch: 併存する変更 (任意) / snapshot: OFF時の復元元スナップショット ({values} 形式、任意)
-  // 返り値: { next, locked, forced, snapshotKey, snapshotData, snapshotRemove, restoredKeys }
-  //   locked : 固定する設定 (設定の固定ONのあいだ 公式の表示トグル一式)
-  //   forced : 画面側の入力で上書きさせない値 (スマートモード切替時の統合など)
+  // 返り値: { next, lockedKeys, forced, snapshotKey, snapshotData, snapshotRemove, restoredKeys }
+  //   next      : 保存する値 (固定は含まない = ユーザー選択を保持)
+  //   lockedKeys: 「設定の固定」で入力できなくするキー (値は変えない)
+  //   forced    : 画面側の入力で上書きさせない値 (スマートモード切替時など)
   function computeSmartSettings(context = {}) {
     const { lockedVisibleSettings: lockedVisible = {}, storageKeys = {} } = namespace.constants || {};
     const snapshotKey = storageKeys.smartModeSnapshot || "unipa.settings.smart-snapshot";
@@ -126,45 +127,53 @@
     const wasSmart = stored.smartModeEnabled !== undefined ? stored.smartModeEnabled !== false : defaults.smartModeEnabled !== false;
     const smartMode = context.smartMode !== undefined ? context.smartMode !== false : wasSmart;
     const next = { ...withDefaults, ...(patch || {}) };
-    // 「設定の固定」ONのあいだ 公式の表示トグルだけを固定する (他の設定は固定しない)。
+    // 「設定の固定」ONのあいだ 公式の表示トグルの入力だけロックする (値は保持する)。
     const lockVisible = context.lockVisible !== undefined ? context.lockVisible !== false : withDefaults.lockOfficialSettings !== false;
-    const locked = lockVisible ? { ...lockedVisible } : {};
+    const lockedKeys = lockVisible ? Object.keys(lockedVisible) : [];
     const forced = {};
     const restoredKeys = [];
     let snapshotData = null;
     let snapshotRemove = false;
     const patched = (key) => Boolean(patch) && Object.prototype.hasOwnProperty.call(patch, key);
+    // スマートモードON時に方針として切り替える設定 (ON/OFF どちらもユーザー変更で上書きできる)。
+    const PRESET_ON = "portalConsolidationEnabled";
+    const PRESET_OFF = ["dashboardEnabled", "portalCleanupEnabled"];
     if (!wasSmart && smartMode) {
-      // ONにした瞬間の統合値を保存しておく (OFF時に戻す)。
-      snapshotData = {
-        values: { portalConsolidationEnabled: withDefaults.portalConsolidationEnabled },
-        savedAt: new Date().toISOString()
-      };
-      // スマートモードON = 重要タブに課題・アンケートを統合する。
-      if (!patched("portalConsolidationEnabled")) {
-        next.portalConsolidationEnabled = true;
-        forced.portalConsolidationEnabled = true;
+      // ONにした瞬間の値を保存しておく (OFF時に戻す)。
+      const values = {};
+      [PRESET_ON, ...PRESET_OFF].forEach((key) => { values[key] = withDefaults[key]; });
+      snapshotData = { values, savedAt: new Date().toISOString() };
+      if (!patched(PRESET_ON)) {
+        next[PRESET_ON] = true;
+        forced[PRESET_ON] = true;
       }
+      PRESET_OFF.forEach((key) => {
+        if (patched(key)) return;
+        next[key] = false;
+        forced[key] = false;
+      });
     }
     if (wasSmart && !smartMode) {
       const values = context.snapshot?.values || null;
       if (values) {
         // 旧形式のスナップショット (公式表示トグルを含む) は巻き戻さない。
-        if ("portalConsolidationEnabled" in values && !patched("portalConsolidationEnabled")) {
-          next.portalConsolidationEnabled = values.portalConsolidationEnabled;
-          restoredKeys.push("portalConsolidationEnabled");
-        }
+        [PRESET_ON, ...PRESET_OFF].forEach((key) => {
+          if (!(key in values) || patched(key)) return;
+          next[key] = values[key];
+          restoredKeys.push(key);
+        });
         snapshotRemove = true;
       }
     }
-    // 旧仕様 (スマートモードが統合を強制) の移行: 一度だけ統合をONにする。
+    // 旧仕様 (スマートモードが統合を強制) の移行: 一度だけ方針を適用する。
     // 以後はユーザーの選択 (トグル) をそのまま尊重する。
-    if (smartMode && withDefaults.smartIntegrationMigrated !== true) {
-      next.smartIntegrationMigrated = true;
-      if (!patched("portalConsolidationEnabled")) next.portalConsolidationEnabled = true;
+    if (smartMode && withDefaults.smartModePresetMigrated !== true) {
+      next.smartModePresetMigrated = true;
+      if (!patched(PRESET_ON)) next[PRESET_ON] = true;
+      PRESET_OFF.forEach((key) => { if (!patched(key)) next[key] = false; });
     }
     next.smartModeEnabled = smartMode;
-    return { next, locked, forced, snapshotKey, snapshotData, snapshotRemove, restoredKeys };
+    return { next, lockedKeys, forced, snapshotKey, snapshotData, snapshotRemove, restoredKeys };
   }
 
   namespace.utils = {

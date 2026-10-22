@@ -1,5 +1,8 @@
 // スマートモード と 「設定の固定」 の計算テスト (computeSmartSettings)。
-// 期待: スマートモードは 重要タブ統合 だけを切り替え、他の設定を固定しない。
+// 期待:
+//  - スマートモードONで 重要タブ統合=ON / 学習ダッシュボード=OFF / サブポータル削除=OFF
+//  - スマートモードで他設定をロックしない (変更できる)
+//  - 「設定の固定」は入力のロックだけ (値は変えない)
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -10,7 +13,7 @@ globalThis.UnipaExt = {};
 new Function(readFileSync(path.join(root, "..", "src", "shared", "constants.js"), "utf8"))();
 new Function(readFileSync(path.join(root, "..", "src", "shared", "utils.js"), "utf8"))();
 
-const { defaults } = globalThis.UnipaExt.constants;
+const { defaults, lockedVisibleSettings } = globalThis.UnipaExt.constants;
 const { computeSmartSettings } = globalThis.UnipaExt.utils;
 
 let failures = 0;
@@ -28,46 +31,55 @@ const base = {
   portalCleanupEnabled: true
 };
 
-// 1) スマートモードをONにすると 重要タブに課題・アンケートを統合する
+// 1) スマートモードをONにすると 重要タブ統合=ON / ダッシュボード=OFF / サブポータル削除=OFF
 const on = computeSmartSettings({ stored: base, defaults, smartMode: true });
 check("スマートモードONで 重要タブ統合がON", on.next.portalConsolidationEnabled, true);
-check("スマートモードONで forced に統合が入る", on.forced?.portalConsolidationEnabled, true);
+check("スマートモードONで 学習ダッシュボードがOFF", on.next.dashboardEnabled, false);
+check("スマートモードONで サブポータルの削除がOFF", on.next.portalCleanupEnabled, false);
+check("スマートモードONで 3件は forced に入る", Object.keys(on.forced).length, 3);
 check("スマートモードONの切替時だけスナップショットを作る", Boolean(on.snapshotData), true);
-check("スナップショットに統合の元値が入る", on.snapshotData?.values?.portalConsolidationEnabled, false);
+check("スナップショットに元の値が入る", on.snapshotData?.values?.dashboardEnabled, true);
 
-// 2) スマートモードONでも 他の設定は固定しない (変更できる)
-check("スマートモードONで 固定nothing", Object.keys(on.locked).length, 0);
-check("スマートモードONで ダッシュボードは固定されない", "dashboardEnabled" in on.locked, false);
-check("スマートモードONで サブポータル削除は固定されない", "portalCleanupEnabled" in on.locked, false);
-check("スマートモードONで 統合トグルも固定されない", "portalConsolidationEnabled" in on.locked, false);
+// 2) スマートモードONでも 他の設定はロックしない (変更できる)
+check("スマートモードONで ロックなし", (on.lockedKeys || []).length, 0);
+check("スマートモードONで ダッシュボードはロックされない", (on.lockedKeys || []).includes("dashboardEnabled"), false);
+check("スマートモードONで 統合はロックされない", (on.lockedKeys || []).includes("portalConsolidationEnabled"), false);
 
-// 3) 「設定の固定」ONのときだけ 公式の表示トグルが固定される
-const locked = computeSmartSettings({ stored: { ...base, lockOfficialSettings: true }, defaults });
-check("設定の固定ONで 公式表示が固定される", locked.locked.showTopMenuCommon, true);
-check("設定の固定ONで ダッシュボードは固定されない", "dashboardEnabled" in locked.locked, false);
-check("設定の固定ONで 統合は固定されない", "portalConsolidationEnabled" in locked.locked, false);
-check("設定の固定OFFでは 固定されない", Object.keys(computeSmartSettings({ stored: base, defaults }).locked).length, 0);
+// 3) 「設定の固定」ONのときだけ 公式の表示トグルの入力がロックされる (値は変えない)
+const locked = computeSmartSettings({ stored: { ...base, lockOfficialSettings: true, showTopMenuCommon: false }, defaults });
+check("設定の固定ONで 公式表示がロックされる", (locked.lockedKeys || []).includes("showTopMenuCommon"), true);
+check("設定の固定ONで 値は変えない", locked.next.showTopMenuCommon, false);
+check("設定の固定ONで ダッシュボードはロックされない", (locked.lockedKeys || []).includes("dashboardEnabled"), false);
+check("設定の固定ONで 統合はロックされない", (locked.lockedKeys || []).includes("portalConsolidationEnabled"), false);
+check("設定の固定OFFでは ロックされない", (computeSmartSettings({ stored: base, defaults }).lockedKeys || []).length, 0);
 check("設定の固定OFFでも スマートモードは有効", computeSmartSettings({ stored: { ...base, smartModeEnabled: true }, defaults }).next.smartModeEnabled, true);
+check("ロック対象は lockedVisibleSettings のキーだけ", (locked.lockedKeys || []).every((key) => key in lockedVisibleSettings), true);
 
-// 4) スマートモードOFFで 統合の元値に戻る (スナップショット復元)
+// 4) スマートモードOFFで 方針を戻す (スナップショット復元)
 const off = computeSmartSettings({
-  stored: { ...base, smartModeEnabled: true, portalConsolidationEnabled: true },
+  stored: { ...base, smartModeEnabled: true, portalConsolidationEnabled: true, dashboardEnabled: false, portalCleanupEnabled: false },
   defaults,
   smartMode: false,
   snapshot: on.snapshotData
 });
 check("スマートモードOFFで 統合が元に戻る", off.next.portalConsolidationEnabled, false);
+check("スマートモードOFFで ダッシュボードが元に戻る", off.next.dashboardEnabled, true);
+check("スマートモードOFFで サブポータル削除が元に戻る", off.next.portalCleanupEnabled, true);
 check("スマートモードOFFで スナップショットを削除", off.snapshotRemove, true);
-check("スマートモードOFFで 復元キーに統合が入る", off.restoredKeys.includes("portalConsolidationEnabled"), true);
+check("スマートモードOFFで 復元キーに3件入る", off.restoredKeys.length, 3);
 
-// 5) 設定の固定ONでも スマートモード切替で他値が巻き戻らない
-const lockedOn = computeSmartSettings({
-  stored: { ...base, smartModeEnabled: true, lockOfficialSettings: true, showTopMenuCommon: true },
-  defaults,
-  smartMode: false,
-  snapshot: { values: { portalConsolidationEnabled: false, showTopMenuCommon: false }, savedAt: "" }
+// 5) 旧仕様の移行: 一度だけ方針を適用し、以後はユーザーの選択に従う
+const migrated = computeSmartSettings({ stored: { ...base, smartModeEnabled: true }, defaults });
+check("移行時 統合がON", migrated.next.portalConsolidationEnabled, true);
+check("移行時 ダッシュボードがOFF", migrated.next.dashboardEnabled, false);
+check("移行時 サブポータル削除がOFF", migrated.next.portalCleanupEnabled, false);
+check("移行フラグが立つ", migrated.next.smartModePresetMigrated, true);
+const afterMigrate = computeSmartSettings({
+  stored: { ...base, smartModeEnabled: true, smartModePresetMigrated: true, dashboardEnabled: true, portalCleanupEnabled: true },
+  defaults
 });
-check("スマートモードOFFで 固定中トグルの値は書き換えない", lockedOn.next.showTopMenuCommon, true);
+check("移行後はユーザーの選択を尊重 (ダッシュボード)", afterMigrate.next.dashboardEnabled, true);
+check("移行後はユーザーの選択を尊重 (削除)", afterMigrate.next.portalCleanupEnabled, true);
 
 console.log(failures ? `${failures} failed` : "all passed");
 process.exitCode = failures ? 1 : 0;

@@ -678,11 +678,6 @@ html.unipa-ext-active body .unipa-user-hidden {
   visibility: hidden !important;
 }
 
-html.unipa-ext-active.unipa-dashboard-consolidated #mainWrapBottomPortal > #portalCont {
-  grid-column: 1 / -1 !important;
-  width: 100% !important;
-}
-
 html.unipa-ext-active .unipa-submission-validator {
   margin: 14px 0 !important;
   padding: 14px 16px !important;

@@ -531,15 +531,14 @@
 
   // サブポータル（インフォメーション・リンク）を隠す。ホームページでのみ適用し、
   // 他のページでは以前隠した分を戻す。
-  // 重要情報のダッシュボード統合とは独立した設定で、統合ON時も強制的に隠す。
+  // 「サブポータルの削除」だけで決まる (統合トグルとは独立)。
   function applyPortalSubVisibility(settings) {
     const route = namespace.pageContext?.detectPageType?.() || document.documentElement.dataset.unipaPage || "";
     if (route !== "portal") {
       restorePreviouslyHiddenSearch("portal-sub");
       return;
     }
-    const consolidate = settings.portalConsolidationEnabled !== false && settings.dashboardEnabled !== false;
-    const hide = consolidate || settings.portalCleanupEnabled !== false;
+    const hide = settings.portalCleanupEnabled !== false;
     document.querySelectorAll(".portalSub")
       .forEach((element) => setHidden(element, hide, "portal-sub"));
   }
@@ -641,12 +640,6 @@
     applyTopMenuVisibility(settings);
   }
 
-
-  function applyPortalConsolidation(settings) {
-    const consolidate = settings.portalConsolidationEnabled !== false && settings.dashboardEnabled !== false;
-    document.documentElement.classList.toggle("unipa-dashboard-consolidated", consolidate);
-    setHidden(document.getElementById("portalSupport"), consolidate, "dashboard-merged-support");
-  }
 
   function applyPortalMainVisibility(settings) {
     const flattened = settings.portalCleanupEnabled !== false;
@@ -1348,7 +1341,6 @@
       applyFooterVisibility(currentSettings);
       applyAssignmentSearchVisibility(currentSettings);
       applyMaterialsSearchVisibility(currentSettings);
-      applyPortalConsolidation(currentSettings);
       applyPortalMainVisibility(currentSettings);
       applyPortalSubVisibility(currentSettings);
       repairDialogControls();
@@ -1432,7 +1424,7 @@
 
     const html = document.documentElement;
     [
-      "unipa-no-sidebar", "unipa-dashboard-consolidated", "unipa-top-menu-hidden",
+      "unipa-no-sidebar", "unipa-top-menu-hidden",
       "unipa-header-actions-hidden", "unipa-function-header-hidden"
     ].forEach((name) => html.classList.remove(name));
     html.style.removeProperty("zoom");
