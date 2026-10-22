@@ -494,16 +494,52 @@ test("更新案内: 版が変わるとページ内に出て、「後で」で現
   await card.waitFor({ timeout: 15000 });
   const look = await card.evaluate((node) => {
     const style = getComputedStyle(node);
-    return { shadow: style.boxShadow, radius: style.borderTopLeftRadius };
+    return {
+      shadow: style.boxShadow,
+      radius: style.borderTopLeftRadius,
+      title: node.querySelector(".unipa-update-notice__title")?.textContent || "",
+      body: node.querySelector(".unipa-update-notice__text")?.textContent || "",
+      buttons: Array.from(node.querySelectorAll("button")).map((button) => button.textContent)
+    };
   });
   assert.equal(look.shadow, "none");
   assert.equal(look.radius, "20px");
+  const version = await sw.evaluate(() => chrome.runtime.getManifest().version);
+  assert.equal(look.title, `k-smappyon v${version} に更新されました`, "トーストのバージョンが古い");
+  assert.ok(look.body.length > 10, "更新内容の本文が空");
+  assert.deepEqual(look.buttons, ["確認を始める", "更新履歴", "後で"]);
   await page.getByRole("button", { name: "後で" }).click();
   await page.locator("#unipa-update-notice").waitFor({ state: "detached" });
   const record = await storageGet("ksmappyon.update.notice");
-  const version = await sw.evaluate(() => chrome.runtime.getManifest().version);
   await page.close();
   assert.equal(record?.version, version);
+});
+
+test("更新履歴画面: 現行バージョンの新機能・修正が表示される", async () => {
+  const extensionId = new URL(sw.url()).host;
+  const version = await sw.evaluate(() => chrome.runtime.getManifest().version);
+  // 前バージョン (2.2) を記録したまま更新履歴を開く
+  await storageSet({ "ksmappyon.update.notice": { version: "2.2" } });
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/src/welcome/welcome.html?mode=update`);
+  await page.waitForFunction(() => document.getElementById("currentVersion")?.textContent, null, { timeout: 10000 });
+  const view = await page.evaluate(() => ({
+    title: document.getElementById("welcomeTitle")?.textContent || "",
+    previous: document.getElementById("previousVersion")?.textContent || "",
+    current: document.getElementById("currentVersion")?.textContent || "",
+    message: document.querySelector(".release-message")?.textContent || "",
+    features: Array.from(document.querySelectorAll("#releaseFeatures li")).map((li) => li.textContent),
+    fixes: Array.from(document.querySelectorAll("#releaseFixes li")).map((li) => li.textContent),
+    radius: getComputedStyle(document.querySelector(".welcome-card")).borderTopLeftRadius
+  }));
+  assert.equal(view.current, version, "更新履歴のバージョンが一致しない");
+  assert.equal(view.previous, "2.2", "前のバージョンが表示されない");
+  assert.ok(view.title.includes(version), "更新履歴のタイトルにバージョンが無い");
+  assert.ok(view.message.includes(version), "更新履歴のメッセージにバージョンが無い (リリースノート未登録)");
+  assert.ok(view.features.length > 0, "新機能が表示されない");
+  assert.ok(view.fixes.length > 0, "修正内容が表示されない");
+  assert.equal(view.radius, "20px", "更新履歴がMaterial You (角丸20px) になっていない");
+  await page.close();
 });
 
 test("ホーム画面の日付: 公式の凹凸文字 (text-shadow) を落とす", async () => {

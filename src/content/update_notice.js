@@ -28,7 +28,19 @@
   }
 
   async function saveRecord(record) {
-    await write({ [key]: { ...record, version: currentVersion(), recordedAt: new Date().toISOString() } });
+    const current = currentVersion();
+    const bag = await read([key]);
+    const previous = bag?.[key] || {};
+    await write({
+      [key]: {
+        ...previous,
+        ...record,
+        version: current,
+        // 更新前の版を保持する (更新履歴の「2.2 → 2.3」表示用)
+        previousVersion: previous.previousVersion || (previous.version && previous.version !== current ? previous.version : ""),
+        recordedAt: new Date().toISOString()
+      }
+    });
   }
 
   function el(tag, className, textContent) {
@@ -50,7 +62,7 @@
 
     const card = el("div", "unipa-update-notice__card");
     const title = el("strong", "unipa-update-notice__title", `k-smappyon v${version} に更新されました`);
-    const body = el("span", "unipa-update-notice__text", "ページ内からの更新確認が使えるようになりました。課題の巡回も定期的に自動更新されます。");
+    const body = el("span", "unipa-update-notice__text", "設定画面のON/OFFと固定の不具合を修正。スマートモードと「設定の固定」を独立させ、重要タブに課題・アンケートを統合できるようにしました。");
     const actions = el("div", "unipa-update-notice__actions");
 
     const startButton = el("button", "unipa-update-notice__button");

@@ -3,6 +3,28 @@
 
   const UPDATE_NOTICE_KEY = "ksmappyon.update.notice";
   const RELEASE_NOTES = Object.freeze({
+    "2.3": Object.freeze({
+      message: "k-smappyon 2.3 をお届けします！設定画面のON/OFFと固定の不具合を直し、スマートモードを独立させました。",
+      features: Object.freeze([
+        "スマートモードと「設定の固定」を独立した設定に分割しました（スマートモードON時は学習ダッシュボードとサブポータルの削除がOFFになります）",
+        "「重要タブに課題・アンケートを統合」トグルを追加しました。公式の重要タブへ未提出課題と未回答アンケートを追記します",
+        "自前のダークモードを追加しました（設定画面の「テーマの色」でOS設定・ライト・ダークを切替）",
+        "更新トーストを右下に表示し、更新履歴（リリースノート）画面へ飛べるようにしました",
+        "更新履歴画面と設定画面を Material You 仕様に整えました",
+        "設定画面のヘッダーに自作のロゴ画像と右上の操作ボタンを配置しました"
+      ]),
+      fixes: Object.freeze([
+        "設定画面のON/OFFが反映されない・変更できない不具合を修正",
+        "スマートモードON時に設定が変更できない問題を修正",
+        "設定の固定でONに固定されたまま変更できない項目を修正",
+        "重要タブに課題・アンケートを統合すると重要タブが消える不具合を修正",
+        "自動更新時にセッション切れでログイン画面へ遷移する問題を修正",
+        "ダークモードで青が薄すぎた配色と、スケジュールやインフォメーションの地色が淡い青の不具合を修正",
+        "更新時のHTML（更新履歴画面）が Material You になっていなかったのを修正",
+        "ホーム画面の日付の影を削除",
+        "使用していない公開API・重複ヘルパー・UIのない設定キーを削除"
+      ])
+    }),
     "2.2": Object.freeze({
       message: "k-smappyon 2.2 をお届けします！",
       features: Object.freeze([
@@ -170,7 +192,12 @@
     $("updateContent").hidden = false;
     const stored = await chrome.storage.local.get(UPDATE_NOTICE_KEY);
     const notice = stored[UPDATE_NOTICE_KEY] || {};
-    const previous = params.get("previous") || notice.previousVersion || "以前のバージョン";
+    const current = manifest.version;
+    // 前バージョンは更新通知の記録から取る (未記録なら「以前のバージョン」)
+    const previous = params.get("previous")
+      || notice.previousVersion
+      || (notice.version && notice.version !== current ? notice.version : "")
+      || "以前のバージョン";
     $("previousVersion").textContent = previous;
     $("currentVersion").textContent = manifest.version;
     const notes = RELEASE_NOTES[manifest.version];
