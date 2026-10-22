@@ -74,23 +74,6 @@
   // ログイン画面 (セッション切れ) にいる間は自動ログインの完了を待つ。
   // セッションが死んだまま巡回を始めると POST が失効してエラー画面になり、
   // そのまま自動確認が中止されるため、開始前に落ち着かせる。
-  // セッションの生死を「遷移なし」で判定する。
-  // 失効しているとき、公式のリソース要求はエラーHTML(XHTML) を返すので、
-  // 応答のContent-Type で判定できる (ページ移動はしないのでログイン画面には飛ばない)。
-  async function sessionAlive() {
-    try {
-      const res = await fetch("/uprx/javax.faces.resource/primefaces.js.xhtml?ln=primefaces&v=X.X", {
-        credentials: "include",
-        cache: "no-store"
-      });
-      if (!res.ok) return false;
-      const type = String(res.headers.get("content-type") || "").toLowerCase();
-      return !/xhtml|html/.test(type);
-    } catch (_error) {
-      return true; // 判定できない場合は従来動作 (諦めて巡回を試す)
-    }
-  }
-
   // ログイン画面の完了を待つ (自動ログインが戻るのを待つ)。
   async function waitForLoginSettled(timeoutMs = 30000) {
     const started = Date.now();
@@ -497,14 +480,7 @@
     // 手動開始: ここでは移動しない (ログイン画面へ飛ばすと利用者が中断するため)。
     // セッションが失効している場合は、手順の遷移先がログイン画面になった時点で
     // 自動ログイン (または手動ログイン) の完了を待って巡回を再開する。
-    if (!automatic && !(await sessionAlive())) {
-      // セッション切れ: ページ移動せずに案内だけ出して止める (壊れたページを出さない)
-      namespace.utils.debugLog?.("wizard", "セッション失効: 巡回せずに案内", { route: startRoute });
-      clearActiveFlag();
-      await writeState({ ...state, active: false, stoppedAt: new Date().toISOString(), stopReason: "session-expired" });
-      render({ ...state, active: false }, "K-SMAPYIIのセッションが切れています。ブラウザでログインし直してから、もう一度自動更新を実行してください。", true);
-      return { ok: false, reason: "session-expired" };
-    }
+    // (セッションは遷移なしでは確実に判定できない = 公式リソースは未ログインでも取得できる)
     const advanced = await skipFreshSteps(state);
     const firstLabel = currentStep(advanced)?.label || "";
     render(advanced, `${firstLabel}画面から順番に確認します。`);
@@ -536,9 +512,9 @@
     // ただし直行POST再発射直後 (pending) はステート失効の可能性があるため中止せず従来経路へ委ねる。
     const bodyText = String(document.body?.innerText || "");
     const currentRoute = namespace.pageContext?.detectPageType?.() || "unknown";
-    // セッション切れ (本文の文言) または 公式JSが読めていないページ (リソースが失効で壊れたページ)
-    const sessionBroken = /別の画面で操作|セッション.*(切れ|無効|タイムアウト)/.test(bodyText)
-      || (currentRoute !== "login" && currentRoute !== "unknown" && !globalThis.PrimeFaces);
+    // セッション切れの判定は「公式の エラーメッセージ」だけを見る。
+    // (PrimeFacesの有無はページによって読み込まれないため判定に使えない)
+    const sessionBroken = /別の画面で操作|セッション.*(切れ|無効|タイムアウト)/.test(bodyText);
     if (sessionBroken) {
       if (state.profileReplay === "pending") {
         await writeState({ ...state, profileReplay: "done", updatedAt: new Date().toISOString() });
