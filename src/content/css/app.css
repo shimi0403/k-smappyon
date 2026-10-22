@@ -1256,7 +1256,7 @@ html.unipa-ext-active #unipa-settings-overlay .unipa-settings-dialog {
   height: min(680px, calc(100vh - 48px)) !important;
   padding: 12px !important;
   border-radius: 12px !important;
-  background: #fff !important;
+  background: var(--unipa-surface-raised, #fff) !important;
   box-sizing: border-box !important;
 }
 html.unipa-ext-active #unipa-settings-overlay .unipa-settings-close {
@@ -1266,7 +1266,7 @@ html.unipa-ext-active #unipa-settings-overlay .unipa-settings-frame {
   width: 100% !important;
   height: 100% !important;
   border: 0 !important;
-  background: #fff !important;
+  background: var(--unipa-surface-raised, #fff) !important;
 }
 
 /* 回答タイマー停止中チップ (Dark Reader 追従可のため !important は付けない) */

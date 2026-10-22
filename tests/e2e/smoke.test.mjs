@@ -475,7 +475,7 @@ test("更新案内: 版が変わるとページ内に出て、「後で」で現
   assert.equal(record?.version, version);
 });
 
-test("popup: モダンUIの切替が popup とページの両方に効く", async () => {
+test("popup: 設定画面は常にMaterial You (legacy切替はページ側だけ)", async () => {
   const portal = await openFakePortal();
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${new URL(sw.url()).host}/src/popup/popup.html`);
@@ -483,15 +483,25 @@ test("popup: モダンUIの切替が popup とページの両方に効く", asyn
   const look = await popup.evaluate(() => {
     const style = getComputedStyle(document.querySelector(".settings-section"));
     const tab = getComputedStyle(document.querySelector('.panel-tabs button[aria-selected="true"]'));
-    return { shadow: style.boxShadow, radius: style.borderTopLeftRadius, tabShadow: tab.boxShadow };
+    const logo = document.querySelector(".brand-logo");
+    return {
+      shadow: style.boxShadow,
+      radius: style.borderTopLeftRadius,
+      tabShadow: tab.boxShadow,
+      font: getComputedStyle(document.body).fontFamily,
+      logo: logo ? { w: Math.round(logo.getBoundingClientRect().width), h: Math.round(logo.getBoundingClientRect().height) } : null
+    };
   });
   assert.equal(look.shadow, "none");
   assert.equal(look.tabShadow, "none", "選択タブの発光影が残っている");
   assert.notEqual(look.radius, "4px", ".shell * の 4px 固定に負けて角丸が効いていない");
+  assert.ok(look.font.includes("unipa_pc"), `設定画面のフォントが公式と違う: ${look.font}`);
+  assert.ok(look.logo && look.logo.w > 40 && look.logo.h > 8, "見出しがヘッダー画像になっていない");
 
+  // ページ側は従来どおり切替できる (設定画面はmodernのまま)
   await popup.evaluate(() => document.getElementById("modernUiEnabled").click());
-  await popup.waitForFunction(() => document.body.dataset.unipaTheme === "legacy");
   await portal.waitForFunction(() => document.documentElement.dataset.unipaTheme === "legacy");
+  assert.equal(await popup.evaluate(() => document.body.dataset.unipaTheme), "modern", "設定画面がlegacyに戻っている");
   // 元に戻す (テスト用プロファイルを既定状態に保つ)
   await popup.evaluate(() => document.getElementById("modernUiEnabled").click());
   await portal.waitForFunction(() => document.documentElement.dataset.unipaTheme === "modern");

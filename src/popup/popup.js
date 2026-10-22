@@ -47,7 +47,8 @@
     const themeUtils = globalThis.UnipaExt?.themeUtils;
     if (!themeUtils || !document.body) return;
     const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
-    themeUtils.applyThemeAttributes(document.body, settings, prefersDark);
+    // 設定画面は常にMaterial You (legacy 見た目は廃止)
+    themeUtils.applyThemeAttributes(document.body, { ...settings, modernUiEnabled: true }, prefersDark);
   }
 
   // system 追従: OSの配色設定が変わったら切り替える
@@ -74,7 +75,10 @@
     const full = isFullPageView();
     document.body.classList.toggle("is-full-page", full);
     if ($("openFullSettingsButton")) $("openFullSettingsButton").hidden = full;
-    if ($("openPopupButton")) $("openPopupButton").hidden = !full;
+    // 「ポップアップ表示」は全画面設定から開くときだけ出す
+    // (ツールバーのボタンから開いた場合は本身就是ポップアップなので出さない)
+    const viaFullView = new URLSearchParams(location.search).get("view") === "full";
+    if ($("openPopupButton")) $("openPopupButton").hidden = !viaFullView;
     // 全画面設定では項目をすべて開いて確認しやすくする
     if (full) expandAllSections();
   }

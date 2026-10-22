@@ -113,7 +113,7 @@
     "48": "icons/active/icon-48.png",
     "128": "icons/active/icon-128.png"
   },
-  "options_page": "src/popup/popup.html",
+  "options_page": "src/popup/popup.html?view=full",
   "web_accessible_resources": [
     {
       "resources": ["icons/active/icon-48.png", "icons/upLogo.png", "icons/k-smappyonheader.png"],

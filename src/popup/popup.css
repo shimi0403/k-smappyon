@@ -14,6 +14,14 @@
   color-scheme: light;
 }
 
+/* 公式K-SMAPYIIと同じフォント (unipa_pc + Yu Gothic) */
+@font-face {
+  font-family: "unipa_pc";
+  src: url("fonts/unipa_pc.woff2") format("woff2");
+  font-style: normal;
+  font-weight: normal;
+}
+
 * { box-sizing: border-box; }
 
 html,
@@ -23,7 +31,7 @@ body {
   min-height: 580px;
   background: var(--bg);
   color: var(--text);
-  font-family: Inter, "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+  font-family: "unipa_pc", "Yu Gothic", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
   font-size: 13px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -43,9 +51,8 @@ summary:focus-visible {
 
 [hidden] { display: none !important; }
 .shell { min-height: 100vh; }
-/* Squared UI */
-.shell,
-body:not([data-unipa-theme="modern"]) .shell * {
+/* 設定画面は常にMaterial You (legacy 見た目は廃���) */
+.shell {
   border-radius: 4px !important;
 }
 
@@ -267,6 +274,11 @@ select { max-width: 150px; padding: 6px 8px; }
 .brand--simple {
   gap: 10px;
 }
+.brand-logo {
+  display: block;
+  height: 26px;
+  width: auto;
+}
 .brand--simple > strong {
   font-size: 17px;
   letter-spacing: -.01em;
@@ -427,9 +439,8 @@ body[data-unipa-theme="modern"] {
   --m3-radius-lg: 16px;
   --m3-radius-full: 999px;
   --m3-state-hover: rgba(41, 83, 126, 0.08);
-  /* 等幅フォント (ASCII=Cascadia/Consolas, CJK=MS Gothic)。letter-spacingは触らない */
-  --font-mono: ui-monospace, "Cascadia Mono", Consolas, "MS Gothic", "Noto Sans Mono", monospace;
-  font-family: var(--font-mono);
+  /* フォントは公式と同じ (unipa_pc + Yu Gothic) */
+  font-family: "unipa_pc", "Yu Gothic", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
 }
 
 /* ダーク配色 (自前ダーク有効時のみ。Dark Reader等の外部拡張が有効なときは
