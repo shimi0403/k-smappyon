@@ -11,6 +11,7 @@
   const settingIds = Object.keys(defaults).filter((id) => document.getElementById(id));
   let saveTimer = null;
   let loadedExtensionEnabled = true;
+  let previousPopupTab = "home";
   const $ = (id) => document.getElementById(id);
 
   function clampNumber(value, min, max, fallback) {
@@ -305,6 +306,11 @@
   function activatePopupTab(name, focus = false) {
     const tabs = Array.from(document.querySelectorAll("[data-popup-tab]"));
     const panels = Array.from(document.querySelectorAll("[data-popup-panel]"));
+    const current = tabs.find((tab) => tab.getAttribute("aria-selected") === "true")?.dataset.popupTab || "home";
+    if (name !== current) {
+      // 更新情報ポップアップを閉じたときに元のタブへ戻るため、直前のタブを覚える
+      previousPopupTab = current;
+    }
     tabs.forEach((tab) => {
       const active = tab.dataset.popupTab === name;
       tab.setAttribute("aria-selected", String(active));
@@ -312,6 +318,45 @@
       if (active && focus) tab.focus();
     });
     panels.forEach((panel) => { panel.hidden = panel.dataset.popupPanel !== name; });
+    // 「更新情報」タブ: 選択した瞬間にポップアップで更新内容を出す
+    if (name === "update") openUpdateOverlay();
+  }
+
+  function closeUpdateOverlay() {
+    const overlay = document.getElementById("unipa-popup-update-overlay");
+    if (!overlay) return;
+    overlay.remove();
+    document.removeEventListener("keydown", closeUpdateOverlayOnEscape, true);
+    activatePopupTab(previousPopupTab === "update" ? "home" : previousPopupTab);
+  }
+
+  function closeUpdateOverlayOnEscape(event) {
+    if (event.key === "Escape") closeUpdateOverlay();
+  }
+
+  // 更新内容をポップアップ内に表示する (別タブへ飛ばない)
+  function openUpdateOverlay() {
+    if (document.getElementById("unipa-popup-update-overlay")) return;
+    const overlay = document.createElement("div");
+    overlay.id = "unipa-popup-update-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-label", "更新情報");
+    const backdrop = document.createElement("div");
+    backdrop.className = "update-backdrop";
+    const wrap = document.createElement("div");
+    wrap.className = "update-frame-wrap";
+    const closeButton = document.createElement("button");
+    closeButton.type = "button";
+    closeButton.className = "update-close";
+    closeButton.textContent = "閉じる";
+    closeButton.addEventListener("click", closeUpdateOverlay);
+    const frame = document.createElement("iframe");
+    frame.setAttribute("title", "更新情報");
+    frame.src = chrome.runtime.getURL("src/welcome/welcome.html?mode=update&embed=1");
+    wrap.append(closeButton, frame);
+    overlay.append(backdrop, wrap);
+    document.body?.append(overlay);
+    document.addEventListener("keydown", closeUpdateOverlayOnEscape, true);
   }
 
   function installPopupTabs() {
@@ -339,16 +384,6 @@
     setMessage(response?.ok ? "キャッシュと履歴を削除しました" : "削除できませんでした", !response?.ok);
   }
 
-  function openUpdateNotes() {
-    const url = chrome.runtime.getURL("src/welcome/welcome.html?mode=update");
-    try {
-      const tab = chrome.tabs?.create?.({ url });
-      if (tab?.then) tab.catch(() => window.open(url, "_blank"));
-    } catch (_error) {
-      window.open(url, "_blank");
-    }
-  }
-
   $("clearDataButton").addEventListener("click", clearData);
   $("exportBackupButton")?.addEventListener("click", exportBackup);
   $("importBackupButton")?.addEventListener("click", () => $("backupFileInput")?.click());
@@ -358,7 +393,6 @@
   $("settingsFileInput")?.addEventListener("change", importSettings);
   $("openFullSettingsButton")?.addEventListener("click", openFullSettings);
   $("openPopupButton")?.addEventListener("click", openPopupView);
-  $("openUpdateNotesButton")?.addEventListener("click", openUpdateNotes);
   function syncUiScaleLabel() {
     const input = $("uiScale");
     const label = $("uiScaleValue");

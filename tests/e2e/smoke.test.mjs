@@ -778,3 +778,48 @@ test("popup: スマートモードONでも設定は変更できる / 「設定�
   assert.equal(stored?.portalConsolidationEnabled, false, "重要タブ統合をOFFにできない");
   await popup.close();
 });
+
+test("popup: 更新情報タブで更新内容のポップアップが即開き、閉じると元のタブへ戻る", async () => {
+  const extensionId = new URL(sw.url()).host;
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popup.waitForFunction(() => document.body.dataset.unipaTheme === "modern");
+
+  // タブ構成: ホーム / クラスプロファイル / 見た目 / 詳細設定 / 更新情報
+  assert.deepEqual(
+    await popup.evaluate(() => Array.from(document.querySelectorAll("[data-popup-tab]")).map((t) => t.textContent.trim())),
+    ["ホーム", "クラスプロファイル", "見た目", "詳細設定", "更新情報"],
+    "タブの並びが違う"
+  );
+
+  // 「更新情報」を押すと即ポップアップ (iframe) が出る
+  await popup.getByRole("tab", { name: "更新情報" }).click();
+  const overlay = popup.locator("#unipa-popup-update-overlay");
+  await overlay.waitFor({ timeout: 5000 });
+  const frameSrc = await overlay.evaluate((node) => node.querySelector("iframe")?.getAttribute("src") || "");
+  assert.ok(frameSrc.includes("welcome.html"), "更新内容のiframeが開かない");
+  assert.ok(frameSrc.includes("embed=1"), "更新内容の埋め込み指定が無い");
+  await popup.frameLocator("#unipa-popup-update-overlay iframe").locator("#currentVersion").waitFor({ timeout: 10000 });
+
+  // 閉じると元のタブ (ホーム) へ戻る
+  await popup.getByRole("button", { name: "閉じる" }).click();
+  await overlay.waitFor({ state: "detached" });
+  const active = await popup.evaluate(() => document.querySelector('[data-popup-tab][aria-selected="true"]')?.dataset.popupTab);
+  assert.equal(active, "home", "ポップアップを閉じた後のタブが違う");
+
+  // Esc でも閉じられる
+  await popup.getByRole("tab", { name: "更新情報" }).click();
+  await popup.locator("#unipa-popup-update-overlay").waitFor({ timeout: 5000 });
+  await popup.keyboard.press("Escape");
+  await popup.locator("#unipa-popup-update-overlay").waitFor({ state: "detached" });
+  assert.equal(await popup.evaluate(() => document.querySelector('[data-popup-tab][aria-selected="true"]')?.dataset.popupTab), "home", "Escで閉じた後のタブが違う");
+
+  // 別タブから更新情報へ移ると元のタブへ戻る
+  await popup.getByRole("tab", { name: "見た目" }).click();
+  await popup.getByRole("tab", { name: "更新情報" }).click();
+  await popup.locator("#unipa-popup-update-overlay").waitFor({ timeout: 5000 });
+  await popup.getByRole("button", { name: "閉じる" }).click();
+  await popup.locator("#unipa-popup-update-overlay").waitFor({ state: "detached" });
+  assert.equal(await popup.evaluate(() => document.querySelector('[data-popup-tab][aria-selected="true"]')?.dataset.popupTab), "misc", "見た目から更新情報を開いた後の戻り先が違う");
+  await popup.close();
+});

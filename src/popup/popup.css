@@ -537,3 +537,64 @@ body[data-unipa-theme="modern"] input[type="number"] {
   color: var(--text);
 }
 
+
+/* ホームタブ最上部のシンプルモード (アコーディオン外の独立カード) */
+.toggle-row.standalone-toggle {
+  overflow: hidden;
+  border-bottom: 0;
+  border-left: 4px solid #0f766e;
+  border-radius: 15px;
+  background: var(--surface);
+  box-shadow: 0 5px 18px rgba(23, 32, 51, .055);
+}
+
+/* 更新情報タブ: 選択した瞬間に開く更新内容ポップアップ */
+#unipa-popup-update-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+#unipa-popup-update-overlay .update-backdrop {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--bg) 45%, rgba(12, 22, 40, .25));
+}
+#unipa-popup-update-overlay .update-frame-wrap {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px;
+  border-radius: 4px;
+  box-sizing: border-box;
+  background: var(--surface);
+  box-shadow: 0 5px 18px rgba(23, 32, 51, .055);
+}
+#unipa-popup-update-overlay .update-close {
+  justify-self: end;
+  padding: 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 800;
+  cursor: pointer;
+}
+#unipa-popup-update-overlay iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--surface);
+}
+/* 全画面設定表示では中央に大きく出す */
+body.is-full-page #unipa-popup-update-overlay .update-frame-wrap {
+  top: 50%;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  width: min(900px, calc(100vw - 48px));
+  height: min(84vh, calc(100vh - 48px));
+  border-radius: 12px;
+}
