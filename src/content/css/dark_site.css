@@ -291,3 +291,9 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:n
 html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .infoIcon {
   filter: invert(1) hue-rotate(180deg);
 }
+
+/* ---- 22. ヘッダー横断バナー (公式の upLogo.png) ----
+   白地の公式画像を暗背景でも読めるように反転する (自前画像に差し替えた場合は除外) */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) img[src*="upLogo" i]:not([data-unipa-logo-replaced="true"]) {
+  filter: invert(1) hue-rotate(180deg);
+}

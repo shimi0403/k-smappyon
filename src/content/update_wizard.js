@@ -91,16 +91,7 @@
     }
   }
 
-  // ログイン画面 (/uprx/) を経由してセッションを確定させる。
-  // セッションが有効ならポータルへ戻 landing、有効期限内ならログイン画面のまま
-  // 自動ログイン (拡張の自動ログイン) が働く。
-  // 失効したまま巡回すると各ページのリソースが失効して壊れ、エラー画面になる。
-  function relogin() {
-    try {
-      location.href = "/uprx/";
-    } catch (_error) {}
-  }
-
+  // ログイン画面の完了を待つ (自動ログインが戻るのを待つ)。
   async function waitForLoginSettled(timeoutMs = 30000) {
     const started = Date.now();
     let sawLogin = false;
@@ -554,13 +545,12 @@
         namespace.utils.debugLog?.("course-crawl", "直行POST後エラー画面", { route: "unknown" });
       } else {
         // セッション切れは自動ログイン (または手動ログイン) で回復しうるので、
-        // 直ちに中止せず再ログインして再試行する (上限あり)。
+        // 直ちに中止せず少し待って再試行する (上限あり)。
         const retries = Number(state.sessionRetries) || 0;
         if (retries < SESSION_RETRY_LIMIT) {
           await writeState({ ...state, sessionRetries: retries + 1, updatedAt: new Date().toISOString() });
-          namespace.utils.debugLog?.("wizard", "セッションエラー: 再ログインして再試行", { retries: retries + 1, route: currentRoute });
-          render({ ...state, sessionRetries: retries + 1 }, `セッションが切れています。再ログインして自動再試行します (${retries + 1}/${SESSION_RETRY_LIMIT})。`, true);
-          setTimeout(relogin, 400);
+          namespace.utils.debugLog?.("wizard", "セッションエラー: 再試行", { retries: retries + 1, route: currentRoute });
+          render({ ...state, sessionRetries: retries + 1 }, `セッションが切れています。K-SMAPYIIにログインし直してください (${retries + 1}/${SESSION_RETRY_LIMIT})。`, true);
           return;
         }
         clearActiveFlag();
