@@ -257,3 +257,27 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:n
   color: var(--unipa-text) !important;
   border-color: var(--unipa-line-strong) !important;
 }
+
+/* ---- 19. 共通検索フォーム (検索条件のラベル) ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .searchArea,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .searchArea dt,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .searchItemCell,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .dtWidth,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .searchItemRowBottom dt {
+  background-color: var(--unipa-surface-soft) !important;
+  color: var(--unipa-text) !important;
+}
+
+/* ---- 20. 時間割の授業ブロック ---- */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .jugyo-info,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .jugyo-info div,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .jugyo-info span {
+  background-color: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+}
+
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .nolecture,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .jugyoList.nolecture {
+  background-color: transparent !important;
+  color: var(--unipa-text-muted) !important;
+}
