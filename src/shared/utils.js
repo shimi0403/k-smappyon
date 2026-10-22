@@ -114,7 +114,11 @@
   // snapshot: OFF時の復元元スナップショット ({values} 形式、任意)
   // 返り値: { next, locked, snapshotKey, snapshotData, snapshotRemove, restoredKeys }
   function computeSmartSettings(context = {}) {
-    const { lockedVisibleSettings: locked = {}, storageKeys = {} } = namespace.constants || {};
+    const {
+      lockedVisibleSettings: lockedVisible = {},
+      lockedSmartModeSettings: lockedSmart = {},
+      storageKeys = {}
+    } = namespace.constants || {};
     const snapshotKey = storageKeys.smartModeSnapshot || "unipa.settings.smart-snapshot";
     const stored = context.stored || {};
     const defaults = context.defaults || {};
@@ -123,17 +127,23 @@
     const wasSmart = stored.smartModeEnabled !== undefined ? stored.smartModeEnabled !== false : defaults.smartModeEnabled !== false;
     const smartMode = context.smartMode !== undefined ? context.smartMode !== false : wasSmart;
     const next = { ...withDefaults, ...(patch || {}) };
-    Object.keys(locked).forEach((key) => {
+    // 固定は2系統: 「設定の固定」(独立) と スマートモード (強制ON)。
+    const lockVisible = withDefaults.lockOfficialSettings !== false;
+    const lockedKeys = { ...lockedVisible, ...lockedSmart };
+    const lockedEnabled = { ...(lockVisible ? lockedVisible : {}), ...(smartMode ? lockedSmart : {}) };
+    Object.keys(lockedKeys).forEach((key) => {
       if (smartMode && (!patch || !(key in patch))) next[key] = stored[key] !== undefined ? stored[key] : defaults[key];
     });
     next.smartModeEnabled = smartMode;
+    // スマートモードONのときは「設定の固定」も強制ON
+    if (smartMode) next.lockOfficialSettings = true;
     const restoredKeys = [];
     let snapshotData = null;
     let snapshotRemove = false;
     if (!wasSmart && smartMode) {
       // ONにした瞬間の表示値を保存しておく (OFF時に戻す)。locked適用前の値。
       const values = {};
-      Object.keys(locked).forEach((key) => { values[key] = withDefaults[key]; });
+      Object.keys(lockedKeys).forEach((key) => { values[key] = withDefaults[key]; });
       snapshotData = { values, savedAt: new Date().toISOString() };
     }
     if (wasSmart && !smartMode) {
@@ -144,8 +154,8 @@
         snapshotRemove = true;
       }
     }
-    // smartMode=false のときは locked={} となり自動的に無効。
-    return { next, locked: smartMode ? locked : {}, snapshotKey, snapshotData, snapshotRemove, restoredKeys };
+    // スマートモード=false のときは スマートモード系が外れる (設定の固定は独立)。
+    return { next, locked: lockedEnabled, snapshotKey, snapshotData, snapshotRemove, restoredKeys };
   }
 
   namespace.utils = {

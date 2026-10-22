@@ -476,6 +476,7 @@
       text.textContent = description;
       const openButton = document.createElement("button");
       openButton.type = "button";
+      openButton.className = "unipa-button";
       openButton.textContent = "開く";
       openButton.addEventListener("click", () => runShortcut(entry));
       panel.append(text, openButton);
