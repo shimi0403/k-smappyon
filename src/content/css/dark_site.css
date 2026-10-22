@@ -297,3 +297,9 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:n
 html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) img[src*="upLogo" i]:not([data-unipa-logo-replaced="true"]) {
   filter: invert(1) hue-rotate(180deg);
 }
+
+/* ---- 23. ログイン画面 (セッション切れ時に出る画面) の画像 ----
+   公式画像は白地前提の濃色で、dark背景では沈んで読めないため隠す */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #login img {
+  display: none !important;
+}

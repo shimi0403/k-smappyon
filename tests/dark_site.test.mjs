@@ -32,7 +32,8 @@ check("DR有効時は自前ダークを出さない条件がある", css.include
   [".headerBtn", "ヘッダーの操作ボタン"],
   ["#login .loginForm", "ログイン画面"],
   [".textWeblearning", "クラスプロフィールのWeb Learning"],
-  ["#portalCont h2 span", "茶アクセント (見出し)"]
+  ["#portalCont h2 span", "茶アクセント (見出し)"],
+  ["#login img", "ログイン画面の画像 (darkで沈むため隠す)"]
 ].forEach(([selector, label]) => {
   check(`${label} を覆っている (${selector})`, css.includes(selector), "セレクタが無い");
 });
