@@ -2,6 +2,7 @@
   "use strict";
 
   const namespace = globalThis.UnipaExt || {};
+  const { el, button } = namespace.utils;
   const HIDDEN_CLASS = "unipa-user-hidden";
   const TOP_MENU_RULES = [
     { setting: "showTopMenuCommon", label: "共通" },
@@ -1120,8 +1121,7 @@
   }
 
   // 資料名選択ダイアログ。行の授業資料名から候補を作る。
-  function openMaterialGroupDialog() {
-    document.getElementById("unipa-material-group-dialog")?.remove();
+  function collectMaterialTitles() {
     const seen = new Map();
     document.querySelectorAll("td.colSizeTitle a").forEach((link) => {
       if (link.closest("[data-unipa-extension='true']")) return;
@@ -1131,48 +1131,38 @@
       const group = String(row?.querySelector("td:first-child")?.textContent || "").replace(/[\s　]+/g, " ").trim();
       seen.set(title, group);
     });
-    const titles = Array.from(seen.keys());
-    const root = document.createElement("div");
+    return seen;
+  }
+
+  function openMaterialGroupDialog() {
+    document.getElementById("unipa-material-group-dialog")?.remove();
+    const seen = collectMaterialTitles();
+    const root = el("div");
     root.id = "unipa-material-group-dialog";
     root.dataset.unipaExtension = "true";
     root.setAttribute("role", "dialog");
     root.setAttribute("aria-label", "ダウンロードする授業資料の選択");
-    const body = document.createElement("div");
-    body.className = "unipa-material-group-dialog__body";
-    const heading = document.createElement("strong");
-    heading.textContent = "DLする授業資料";
-    body.append(heading);
-    const note = document.createElement("p");
-    note.textContent = "選択資料を「k-smappyon/科目/授業資料名」フォルダに分け、「授業資料名_ファイル名」で保存します。複数保存の許可を求められたら許可してください。";
-    body.append(note);
-    const list = document.createElement("div");
-    list.className = "unipa-material-group-dialog__list";
-    const boxes = titles.map((title) => {
-      const item = document.createElement("label");
-      item.className = "unipa-material-group-dialog__item";
-      const box = document.createElement("input");
+    const body = el("div", "unipa-material-group-dialog__body");
+    body.append(
+      el("strong", "", "DLする授業資料"),
+      el("p", "", "選択資料を「k-smappyon/科目/授業資料名」フォルダに分け、「授業資料名_ファイル名」で保存します。複数保存の許可を求められたら許可してください。")
+    );
+    const list = el("div", "unipa-material-group-dialog__list");
+    const boxes = Array.from(seen.keys()).map((title) => {
+      const box = el("input");
       box.type = "checkbox";
       box.checked = true;
       box.value = title;
-      const caption = document.createElement("span");
-      caption.textContent = seen.get(title) ? `${title}（${seen.get(title)}）` : title;
+      const caption = el("span", "", seen.get(title) ? `${title}（${seen.get(title)}）` : title);
+      const item = el("label", "unipa-material-group-dialog__item");
       item.append(box, caption);
       list.append(item);
       return box;
     });
     body.append(list);
-    const actions = document.createElement("div");
-    actions.className = "unipa-material-group-dialog__actions";
-    const close = document.createElement("button");
-    close.type = "button";
-    close.className = "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only";
-    close.textContent = "閉じる";
-    close.addEventListener("click", () => root.remove());
-    const start = document.createElement("button");
-    start.type = "button";
-    start.className = "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only";
-    start.textContent = "DL開始";
-    start.addEventListener("click", () => {
+    const actions = el("div", "unipa-material-group-dialog__actions");
+    const close = button("閉じる", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => root.remove());
+    const start = button("DL開始", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => {
       const selected = boxes.filter((box) => box.checked).map((box) => box.value);
       if (!selected.length) return;
       root.remove();

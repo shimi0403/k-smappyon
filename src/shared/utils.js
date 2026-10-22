@@ -111,6 +111,26 @@
       return { ok: false, reason: error?.message || String(error) };
     }
   }
+  // スマートモードON時に方針として切り替える設定 (ON/OFF どちらもユーザー変更で上書きできる)。
+  const SMART_PRESET_ON = "portalConsolidationEnabled";
+  const SMART_PRESET_OFF = ["dashboardEnabled", "portalCleanupEnabled"];
+
+  // スマートモードの方針を適用する (統合=ON / ダッシュボード・サブポータル削除=OFF)。
+  // 返り値は画面側の入力で上書きさせない値 (切替時のみ使う)。
+  function applySmartPreset(next, patched) {
+    const forced = {};
+    if (!patched(SMART_PRESET_ON)) {
+      next[SMART_PRESET_ON] = true;
+      forced[SMART_PRESET_ON] = true;
+    }
+    SMART_PRESET_OFF.forEach((key) => {
+      if (patched(key)) return;
+      next[key] = false;
+      forced[key] = false;
+    });
+    return forced;
+  }
+
   // スマートモード (重要タブ統合) と「設定の固定」(公式表示のロック) の共通算出処理。
   // storage.setSettings と popup の保存処理の両方から使う (二重実装の分裂防止)。
   // stored: 現在の保存値 / defaults: 既定値 / smartMode: 次=ONかOFF
@@ -135,15 +155,11 @@
     let snapshotData = null;
     let snapshotRemove = false;
     const patched = (key) => Boolean(patch) && Object.prototype.hasOwnProperty.call(patch, key);
-    // スマートモードON時に方針として切り替える設定 (ON/OFF どちらもユーザー変更で上書きできる)。
-    const PRESET_ON = "portalConsolidationEnabled";
-    const PRESET_OFF = ["dashboardEnabled", "portalCleanupEnabled"];
     // 旧仕様 (スマートモードが統合を強制) の移行: 一度だけ方針を適用する。
     // 以後はユーザーの選択 (トグル) をそのまま尊重する。
     if (smartMode && withDefaults.smartModePresetMigrated !== true) {
       next.smartModePresetMigrated = true;
-      if (!patched(PRESET_ON)) next[PRESET_ON] = true;
-      PRESET_OFF.forEach((key) => { if (!patched(key)) next[key] = false; });
+      applySmartPreset(next, patched);
     }
     // 旧仕様 (スマートモードが「設定の固定」を強制ON) の移行: 一度だけ解除する。
     // 以後は「設定の固定」トグルの選択をそのまま使う。
@@ -157,23 +173,15 @@
     if (!wasSmart && smartMode) {
       // ONにした瞬間の値を保存しておく (OFF時に戻す)。
       const values = {};
-      [PRESET_ON, ...PRESET_OFF].forEach((key) => { values[key] = withDefaults[key]; });
+      [SMART_PRESET_ON, ...SMART_PRESET_OFF].forEach((key) => { values[key] = withDefaults[key]; });
       snapshotData = { values, savedAt: new Date().toISOString() };
-      if (!patched(PRESET_ON)) {
-        next[PRESET_ON] = true;
-        forced[PRESET_ON] = true;
-      }
-      PRESET_OFF.forEach((key) => {
-        if (patched(key)) return;
-        next[key] = false;
-        forced[key] = false;
-      });
+      Object.assign(forced, applySmartPreset(next, patched));
     }
     if (wasSmart && !smartMode) {
       const values = context.snapshot?.values || null;
       if (values) {
         // 旧形式のスナップショット (公式表示トグルを含む) は巻き戻さない。
-        [PRESET_ON, ...PRESET_OFF].forEach((key) => {
+        [SMART_PRESET_ON, ...SMART_PRESET_OFF].forEach((key) => {
           if (!(key in values) || patched(key)) return;
           next[key] = values[key];
           restoredKeys.push(key);

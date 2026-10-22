@@ -163,22 +163,7 @@
     html.dataset.unipaThemeMode = resolved;
   }
 
-  function start() {
-    if (started) return;
-    currentSettings = readSnapshot();
-    if (currentSettings.extensionEnabled === false) {
-      stopped = true;
-      return;
-    }
-    stopped = false;
-    started = true;
-    applyThemeEarly(currentSettings);
-    injectHideStyle();
-    // 差し替えが有効なら、描画前から公式ロゴを隠す (差し替え完了|data属性| で解除される)
-    namespace.headerLogo?.setHideFlag?.(currentSettings.replaceHeaderLogoEnabled !== false, "header");
-    // 停止画面の意匠画像は設定と独立で常に差し替えるので、その隠しも最初から掛ける
-    namespace.headerLogo?.setHideFlag?.(true, "stop");
-
+  function observeMutations() {
     observer = new MutationObserver((mutations) => {
       if (stopped) return;
       for (const mutation of mutations) {
@@ -196,7 +181,6 @@
         }
       }
     });
-
     const attach = () => {
       if (!document.documentElement) return false;
       observer.observe(document.documentElement, {
@@ -207,13 +191,30 @@
       });
       return true;
     };
-
     if (!attach()) {
       document.addEventListener("DOMContentLoaded", () => {
         attach();
         applyAll();
       }, { once: true });
     }
+  }
+
+  function start() {
+    if (started) return;
+    currentSettings = readSnapshot();
+    if (currentSettings.extensionEnabled === false) {
+      stopped = true;
+      return;
+    }
+    stopped = false;
+    started = true;
+    applyThemeEarly(currentSettings);
+    injectHideStyle();
+    // 差し替えが有効なら、描画前から公式ロゴを隠す (差し替え完了|data属性| で解除される)
+    namespace.headerLogo?.setHideFlag?.(currentSettings.replaceHeaderLogoEnabled !== false, "header");
+    // 停止画面の意匠画像は設定と独立で常に差し替えるので、その隠しも最初から掛ける
+    namespace.headerLogo?.setHideFlag?.(true, "stop");
+    observeMutations();
     document.addEventListener("DOMContentLoaded", applyAll, { once: true });
 
     // 権威値 (実settings) を非同期で突き合わせ、拡張が無効なら取り下げる
