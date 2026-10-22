@@ -47,8 +47,14 @@
     const themeUtils = globalThis.UnipaExt?.themeUtils;
     if (!themeUtils || !document.body) return;
     const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
-    // 設定画面は常にMaterial You (legacy 見た目は廃止)
-    themeUtils.applyThemeAttributes(document.body, { ...settings, modernUiEnabled: true }, prefersDark);
+    // 設定画面は常にMaterial You (legacy 見た目は廃止)。
+    // モダンUIを解除したときはライトモードへ自動で移行する。
+    const modern = settings?.modernUiEnabled !== false;
+    themeUtils.applyThemeAttributes(
+      document.body,
+      { ...settings, modernUiEnabled: true, themeMode: modern ? settings?.themeMode : "light" },
+      prefersDark
+    );
   }
 
   // system 追従: OSの配色設定が変わったら切り替える

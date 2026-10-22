@@ -142,8 +142,8 @@ h2 { font-size: 14px; }
 /* 項目ごとの色分け：セクションの左帯と開閉記号を7色で循環 */
 .tab-panel > details.settings-section:nth-of-type(7n+1) { border-left: 4px solid #005882; }
 .tab-panel > details.settings-section:nth-of-type(7n+1) > summary::after { color: #005882; }
-.tab-panel > details.settings-section:nth-of-type(7n+2) { border-left: 4px solid #cd9500; }
-.tab-panel > details.settings-section:nth-of-type(7n+2) > summary::after { color: #cd9500; }
+.tab-panel > details.settings-section:nth-of-type(7n+2) { border-left: 4px solid #175cd3; }
+.tab-panel > details.settings-section:nth-of-type(7n+2) > summary::after { color: #175cd3; }
 .tab-panel > details.settings-section:nth-of-type(7n+3) { border-left: 4px solid #067647; }
 .tab-panel > details.settings-section:nth-of-type(7n+3) > summary::after { color: #067647; }
 .tab-panel > details.settings-section:nth-of-type(7n+4) { border-left: 4px solid #cd0a0a; }
@@ -157,7 +157,7 @@ h2 { font-size: 14px; }
 
 /* 選択中タブも分類色で区別 */
 #tab-pages[aria-selected="true"] { background: #005882; }
-#tab-features[aria-selected="true"] { background: #cd9500; }
+#tab-features[aria-selected="true"] { background: #175cd3; }
 #tab-system[aria-selected="true"] { background: #475569; }
 
 .toggle-row,
@@ -454,6 +454,11 @@ body[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] {
   --danger-soft: #3d1a17;
   --m3-state-hover: rgba(166, 200, 255, 0.10);
   color-scheme: dark;
+}
+
+/* ダーク時の文字が黒のままになるのを防ぐ (見出し・ラベル・本文は常にテキスト色) */
+body[data-unipa-theme="modern"][data-unipa-theme-mode="dark"] .shell :is(h1, h2, h3, h4, h5, h6, p, li, label, summary, dt, dd, td, th, output) {
+  color: var(--text);
 }
 
 body[data-unipa-theme="modern"] .hero {

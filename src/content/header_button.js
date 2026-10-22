@@ -57,7 +57,7 @@
       frame.className = "unipa-settings-frame";
       frame.setAttribute("title", "pyonの設定");
       try {
-        frame.src = chrome.runtime.getURL("src/popup/popup.html?view=full");
+        frame.src = chrome.runtime.getURL("src/popup/popup.html");
       } catch (_error) {
         return;
       }
