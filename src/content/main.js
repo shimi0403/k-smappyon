@@ -63,7 +63,7 @@
   // タブ開いたままの放置では再取得が起きないため定期rescanを足す (取得堅牢化)。
   function startDeadlinePolling(settings) {
     stopDeadlinePolling();
-    const minutes = Math.min(60, Math.max(2, Number(settings?.deadlineScanIntervalMinutes) || 10));
+    const minutes = 10;
     pollTimer = setInterval(() => {
       if (document.visibilityState !== "visible") return;
       if (currentSettings?.extensionEnabled === false) return;

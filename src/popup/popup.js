@@ -121,17 +121,18 @@
     settingIds.forEach((id) => {
       const input = $(id);
       if (!input) return;
-      const isLocked = id !== "smartModeEnabled" && locked.has(id);
+      const isLocked = locked.has(id);
       input.disabled = isLocked;
       input.closest("label")?.classList.toggle("is-locked", isLocked);
     });
   }
 
-  // 保存済みの値を画面へ反映する。
+  // 保存済みの値を画面へ反映する (入力中の欄は上書きしない)。
   function renderSettings(settings, lockedKeys) {
     settingIds.forEach((id) => {
       const input = $(id);
       if (!input) return;
+      if (document.activeElement === input) return;
       if (typeof settings[id] === "boolean") input.checked = settings[id];
       else if (settings[id] !== undefined) input.value = settings[id];
     });
@@ -191,10 +192,7 @@
     renderExtensionState(current.extensionEnabled !== false);
     applyPopupTheme(current);
     // 「設定の固定」のON/OFF をすぐ反映する (再読込なしで入力可否が変わる)
-    const after = await chrome.storage.local.get(SETTINGS_KEY);
-    const afterPlan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({ stored: after[SETTINGS_KEY] || {}, defaults })
-      || { next: after[SETTINGS_KEY] || {}, lockedKeys: [] };
-    renderSettings(afterPlan.next, afterPlan.lockedKeys);
+    renderSettings(current, plan.lockedKeys);
     await notifySettingsChanged();
     setMessage(current.extensionEnabled === false ? "k-smappyonをOFFにしました" : "設定を保存しました");
     if (wasSmart !== smartMode) {

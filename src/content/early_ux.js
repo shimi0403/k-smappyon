@@ -228,7 +228,7 @@
     }
   }
 
-  namespace.earlyUx = { start, stop, writeSnapshot, readSnapshot, updateSettings, SETTINGS_KEY };
+  namespace.earlyUx = { start, stop, writeSnapshot, readSnapshot, updateSettings };
   globalThis.UnipaExt = namespace;
 
   // document_start で即座に開始する (DOMが無い環境では開始しない)

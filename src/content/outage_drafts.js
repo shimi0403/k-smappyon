@@ -4,6 +4,7 @@
   // キャッシュ表示は既存機能のまま、入力内容を下書き保存し、復旧後に自動提出する。
   // ファイル添付のある課題は対象外。同一ページ継続が前提 (再読み込みでファイル選択は復元不可のため)。
   const namespace = globalThis.UnipaExt || {};
+  const { sleep } = namespace.utils;
   const DRAFT_INTERVAL_MS = 30000;
   const POLL_INTERVAL_MS = 60000;
   const SUBMIT_LABELS = ["一時保存", "保存", "提出", "回答", "送信", "登録"];
@@ -533,10 +534,6 @@
       }) || null;
     }
     return null;
-  }
-
-  function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   // 欄下の貼り付けボタン方式。空欄1つの場合の自動転記と併用する。

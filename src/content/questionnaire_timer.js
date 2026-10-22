@@ -107,6 +107,6 @@
     requestStop("resume");
   }
 
-  namespace.questionnaireTimer = { start, stop, hasTimer };
+  namespace.questionnaireTimer = { start, stop };
   globalThis.UnipaExt = namespace;
 })();

@@ -1,5 +1,6 @@
 (function () {
   const namespace = globalThis.UnipaExt || {};
+  const { sleep } = namespace.utils;
   const PANEL_ID = "unipa-syllabus-refine";
   const DEEP_ID = "unipa-syllabus-deep";
   const HIDDEN_REASON = "syllabus-refine";
@@ -174,10 +175,6 @@
     if (parts.length) return parts.join("\n");
     const content = dlg.querySelector(".ui-dialog-content.ui-widget-content") || dlg.querySelector(".ui-dialog-content");
     return dialogBodyText(content || dlg);
-  }
-
-  function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   async function readCache() {

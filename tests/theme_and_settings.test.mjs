@@ -22,8 +22,7 @@ function check(name, actual, expected) {
 check("modernUiEnabled 既定はtrue", defaults.modernUiEnabled, true);
 check("themeMode 既定はsystem", defaults.themeMode, "system");
 check("themeMode の正規値集合", ["light", "dark", "system"].includes(defaults.themeMode), true);
-check("deadlineScanIntervalMinutes 既定は10", defaults.deadlineScanIntervalMinutes, 10);
-check("lockedVisibleSettings は新規キーを含まない (切替が効く)", "modernUiEnabled" in globalThis.UnipaExt.constants.lockedVisibleSettings, false);
+check("lockedVisibleSettingKeys は新規キーを含まない (切替が効く)", globalThis.UnipaExt.constants.lockedVisibleSettingKeys.includes("modernUiEnabled"), false);
 
 console.log(failures ? `${failures} failed` : "all passed");
 process.exitCode = failures ? 1 : 0;

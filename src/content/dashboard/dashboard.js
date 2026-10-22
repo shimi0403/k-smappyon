@@ -627,7 +627,7 @@
     if (!node) return false;
     const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
     if (!element) return false;
-    const selector = `#${namespace.constants.PANEL_ID}, #${namespace.constants.ui.autosaveRootId}, #unipa-submission-validator, #unipa-maintenance-banner, #unipa-update-wizard, #unipa-syllabus-refine, #unipa-syllabus-deep, #unipa-auto-save-banner, #unipa-auto-save-toast, #unipa-character-counter, .unipa-questionnaire-counter, [data-unipa-extension='true']`;
+    const selector = `#${namespace.constants.PANEL_ID}, #unipa-submission-validator, #unipa-maintenance-banner, #unipa-update-wizard, #unipa-syllabus-refine, #unipa-syllabus-deep, #unipa-auto-save-banner, #unipa-auto-save-toast, #unipa-character-counter, .unipa-questionnaire-counter, [data-unipa-extension='true']`;
     return Boolean(element.matches?.(selector) || element.closest?.(selector));
   }
 
@@ -694,6 +694,6 @@
     return lines.join("\r\n");
   }
 
-  namespace.deadlineDashboard = { start, stop, rescan, exportDeadlinesToIcs, getLastRun: () => (lastRun ? { ...lastRun } : null) };
+  namespace.deadlineDashboard = { start, stop, rescan, exportDeadlinesToIcs };
   globalThis.UnipaExt = namespace;
 })();

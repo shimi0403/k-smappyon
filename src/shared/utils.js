@@ -6,6 +6,22 @@
   function normalizeKey(value) {
     return String(value || "").normalize("NFKC").replace(/[\s　]+/g, "").toLowerCase();
   }
+  // DOM生成の共通ヘルパー (dashboard / wizard / outage drafts で重複していたもの)。
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function button(text, className, handler) {
+    const node = el("button", className, text);
+    node.type = "button";
+    node.addEventListener("click", handler);
+    return node;
+  }
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
   // javascript: href付き要素のclick()はCSP違反で遮断されるため、
   // 発火中だけhrefを外して既定動作の遷移を抑止する (紐付きハンドラは通常通り実行される)
   function safeClick(node) {
@@ -26,20 +42,6 @@
         } catch (_error) {}
       }, 0);
     }
-  }
-  function pad2(value) {
-    return String(value).padStart(2, "0");
-  }
-  function formatDateTime(value, options) {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) {
-      return "";
-    }
-    const time = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-    if (options && options.includeYear === false) {
-      return `${date.getMonth() + 1}/${date.getDate()} ${time}`;
-    }
-    return `${date.getFullYear()}/${pad2(date.getMonth() + 1)}/${pad2(date.getDate())} ${time}`;
   }
   function getJstParts(now) {
     const base = now instanceof Date ? now : new Date();
@@ -66,11 +68,12 @@
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  let debugEnabled = false;
   function setDebugEnabled(value) {
-    namespace.debugEnabled = value === true;
+    debugEnabled = value === true;
   }
   function debugLog(scope, message, data) {
-    if (namespace.debugEnabled !== true) return;
+    if (debugEnabled !== true) return;
     if (data !== undefined) console.log("[k-smappyon]", `[${scope}]`, message, data);
     else console.log("[k-smappyon]", `[${scope}]`, message);
   }
@@ -118,7 +121,7 @@
   //   lockedKeys: 「設定の固定」で入力できなくするキー (値は変えない)
   //   forced    : 画面側の入力で上書きさせない値 (スマートモード切替時など)
   function computeSmartSettings(context = {}) {
-    const { lockedVisibleSettings: lockedVisible = {}, storageKeys = {} } = namespace.constants || {};
+    const { lockedVisibleSettingKeys = [], storageKeys = {} } = namespace.constants || {};
     const snapshotKey = storageKeys.smartModeSnapshot || "unipa.settings.smart-snapshot";
     const stored = context.stored || {};
     const defaults = context.defaults || {};
@@ -150,7 +153,7 @@
     }
     // 「設定の固定」ONのあいだ 公式の表示トグルの入力だけロックする (値は保持する)。
     const lockVisible = context.lockVisible !== undefined ? context.lockVisible !== false : next.lockOfficialSettings !== false;
-    const lockedKeys = lockVisible ? Object.keys(lockedVisible) : [];
+    const lockedKeys = lockVisible ? [...lockedVisibleSettingKeys] : [];
     if (!wasSmart && smartMode) {
       // ONにした瞬間の値を保存しておく (OFF時に戻す)。
       const values = {};
@@ -178,13 +181,6 @@
         snapshotRemove = true;
       }
     }
-    // 旧仕様 (スマートモードが統合を強制) の移行: 一度だけ方針を適用する。
-    // 以後はユーザーの選択 (トグル) をそのまま尊重する。
-    if (smartMode && withDefaults.smartModePresetMigrated !== true) {
-      next.smartModePresetMigrated = true;
-      if (!patched(PRESET_ON)) next[PRESET_ON] = true;
-      PRESET_OFF.forEach((key) => { if (!patched(key)) next[key] = false; });
-    }
     // 旧仕様 (スマートモードが「設定の固定」を強制ON) の移行は上で済んでいる。
     next.smartModeEnabled = smartMode;
     return { next, lockedKeys, forced, snapshotKey, snapshotData, snapshotRemove, restoredKeys };
@@ -193,8 +189,10 @@
   namespace.utils = {
     normalizeText,
     normalizeKey,
+    el,
+    button,
+    sleep,
     safeClick,
-    formatDateTime,
     getJstParts,
     isJstMaintenanceWindow,
     downloadBlob,
@@ -202,7 +200,6 @@
     normalizeStoredList,
     setDebugEnabled,
     debugLog,
-    parsePartialResponse,
     postPartialForm,
     computeSmartSettings
   };

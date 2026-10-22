@@ -71,6 +71,6 @@
     return keep;
   }
 
-  namespace.deadlineHarvest = { parseCandidate, cleanTitle, findDateText, dedupeSimilarEntries };
+  namespace.deadlineHarvest = { parseCandidate, dedupeSimilarEntries };
   globalThis.UnipaExt = namespace;
 })();

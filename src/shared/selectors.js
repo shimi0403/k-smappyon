@@ -1,16 +1,7 @@
 (function () {
   const namespace = globalThis.UnipaExt || {};
 
-  const rules = {
-    headingSelectors: [
-      "h1",
-      "h2",
-      ".page-title",
-      ".title",
-      "#title",
-      "[role='heading']"
-    ]
-  };
+  const HEADING_SELECTORS = ["h1", "h2", ".page-title", ".title", "#title", "[role='heading']"];
 
   function isLikelyUnipaPage() {
     // ローカルの開発・テスト環境（file://, localhost, 127.0.0.1 等）での動作を完全にサポートする
@@ -29,7 +20,7 @@
   }
 
   function getPageTitle() {
-    for (const selector of rules.headingSelectors) {
+    for (const selector of HEADING_SELECTORS) {
       const element = document.querySelector(selector);
       const text = element && element.textContent ? element.textContent.trim() : "";
       if (text) {
@@ -41,7 +32,6 @@
   }
 
   namespace.selectors = {
-    rules,
     isLikelyUnipaPage,
     getPageTitle
   };

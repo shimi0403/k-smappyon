@@ -88,7 +88,7 @@
   }
 
   function classProfileControlsByLabels(labels) {
-    if (isClassProfilePage()) return controlsByLabels(labels);
+    if (namespace.courseColoring.isClassProfilePage()) return controlsByLabels(labels);
     return controlsByLabels(labels).filter((control) => Boolean(control.closest(
       "#funcHeader, #funcLeftContent, .funcBtnArea, .lessonBtnArea, .cpTopArea, .jugyoListArea"
     )));
@@ -647,10 +647,6 @@
       .forEach((element) => element.classList.toggle("unipa-portal-main-flattened", flattened));
   }
 
-  function isClassProfilePage() {
-    return Boolean(document.querySelector(".cpTopArea, .jugyoListArea, [id*='cpTopArea'], [id*='jugyoList']"));
-  }
-
   const WEEKDAY_EXPAND_RULES = [
     { day: "月", setting: "classProfileAutoExpandMon" },
     { day: "火", setting: "classProfileAutoExpandTue" },
@@ -742,7 +738,7 @@
   async function markCoursesWithAssignments(settings) {
     if (assignmentMarkRunning) return;
     const debug = (message, extra) => namespace.utils.debugLog?.("course-mark", message, extra);
-    if (settings.profileCountBadgeEnabled === false || !isClassProfilePage()) {
+    if (settings.profileCountBadgeEnabled === false || !namespace.courseColoring.isClassProfilePage()) {
       clearCourseFlags();
       return;
     }
@@ -887,7 +883,7 @@
   // force=trueは巡回からの明示呼出し。表示設定・wizard抑止を迂回し全展開する。
   // 展開→安定待ち→科目clickを直列化し、並行Ajaxによる操作無効を防ぐ。
   function expandClassProfileAccordions(settings, force = false) {
-    if (!isClassProfilePage()) {
+    if (!namespace.courseColoring.isClassProfilePage()) {
       return Promise.resolve({ done: false, reason: "not-profile" });
     }
     if (!force && settings.classProfileAutoExpandEnabled !== true) return;

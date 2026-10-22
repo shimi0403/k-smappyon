@@ -39,11 +39,6 @@
     return null;
   }
 
-  // 差し替え対象かどうか (停止画面 or ヘッダー)。
-  function isLogoImage(img) {
-    return imageKind(img) !== null;
-  }
-
   // 差し替え中だけ公式画像を隠す (無効時は隠さない)。ヘッダーと停止画面で別フラグ。
   function setHideFlag(enabled, kind = "header") {
     const html = document.documentElement;
@@ -153,6 +148,6 @@
     });
   }
 
-  namespace.headerLogo = { apply, isLogoImage, restore, restoreAll, setHideFlag, LOGO_SELECTOR, HIDE_CSS_SELECTORS, REPLACEMENT_ASSET };
+  namespace.headerLogo = { apply, restore, restoreAll, setHideFlag, HIDE_CSS_SELECTORS };
   globalThis.UnipaExt = namespace;
 })();

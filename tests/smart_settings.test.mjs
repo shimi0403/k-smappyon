@@ -13,7 +13,7 @@ globalThis.UnipaExt = {};
 new Function(readFileSync(path.join(root, "..", "src", "shared", "constants.js"), "utf8"))();
 new Function(readFileSync(path.join(root, "..", "src", "shared", "utils.js"), "utf8"))();
 
-const { defaults, lockedVisibleSettings } = globalThis.UnipaExt.constants;
+const { defaults, lockedVisibleSettingKeys } = globalThis.UnipaExt.constants;
 const { computeSmartSettings } = globalThis.UnipaExt.utils;
 
 let failures = 0;
@@ -56,7 +56,7 @@ check("設定の固定ONで ダッシュボードはロックされない", (loc
 check("設定の固定ONで 統合はロックされない", (locked.lockedKeys || []).includes("portalConsolidationEnabled"), false);
 check("設定の固定OFFでは ロックされない", (computeSmartSettings({ stored: base, defaults }).lockedKeys || []).length, 0);
 check("設定の固定OFFでも スマートモードは有効", computeSmartSettings({ stored: { ...base, smartModeEnabled: true }, defaults }).next.smartModeEnabled, true);
-check("ロック対象は lockedVisibleSettings のキーだけ", (locked.lockedKeys || []).every((key) => key in lockedVisibleSettings), true);
+check("ロック対象は lockedVisibleSettingKeys だけ", (locked.lockedKeys || []).every((key) => lockedVisibleSettingKeys.includes(key)), true);
 
 // 4) スマートモードOFFで 方針を戻す (スナップショット復元)
 const off = computeSmartSettings({

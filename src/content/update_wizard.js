@@ -2,6 +2,7 @@
   "use strict";
 
   const namespace = globalThis.UnipaExt || {};
+  const { el, button, sleep } = namespace.utils;
   const WIZARD_ID = "unipa-update-wizard";
   const TOKEN_KEY = "unipa.update.wizard.tab-token";
   const ALL_STEPS = [
@@ -20,20 +21,6 @@
   const TRANSITION_UNLOCK_MS = 600;
   const NAVIGATE_TIMEOUT_MS = 3000;
   const FRESH_CACHE_MS = 10 * 60 * 1000;
-
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-
-  function button(text, className, handler) {
-    const node = el("button", className, text);
-    node.type = "button";
-    node.addEventListener("click", handler);
-    return node;
-  }
 
   function tabToken() {
     let token = sessionStorage.getItem(TOKEN_KEY);
@@ -67,10 +54,6 @@
     return normalizeStateSteps(result[key] || null);
   }
 
-  function wait(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-
   // ログイン画面 (セッション切れ) にいる間は自動ログインの完了を待つ。
   // セッションが死んだまま巡回を始めると POST が失効してエラー画面になり、
   // そのまま自動確認が中止されるため、開始前に落ち着かせる。
@@ -83,7 +66,7 @@
       if (route === "login") sawLogin = true;
       else if (sawLogin) return true;
       else if (route) return true;
-      await wait(500);
+      await sleep(500);
     }
     return false;
   }
@@ -147,7 +130,7 @@
   async function navigateExpected(state, deadline = Date.now() + NAVIGATE_TIMEOUT_MS) {
     if (transitionPending) {
       if (Date.now() > deadline) return false;
-      await wait(TRANSITION_UNLOCK_MS);
+      await sleep(TRANSITION_UNLOCK_MS);
       const fresh = await readState().catch(() => null);
       return navigateExpected(fresh || state, deadline);
     }
@@ -194,7 +177,7 @@
         // 次の試行へロックを引き継ぐため、ここで同期的に解放する
         ownsLock = false;
         unlockTransition();
-        await wait(TRANSITION_UNLOCK_MS);
+        await sleep(TRANSITION_UNLOCK_MS);
         const fresh = await readState().catch(() => null);
         return navigateExpected(fresh || state, deadline);
       }
@@ -738,7 +721,7 @@
           continue;
         }
         if (anchor.offsetParent === null) {
-          await wait(500);
+          await sleep(500);
           if (!anchor.isConnected) {
             debug("候補skip", { course: link.label, reason: "detached" });
             continue;
@@ -777,7 +760,7 @@
       let lastOpen = -1;
       let lastLinks = (namespace.scanner.findCourseLinks?.() || []).length;
       for (let i = 0; i < 24; i += 1) {
-        await wait(250);
+        await sleep(250);
         // 左パネル内で開いた状態のパネル数。0→開放待ちで継続し、複数回安定で抜ける。
         // (旧実装は開済み数を変数closedと呼び、0の即breakで展開待ちが無くなる誤り)
         let openPanels = 0;
@@ -791,7 +774,7 @@
         lastOpen = openPanels;
       }
       for (let i = 0; i < 6; i += 1) {
-        await wait(250);
+        await sleep(250);
         const n = (namespace.scanner.findCourseLinks?.() || []).length;
         if (n === lastLinks) break;
         lastLinks = n;
@@ -816,7 +799,7 @@
       let rows = document.querySelectorAll(".enqHeaderGrid").length;
       let last = -1;
       for (let i = 0; i < 4; i += 1) {
-        await wait(250);
+        await sleep(250);
         rows = document.querySelectorAll(".enqHeaderGrid").length;
         if (rows === last) break;
         last = rows;
@@ -832,7 +815,7 @@
           safeClick(enqButton);
           let opened = -1;
           for (let i = 0; i < 4; i += 1) {
-            await wait(250);
+            await sleep(250);
             rows = document.querySelectorAll(".enqHeaderGrid").length;
             if (rows === opened) break;
             opened = rows;
@@ -1077,7 +1060,7 @@
       const control = namespace.pageContext?.findControlByText?.(["クラスプロファイル", "クラスプロファイルトップ"], document, { preferFuncFormSubmit: true });
       if (control) {
         // 読込直後はPrimeFaces初期化前にクリックが不発になるため旧来の待機を入れる。
-        await wait(600);
+        await sleep(600);
         namespace.utils.safeClick(control);
         return { ok: true, via: "portal-card" };
       }
@@ -1553,16 +1536,16 @@
           if (route !== "portal") {
             const via = await namespace.pageContext?.activateRoute?.("portal");
             if (!via?.ok) return false;
-            await wait(500);
+            await sleep(500);
           }
           const control = namespace.pageContext?.findControlByText?.(["クラスプロファイル", "クラスプロファイルトップ"], document, { preferFuncFormSubmit: true });
           if (control) {
             safeClick(control);
-            await wait(500);
+            await sleep(500);
           } else {
             const via = await namespace.pageContext?.activateRoute?.("profile");
             if (!via?.ok) return false;
-            await wait(500);
+            await sleep(500);
           }
         }
         for (let i = 0; i < 32; i += 1) {
@@ -1575,14 +1558,14 @@
             if (anchor) {
               safeClick(anchor);
               for (let j = 0; j < 32; j += 1) {
-                await wait(DL_POLL_MS);
+                await sleep(DL_POLL_MS);
                 const now = namespace.scanner.getCourseContext?.() || "";
                 if (now && normalizeCourseName(now) === want) return true;
               }
               return false;
             }
           }
-          await wait(DL_POLL_MS);
+          await sleep(DL_POLL_MS);
         }
         return false;
       };
@@ -1619,7 +1602,7 @@
           if (!await gotoCourse(course)) {
             debug("DLskip", { course, reason: "科目移動失敗" });
             renderDlPanel(`「${course}」へ移動失敗。次科目へ…`);
-            await wait(600);
+            await sleep(600);
             await persist({ courseIndex: courseIndex + 1, downloaded });
             continue;
           }
@@ -1632,7 +1615,7 @@
           if (!matButton) {
             debug("DLskip", { course, reason: "授業資料ボタンなし" });
             renderDlPanel(`「${course}」に授業資料ボタンなし。次科目へ…`);
-            await wait(600);
+            await sleep(600);
             await persist({ courseIndex: courseIndex + 1, downloaded });
             continue;
           }
@@ -1640,7 +1623,7 @@
         }
         let rows = [];
         for (let i = 0; i < 32; i += 1) {
-          await wait(DL_POLL_MS);
+          await sleep(DL_POLL_MS);
           rows = Array.from(document.querySelectorAll("td.colSizeTitle a")).filter((node) => !node.closest("[data-unipa-extension='true']"));
           if (rows.length) break;
         }
@@ -1655,14 +1638,14 @@
         const failedTitles = new Map();
         const syncToList = async () => {
           for (let i = 0; i < 32; i += 1) {
-            await wait(DL_POLL_MS);
+            await sleep(DL_POLL_MS);
             if (document.querySelectorAll("td.colSizeTitle a").length) return true;
           }
           const back = findTextButton("授業資料");
           if (back) {
             safeClick(back);
             for (let i = 0; i < 32; i += 1) {
-              await wait(DL_POLL_MS);
+              await sleep(DL_POLL_MS);
               if (document.querySelectorAll("td.colSizeTitle a").length) return true;
             }
           }
@@ -1671,7 +1654,7 @@
             if (matButton) {
               safeClick(matButton);
               for (let i = 0; i < 32; i += 1) {
-                await wait(DL_POLL_MS);
+                await sleep(DL_POLL_MS);
                 if (document.querySelectorAll("td.colSizeTitle a").length) return true;
               }
             }
@@ -1716,7 +1699,7 @@
           }
           let attach = null;
           for (let i = 0; i < 32; i += 1) {
-            await wait(DL_POLL_MS);
+            await sleep(DL_POLL_MS);
             attach = findTextButton("添付資料を確認");
             if (attach) break;
           }
@@ -1733,7 +1716,7 @@
             };
             let fileDialog = null;
             for (let i = 0; i < 32; i += 1) {
-              await wait(DL_POLL_MS);
+              await sleep(DL_POLL_MS);
               fileDialog = findFileDialog();
               if (fileDialog) break;
             }
@@ -1743,7 +1726,7 @@
                 files = Array.from(fileDialog.querySelectorAll(".fileListArea .tableDownloadRow button")).filter((node) =>
                   !node.closest(".dispNone") && !node.classList.contains("dispNone") && node.querySelector(".fa-download"));
                 if (files.length) break;
-                await wait(DL_POLL_MS);
+                await sleep(DL_POLL_MS);
               }
             }
             for (const file of files) {
@@ -1751,14 +1734,14 @@
               file.click();
               downloaded += 1;
               await persist({ done: Array.from(doneTitles), downloaded });
-              await wait(2000);
+              await sleep(2000);
             }
             debug("DL取得", { course, rowTitle, files: files.length });
             if (fileDialog) {
               const closer = fileDialog.querySelector(".ui-dialog-titlebar-close");
               if (closer) closer.click();
               for (let i = 0; i < 8; i += 1) {
-                await wait(DL_POLL_MS);
+                await sleep(DL_POLL_MS);
                 if (!isShown(fileDialog)) break;
               }
               if (isShown(fileDialog)) {
@@ -1788,7 +1771,7 @@
             if (back) {
               safeClick(back);
               for (let i = 0; i < 40; i += 1) {
-                await wait(DL_POLL_MS);
+                await sleep(DL_POLL_MS);
                 if (document.querySelectorAll("td.colSizeTitle a").length) {
                   listed = true;
                   break;

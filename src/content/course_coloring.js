@@ -11,7 +11,7 @@
   function clearForeignCourseColors() {
     if (!namespace.courseColors) return;
     // ダッシュボードの色分けは ui_renderer が所有するため消さない
-    const panel = document.getElementById(namespace.constants?.PANEL_ID || "");
+    const panel = document.getElementById("custom-unipa-questionnaire-panel");
     document.querySelectorAll(".unipa-course-colored, .unipa-course-colored--row, .unipa-course-colored--cell, .unipa-weekday-colored")
       .forEach((element) => {
         if (panel && (element === panel || panel.contains(element))) return;

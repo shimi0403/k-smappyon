@@ -1,25 +1,12 @@
 (function () {
   const namespace = globalThis.UnipaExt || {};
+  const { el, button } = namespace.utils;
   let activeTab = "overview";
   let questionnaireFilter = "pending";
   let questionnaireSort = "due";
   let lastState = null;
   let lastTarget = null;
   let directNavigationLockedUntil = 0;
-
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-
-  function button(text, className, handler) {
-    const node = el("button", className, text);
-    node.type = "button";
-    node.addEventListener("click", handler);
-    return node;
-  }
 
   function actionGroup(...nodes) {
     const group = el("div", "unipa-action-group");
@@ -193,7 +180,6 @@
 
   function isNoticeRead(state, item) {
     if (state.readNotices?.[item.id]) return true;
-    if (state.settings?.bulletinReadEnabled === false) return false;
     // 一覧の行状態を優先する。「既読にする」表示=未読、「未読にする」表示=既読。
     if (item.unread === false) return true;
     return false;
@@ -224,14 +210,11 @@
     body.append(el("h4", "", item.title));
     const detail = [item.from, item.date].filter(Boolean).join("／");
     if (detail) body.append(el("p", "", detail));
-    const readEnabled = state.settings?.bulletinReadEnabled !== false;
-    const actions = actionGroup(el("span", `unipa-status is-${read ? "neutral" : tone}`, readEnabled ? (read ? "既読" : "未読") : (item.type || "情報")));
-    if (readEnabled) {
-      actions.append(button(read ? "未読に戻す" : "既読", "unipa-icon-button", (event) => {
-        event.stopPropagation();
-        markNoticeRead(state, item, !read);
-      }));
-    }
+    const actions = actionGroup(el("span", `unipa-status is-${read ? "neutral" : tone}`, read ? "既読" : "未読"));
+    actions.append(button(read ? "未読に戻す" : "既読", "unipa-icon-button", (event) => {
+      event.stopPropagation();
+      markNoticeRead(state, item, !read);
+    }));
     card.append(body, actions);
     if (item.sourceElement?.isConnected) {
       const open = async () => {
@@ -241,7 +224,7 @@
           return;
         }
         directNavigationLockedUntil = now + 2000;
-        if (readEnabled && !read) await markNoticeRead(state, item, true);
+        if (!read) await markNoticeRead(state, item, true);
         if (item.sourceElement?.isConnected) item.sourceElement.click();
       };
       makeCardClickable(card, open);
@@ -770,6 +753,6 @@
     insertAtPortal(target, panel, state.settings?.dashboardPosition);
   }
 
-  namespace.uiRenderer = { renderDashboard, insertAtPortal, injectImportantExtras };
+  namespace.uiRenderer = { renderDashboard, injectImportantExtras };
   globalThis.UnipaExt = namespace;
 })();

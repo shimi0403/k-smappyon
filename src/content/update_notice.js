@@ -114,6 +114,6 @@
     removeNotice();
   }
 
-  namespace.updateNotice = { decideNotice, start, stop, dismiss };
+  namespace.updateNotice = { decideNotice, start, stop };
   globalThis.UnipaExt = namespace;
 })();

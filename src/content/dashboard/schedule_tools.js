@@ -2,12 +2,9 @@
   "use strict";
 
   const namespace = globalThis.UnipaExt || {};
+  const normalize = namespace.utils.normalizeText;
   const DAYS = ["月", "火", "水", "木", "金", "土"];
   const MAX_PERIOD = 7;
-
-  function normalize(value) {
-    return String(value || "").replace(/[\s　]+/g, " ").trim();
-  }
 
   function isEmptyCell(value) {
     const text = normalize(value);
