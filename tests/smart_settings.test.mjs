@@ -46,7 +46,10 @@ check("スマートモードONで ダッシュボードはロックされない"
 check("スマートモードONで 統合はロックされない", (on.lockedKeys || []).includes("portalConsolidationEnabled"), false);
 
 // 3) 「設定の固定」ONのときだけ 公式の表示トグルの入力がロックされる (値は変えない)
-const locked = computeSmartSettings({ stored: { ...base, lockOfficialSettings: true, showTopMenuCommon: false }, defaults });
+const locked = computeSmartSettings({
+  stored: { ...base, lockOfficialSettings: true, lockResetMigrated: true, showTopMenuCommon: false },
+  defaults
+});
 check("設定の固定ONで 公式表示がロックされる", (locked.lockedKeys || []).includes("showTopMenuCommon"), true);
 check("設定の固定ONで 値は変えない", locked.next.showTopMenuCommon, false);
 check("設定の固定ONで ダッシュボードはロックされない", (locked.lockedKeys || []).includes("dashboardEnabled"), false);
@@ -80,6 +83,23 @@ const afterMigrate = computeSmartSettings({
 });
 check("移行後はユーザーの選択を尊重 (ダッシュボード)", afterMigrate.next.dashboardEnabled, true);
 check("移行後はユーザーの選択を尊重 (削除)", afterMigrate.next.portalCleanupEnabled, true);
+
+// 6) 旧仕様が書き込んだ「設定の固定=true」を一度だけ解除する (ロックが解除される)
+const staleLock = computeSmartSettings({ stored: { ...base, smartModeEnabled: false, lockOfficialSettings: true }, defaults });
+check("旧仕様の固定ONは解除される", staleLock.next.lockOfficialSettings, false);
+check("解除フラグが立つ", staleLock.next.lockResetMigrated, true);
+check("解除後はロックされない", (staleLock.lockedKeys || []).length, 0);
+const afterLockReset = computeSmartSettings({
+  stored: { ...base, lockOfficialSettings: false, lockResetMigrated: true },
+  defaults
+});
+check("解除後はユーザーの選択を尊重", afterLockReset.next.lockOfficialSettings, false);
+const userLocked = computeSmartSettings({
+  stored: { ...base, lockOfficialSettings: true, lockResetMigrated: true },
+  defaults
+});
+check("移行後は「設定の固定」トグルが効く", userLocked.next.lockOfficialSettings, true);
+check("「設定の固定」ONならロックされる", (userLocked.lockedKeys || []).length > 0, true);
 
 console.log(failures ? `${failures} failed` : "all passed");
 process.exitCode = failures ? 1 : 0;

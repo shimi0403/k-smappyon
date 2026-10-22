@@ -68,11 +68,11 @@
       }
       const plan = namespace.utils.computeSmartSettings({ stored, defaults });
       const settings = plan.next;
-      // スマートモード方針の移行フラグはここで保存する (以降はユーザーの選択に従う)
-      if (plan.next.smartModePresetMigrated === true && stored.smartModePresetMigrated !== true) {
+      // 移行フラグ (スマートモード方針 / 設定の固定の解除) はここで保存する
+      const needsPreset = plan.next.smartModePresetMigrated === true && stored.smartModePresetMigrated !== true;
+      const needsLockReset = plan.next.lockResetMigrated === true && stored.lockResetMigrated !== true;
+      if (needsPreset || needsLockReset || modeMigrated) {
         await write({ [storageKeys.settings]: plan.next });
-      } else if (modeMigrated) {
-        await write({ [storageKeys.settings]: { ...defaults, ...stored } });
       }
       return settings;
     });

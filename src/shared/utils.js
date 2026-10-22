@@ -127,9 +127,6 @@
     const wasSmart = stored.smartModeEnabled !== undefined ? stored.smartModeEnabled !== false : defaults.smartModeEnabled !== false;
     const smartMode = context.smartMode !== undefined ? context.smartMode !== false : wasSmart;
     const next = { ...withDefaults, ...(patch || {}) };
-    // 「設定の固定」ONのあいだ 公式の表示トグルの入力だけロックする (値は保持する)。
-    const lockVisible = context.lockVisible !== undefined ? context.lockVisible !== false : withDefaults.lockOfficialSettings !== false;
-    const lockedKeys = lockVisible ? Object.keys(lockedVisible) : [];
     const forced = {};
     const restoredKeys = [];
     let snapshotData = null;
@@ -138,6 +135,22 @@
     // スマートモードON時に方針として切り替える設定 (ON/OFF どちらもユーザー変更で上書きできる)。
     const PRESET_ON = "portalConsolidationEnabled";
     const PRESET_OFF = ["dashboardEnabled", "portalCleanupEnabled"];
+    // 旧仕様 (スマートモードが統合を強制) の移行: 一度だけ方針を適用する。
+    // 以後はユーザーの選択 (トグル) をそのまま尊重する。
+    if (smartMode && withDefaults.smartModePresetMigrated !== true) {
+      next.smartModePresetMigrated = true;
+      if (!patched(PRESET_ON)) next[PRESET_ON] = true;
+      PRESET_OFF.forEach((key) => { if (!patched(key)) next[key] = false; });
+    }
+    // 旧仕様 (スマートモードが「設定の固定」を強制ON) の移行: 一度だけ解除する。
+    // 以後は「設定の固定」トグルの選択をそのまま使う。
+    if (withDefaults.lockResetMigrated !== true) {
+      next.lockResetMigrated = true;
+      if (!patched("lockOfficialSettings")) next.lockOfficialSettings = false;
+    }
+    // 「設定の固定」ONのあいだ 公式の表示トグルの入力だけロックする (値は保持する)。
+    const lockVisible = context.lockVisible !== undefined ? context.lockVisible !== false : next.lockOfficialSettings !== false;
+    const lockedKeys = lockVisible ? Object.keys(lockedVisible) : [];
     if (!wasSmart && smartMode) {
       // ONにした瞬間の値を保存しておく (OFF時に戻す)。
       const values = {};
@@ -172,6 +185,7 @@
       if (!patched(PRESET_ON)) next[PRESET_ON] = true;
       PRESET_OFF.forEach((key) => { if (!patched(key)) next[key] = false; });
     }
+    // 旧仕様 (スマートモードが「設定の固定」を強制ON) の移行は上で済んでいる。
     next.smartModeEnabled = smartMode;
     return { next, lockedKeys, forced, snapshotKey, snapshotData, snapshotRemove, restoredKeys };
   }
