@@ -42,11 +42,22 @@
   }
 
   // popup自身にもテーマ属性を付与 (popup.cssのmodernスコープ用)
+  // 拡張が無効のときはダークにしない (サイトと表示を揃える)
   function applyPopupTheme(settings) {
     const themeUtils = globalThis.UnipaExt?.themeUtils;
     if (!themeUtils || !document.body) return;
     const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
     themeUtils.applyThemeAttributes(document.body, settings, prefersDark);
+  }
+
+  // system 追従: OSの配色設定が変わったら切り替える
+  function bindPopupSchemeListener(settings) {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    media.addEventListener?.("change", () => {
+      if (String(settings?.themeMode || "system") !== "system") return;
+      applyPopupTheme(settings);
+    });
   }
 
   function isFullPageView() {
@@ -175,6 +186,7 @@
     });
     renderExtensionState(settings.extensionEnabled !== false);
     applyPopupTheme(settings);
+    bindPopupSchemeListener(settings);
   }
 
   function downloadJson(filename, value) {

@@ -15,6 +15,7 @@
   const TIMER_RESPONSE_ATTRIBUTE = "data-unipa-timer-response";
   let navigationLockedUntil = 0;
   let timerKeeper = null;
+  let originalTimerFns = null;
 
   // 属性値は "true" / "shortcut-tab" 等が混在するため値指定せず自前UIを排除する。
   const EXTENSION_ROOT_SELECTOR = "#unipa-learning-dashboard, #custom-unipa-questionnaire-panel, [data-unipa-extension], [id^='unipa-ui-helper-']";
@@ -284,6 +285,7 @@
   // 回答時間制限タイマー (Jga00703.xhtml の setRemainingTime/removeTime) を停止する。
   // ページ側のグローバル関数を無効化し、実行中の interval も clear する。
   // AJAX再描画で関数が再定義された場合に備えて定期確認で無効化を維持する。
+  // 停止を解除できるよう、元の関数は控えておく (resume アクション用)。
   function neutralizeAnswerTimer() {
     const win = globalThis;
     try {
@@ -295,9 +297,28 @@
     const noop = function () {};
     ["setRemainingTime", "removeTime", "addTime", "dispTestTime"].forEach((name) => {
       try {
-        if (typeof win[name] === "function") win[name] = noop;
+        if (typeof win[name] === "function") {
+          if (!originalTimerFns) originalTimerFns = {};
+          if (!originalTimerFns[name]) originalTimerFns[name] = win[name];
+          win[name] = noop;
+        }
       } catch (_error) {}
     });
+  }
+
+  // 停止を取り消す (設定をOFFにしたときなど)。
+  function resumeAnswerTimer() {
+    const win = globalThis;
+    if (timerKeeper) {
+      clearInterval(timerKeeper);
+      timerKeeper = null;
+    }
+    if (originalTimerFns) {
+      Object.entries(originalTimerFns).forEach(([name, fn]) => {
+        try { win[name] = fn; } catch (_error) {}
+      });
+      originalTimerFns = null;
+    }
   }
 
   function handleTimerRequest() {
@@ -310,15 +331,20 @@
       request = null;
     }
     if (!request?.id) return;
+    if (request.action === "resume") {
+      resumeAnswerTimer();
+      respond(TIMER_RESPONSE_ATTRIBUTE, TIMER_RESPONSE_EVENT, { id: request.id, ok: true, action: "resume" });
+      return;
+    }
     const detected = typeof globalThis.setRemainingTime === "function"
       || typeof globalThis.remainingTestSec === "number";
     neutralizeAnswerTimer();
     if (!timerKeeper) timerKeeper = setInterval(neutralizeAnswerTimer, 200);
     respond(TIMER_RESPONSE_ATTRIBUTE, TIMER_RESPONSE_EVENT, {
       id: request.id,
-      ok: true,
+      ok: detected,
       detected,
-      stopped: true
+      stopped: detected
     });
   }
 

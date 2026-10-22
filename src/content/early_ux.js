@@ -24,10 +24,23 @@
   ];
 
   let observer = null;
+  let applyTimer = null;
   let currentSettings = {};
   let started = false;
   let stopped = false;
   let lastWritten = "";
+
+  // スナップショットはサイト origin の localStorage に載るため、値の種類と範囲を必ず検証する
+  // (サイト側のJSが書き換えても、 Extension の状態を壊せないようにする)
+  function sanitizeSnapshot(raw) {
+    const out = {};
+    if (!raw || typeof raw !== "object") return out;
+    ["extensionEnabled", "modernUiEnabled", "replaceHeaderLogoEnabled", "showHeaderActionButtons", "courseColorCodingEnabled"].forEach((key) => {
+      if (typeof raw[key] === "boolean") out[key] = raw[key];
+    });
+    if (["light", "dark", "system"].includes(raw.themeMode)) out.themeMode = raw.themeMode;
+    return out;
+  }
 
   function pickSnapshot(settings) {
     const payload = {};
@@ -36,7 +49,7 @@
         payload[key] = settings[key];
       }
     });
-    return payload;
+    return sanitizeSnapshot(payload);
   }
 
   function writeSnapshot(settings) {
@@ -57,15 +70,14 @@
     try {
       const raw = localStorage.getItem(LOCAL_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") return parsed;
+        const parsed = sanitizeSnapshot(JSON.parse(raw));
+        if (Object.keys(parsed).length) return parsed;
       }
     } catch (_error) {}
     try {
       const raw = sessionStorage.getItem(SETTINGS_KEY);
       if (!raw) return {};
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === "object" ? parsed : {};
+      return sanitizeSnapshot(JSON.parse(raw));
     } catch (_error) {
       return {};
     }
@@ -122,6 +134,8 @@
     observer?.disconnect();
     observer = null;
     started = false;
+    clearTimeout(applyTimer);
+    applyTimer = null;
     // 拡張が無効なら自前UIの表示フラグも外す
     document.documentElement?.classList?.remove("unipa-ext-active");
     namespace.headerLogo?.setHideFlag?.(false, "header");
@@ -175,9 +189,14 @@
           applyNode(mutation.target);
           continue;
         }
-        // 追加されたノードだけでなく、変化した親も見る (nav の作り直しで消えた設定ボタンを戻す)
-        if (mutation.target?.nodeType === 1) applyNode(mutation.target);
-        for (const node of mutation.addedNodes || []) applyNode(node);
+        // 追加されたノードだけを対象にする (描画前に同期適用 / 走らせすぎない)
+        for (const node of mutation.addedNodes || []) {
+          if (node.nodeType === 1) applyNode(node);
+        }
+        // ヘッダーが作り直された場合は親側を見て設定ボタンを戻す
+        if (mutation.target?.nodeType === 1 && mutation.target.matches?.("nav, header, #headerForm")) {
+          applyNode(mutation.target);
+        }
       }
     });
 

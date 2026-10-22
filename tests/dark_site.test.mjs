@@ -41,5 +41,22 @@ check("DR有効時は自前ダークを出さない条件がある", css.include
 const shadows = [...css.matchAll(/box-shadow:\s*([^;]+);/g)].map((m) => m[1].trim()).filter((v) => v.replace(/!important$/, "").trim() !== "none");
 check("影を使わない (マット)", shadows.length === 0, shadows.join(" / "));
 
+// すべてのルールがスコープ + 詳細度ハック Firstly を持つこと (1つでも漏れると公式のID指定に負ける)
+const ruleBlocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => !m[1].trim().startsWith("@"));
+const unscoped = ruleBlocks.filter((m) => !m[1].includes('data-unipa-theme-mode="dark"'));
+check("全ルールが dark スコープ付き", unscoped.length === 0, unscoped.map((m) => m[1].trim().slice(0, 60)).join(" | "));
+
+const noHack = ruleBlocks.filter((m) => !m[1].includes(":not(#unipa-dark-force)"));
+check("全ルールに詳細度ハックがある", noHack.length === 0, noHack.map((m) => m[1].trim().slice(0, 60)).join(" | "));
+
+// カンマ区切りの各セレクタにスコープがあること (先頭だけ付くと他は効かない)
+const partial = [];
+for (const m of ruleBlocks) {
+  const parts = m[1].split(",").map((s) => s.trim()).filter(Boolean);
+  const scoped = parts.filter((p) => p.includes('data-unipa-theme-mode="dark"'));
+  if (scoped.length !== parts.length) partial.push(parts[0].slice(0, 50));
+}
+check("カンマ区切りの各セレクタにスコープがある", partial.length === 0, partial.join(" | "));
+
 console.log(failures ? `${failures} failed` : "all passed");
 process.exitCode = failures ? 1 : 0;

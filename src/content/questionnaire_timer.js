@@ -30,11 +30,11 @@
     document.body?.appendChild(chip);
   }
 
-  function requestStop() {
+  function requestStop(action = "stop") {
     const root = document.documentElement;
     if (!root) return;
     const id = `timer-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    root.setAttribute(REQUEST_ATTRIBUTE, JSON.stringify({ id, action: "stop" }));
+    root.setAttribute(REQUEST_ATTRIBUTE, JSON.stringify({ id, action }));
     document.dispatchEvent(new Event(REQUEST_EVENT));
   }
 
@@ -47,7 +47,16 @@
     } catch (_error) {
       return;
     }
-    if (!response?.ok) return;
+    if (!response?.ok) {
+      // 応答が無い/失敗したら再試行できるように戻す
+      requested = false;
+      return;
+    }
+    if (response.action === "resume") return;
+    if (response.detected === false) {
+      requested = false;
+      return;
+    }
     showChip();
   }
 
@@ -55,7 +64,14 @@
     if (requested) return;
     if (!hasTimer()) return;
     requested = true;
-    requestStop();
+    requestStop("stop");
+    // 応答が無い場合は一定時間後に再試行できるように戻す
+    setTimeout(() => {
+      if (requested) {
+        requested = false;
+        tryStop();
+      }
+    }, 3000);
   }
 
   function start(settings) {
@@ -87,6 +103,8 @@
     requested = false;
     document.removeEventListener(RESPONSE_EVENT, handleResponse);
     document.getElementById("unipa-questionnaire-timer-chip")?.remove();
+    // 停止を取り消す (設定OFFにしたらタイマーを戻す)
+    requestStop("resume");
   }
 
   namespace.questionnaireTimer = { start, stop, hasTimer };

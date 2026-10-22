@@ -21,10 +21,11 @@
       delete htmlElement.dataset.unipaThemeMode;
       return;
     }
-    htmlElement.dataset.unipaThemeMode = resolveThemeMode(
-      String(settings?.themeMode || "system"),
-      Boolean(prefersDark)
-    );
+    // 拡張が無効のときはダークにしない (popupなど拡張画面がサイトと.bgを揃える)
+    const enabled = settings?.extensionEnabled !== false;
+    htmlElement.dataset.unipaThemeMode = enabled
+      ? resolveThemeMode(String(settings?.themeMode || "system"), Boolean(prefersDark))
+      : "light";
   }
 
   namespace.themeUtils = { resolveThemeMode, applyThemeAttributes };

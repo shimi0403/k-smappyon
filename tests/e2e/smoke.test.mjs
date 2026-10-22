@@ -350,7 +350,8 @@ test("自前ダーク: themeMode=dark で面と文字が暗色になる / DR有�
     surface: getComputedStyle(document.getElementById("e2e-surface")).backgroundColor
   }));
   await dr.close();
-  assert.notEqual(drState.surface, "rgb(18, 20, 26)", "DR有効時に自前ダークの面が残っている (DR優先になっていない)");
+  // DR有効時は自前ダークを出さない (DR の色が勝つ)
+  assert.equal(drState.surface, "rgb(43, 45, 66)", "DR有効時にDRの配色が勝っていない (DR優先になっていない)");
 });
 
 test("Dark Reader互換: DR検出で自前pin色を解放し、外部CSSの色が勝つ (形は残る)", async () => {
@@ -481,4 +482,37 @@ test("popup: モダンUIの切替が popup とページの両方に効く", asyn
   await portal.waitForFunction(() => document.documentElement.dataset.unipaTheme === "modern");
   await popup.close();
   await portal.close();
+});
+
+test("popup: ダーク配色 (themeMode=dark) が popup に効く / 拡張無効ならダークにしない", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  const extensionId = new URL(sw.url()).host;
+
+  await storageSet({ "unipa.settings": { ...(saved || {}), themeMode: "dark" } });
+  const darkPopup = await context.newPage();
+  await darkPopup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await darkPopup.waitForFunction(() => document.body.dataset.unipaThemeMode === "dark", null, { timeout: 10000 });
+  const dark = await darkPopup.evaluate(() => ({
+    mode: document.body.dataset.unipaThemeMode ?? null,
+    bg: getComputedStyle(document.body).backgroundColor,
+    color: getComputedStyle(document.body).color
+  }));
+  await darkPopup.close();
+  assert.equal(dark.mode, "dark", "popup に dark モードが付いていない");
+  assert.equal(dark.bg, "rgb(18, 20, 26)", "popup の背景が暗色になっていない");
+  assert.equal(dark.color, "rgb(228, 226, 233)", "popup の文字色が暗色になっていない");
+
+  // 拡張無効時はダークにしない (サイトと揃える)
+  await storageSet({ "unipa.settings": { ...(saved || {}), themeMode: "dark", extensionEnabled: false } });
+  const offPopup = await context.newPage();
+  await offPopup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await offPopup.waitForFunction(() => document.body.dataset.unipaTheme, null, { timeout: 10000 });
+  const off = await offPopup.evaluate(() => ({
+    mode: document.body.dataset.unipaThemeMode ?? null,
+    bg: getComputedStyle(document.body).backgroundColor
+  }));
+  await offPopup.close();
+  assert.equal(off.mode, "light", "拡張が無効なのに popup がダークのまま");
+  assert.notEqual(off.bg, "rgb(18, 20, 26)", "拡張が無効なのに popup が暗色のまま");
 });

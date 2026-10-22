@@ -19,6 +19,21 @@ const ACTION_ICONS = {
   }
 };
 
+// 設定が変わったら、開いているタブへ伝えて早期適用のスナップショットを更新させる
+// (タブが無い状態で設定を変えた場合も、次のページ表示から新しい配色になる)
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  const change = changes?.[storageKeys.settings];
+  if (!change) return;
+  const settings = change.newValue || {};
+  chrome.tabs.query({}, (tabs) => {
+    (tabs || []).forEach((tab) => {
+      if (!tab?.id) return;
+      chrome.tabs.sendMessage(tab.id, { type: "unipa.settings-changed", settings }).catch(() => null);
+    });
+  });
+});
+
 chrome.runtime.onInstalled.addListener((details) => {
   const onboardingKey = storageKeys.onboardingCompleted;
   const updateNoticeKey = storageKeys.updateNotice;

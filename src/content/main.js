@@ -108,6 +108,17 @@
     darkReaderWatcherHandle = null;
   }
 
+  // 設定が別タブ (popup等) から変わった場合、スナップショットを即更新して
+  // 次のページ表示から新しい配色・設定になる
+  try {
+    chrome.runtime?.onMessage?.addListener?.((message) => {
+      if (message?.type !== "unipa.settings-changed" || !message.settings) return;
+      namespace.earlyUx?.updateSettings?.(message.settings);
+    });
+  } catch (_error) {
+    /* メッセージ監視が使えない環境では無視 */
+  }
+
   async function applySettings(settings) {
     currentSettings = settings || {};
     const enabled = currentSettings.extensionEnabled !== false;

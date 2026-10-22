@@ -5,12 +5,18 @@ import path from "node:path";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
-// node には sessionStorage が無いのでスタブを置く
+// node には sessionStorage / localStorage が無いのでスタブを置く
 const store = new Map();
 globalThis.sessionStorage = {
   getItem: (key) => (store.has(key) ? store.get(key) : null),
   setItem: (key, value) => store.set(key, String(value)),
   removeItem: (key) => store.delete(key)
+};
+const localStore = new Map();
+globalThis.localStorage = {
+  getItem: (key) => (localStore.has(key) ? localStore.get(key) : null),
+  setItem: (key, value) => localStore.set(key, String(value)),
+  removeItem: (key) => localStore.delete(key)
 };
 
 globalThis.UnipaExt = {};
@@ -48,6 +54,18 @@ check("無関係なキーは保存されない", "unrelatedKey" in snapshot, fal
 earlyUx.writeSnapshot({ extensionEnabled: false });
 check("無効フラグも保存される", earlyUx.readSnapshot().extensionEnabled, false);
 check("上書きされる", earlyUx.readSnapshot().replaceHeaderLogoEnabled, undefined);
+
+// スナップショットは localStorage (タブ跨ぎ) → sessionStorage の順で読む
+earlyUx.writeSnapshot({ themeMode: "dark", extensionEnabled: true });
+check("localStorage に保存される (タブ跨ぎ用)", (localStore.get("unipa.early.settings") || "").includes("dark"), true);
+check("localStorage 優先で読む", earlyUx.readSnapshot().themeMode, "dark");
+
+// 不正値は検証で弾かれる (サイト側のJSが書き換えても状態が壊れない)
+localStore.set("unipa.early.settings", JSON.stringify({ themeMode: "evil", extensionEnabled: "yes", modernUiEnabled: true }));
+const sanitized = earlyUx.readSnapshot();
+check("不正な themeMode は捨てる", sanitized.themeMode, undefined);
+check("文字列の extensionEnabled は捨てる", sanitized.extensionEnabled, undefined);
+check("正常な値だけ残す", sanitized.modernUiEnabled, true);
 
 console.log(failures ? `${failures} failed` : "all passed");
 process.exitCode = failures ? 1 : 0;

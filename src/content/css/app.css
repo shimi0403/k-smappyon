@@ -512,7 +512,7 @@ html.unipa-ext-active .unipa-empty {
 }
 
 html.unipa-ext-active .unipa-empty strong {
-  color: var(--unipa-text);
+  color: var(--unipa-text, #1a1c1e);
 }
 
 html.unipa-ext-active .unipa-empty p {
@@ -597,7 +597,7 @@ html.unipa-ext-active .unipa-navigation-status {
   padding: 9px 13px;
   border: 1px solid var(--unipa-line);
   border-radius: 999px;
-  background: var(--unipa-surface-raised);
+  background: var(--unipa-surface-raised, #ffffff);
   color: var(--unipa-text);
   box-shadow: var(--unipa-shadow-md);
   font-size: 12px;
@@ -1276,10 +1276,10 @@ html.unipa-ext-active #unipa-settings-overlay .unipa-settings-frame {
   bottom: 12px;
   z-index: 2147483645;
   padding: 6px 10px;
-  border: 1px solid var(--unipa-line-strong);
+  border: 1px solid var(--unipa-line-strong, #74777f);
   border-radius: 999px;
-  background: var(--unipa-surface-raised);
-  color: var(--unipa-text);
+  background: var(--unipa-surface-raised, #ffffff);
+  color: var(--unipa-text, #1a1c1e);
   font-size: 12px;
   font-weight: 700;
   box-shadow: none;

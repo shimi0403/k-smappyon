@@ -67,8 +67,8 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:n
   --unipa-accent-soft: rgba(164, 156, 147, 0.18);
   --unipa-inverse-bg: #e4e2e9;
   --unipa-inverse-text: #12141a;
-  /* 公式の茶アクセントは色相を保ったまま彩度だけ落とす */
-  --unipa-accent: #a49c93;
+  /* ネイティブUI (スクロールバー・select・日付入力) も暗色へ */
+  color-scheme: dark;
 }
 
 /* 等幅フォント (modernのみ)。ASCII=Cascadia/Consolas, CJK=MS Gothic。
