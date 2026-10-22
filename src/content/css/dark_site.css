@@ -303,3 +303,12 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:n
 html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #login img {
   display: none !important;
 }
+
+/* ---- 24. 公式の確認ダイアログ (保存確認など) の文字 ----
+   背景だけ暗くすると本文が黒のまま残るため、文字も一緒に暗色用へ */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-confirm-dialog .ui-dialog-content,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-confirm-dialog .ui-confirm-dialog-message,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-confirm-dialog .ui-dialog-titlebar,
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-confirm-dialog .ui-dialog-titlebar .ui-dialog-title {
+  color: var(--unipa-text) !important;
+}

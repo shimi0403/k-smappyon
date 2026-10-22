@@ -69,6 +69,16 @@
       onAfter?.();
     });
 
+    // 更新履歴 (welcome画面) をトーストから見る
+    const notesButton = el("button", "unipa-update-notice__button unipa-update-notice__button--ghost");
+    notesButton.type = "button";
+    notesButton.textContent = "更新履歴";
+    notesButton.addEventListener("click", () => {
+      try {
+        window.open(chrome.runtime.getURL("src/welcome/welcome.html"), "_blank", "noopener");
+      } catch (_error) {}
+    });
+
     const laterButton = el("button", "unipa-update-notice__button unipa-update-notice__button--ghost");
     laterButton.type = "button";
     laterButton.textContent = "後で";
@@ -77,7 +87,7 @@
       onAfter?.();
     });
 
-    actions.append(startButton, laterButton);
+    actions.append(startButton, notesButton, laterButton);
     card.append(title, body, actions);
     rootElement.append(card);
     document.body?.append(rootElement);

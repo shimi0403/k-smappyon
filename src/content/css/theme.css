@@ -49,8 +49,8 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:n
   --unipa-text-muted: #aeb0b8;
   --unipa-line: #3d4049;
   --unipa-line-strong: #64666e;
-  --unipa-primary: #a6c8ff;
-  --unipa-on-primary: #00284d;
+  --unipa-primary: #5aa9ff;
+  --unipa-on-primary: #06233f;
   --unipa-primary-soft: #1e3a5f;
   --unipa-on-primary-soft: #d6e3ff;
   --unipa-success: #7fd894;
@@ -259,14 +259,13 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] .
   border-color: unset !important;
 }
 
-/* ---- 更新案内バナー (新規UI。legacy でも使うため非スコープ、角丸は modern のみ上で付与) ---- */
+/* ---- 更新通知トースト (新規UI。legacy でも使うため非スコープ、角丸は modern のみ上で付与) ---- */
 .unipa-update-notice {
   position: fixed;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 16px;
+  bottom: 16px;
   z-index: 2147483646;
-  width: min(560px, calc(100vw - 24px));
+  width: min(380px, calc(100vw - 32px));
   color: var(--unipa-text);
   animation: unipa-notice-in 220ms cubic-bezier(0.2, 0, 0, 1);
 }
@@ -275,7 +274,7 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] .
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 14px 16px;
+  padding: 12px 14px;
   background: var(--unipa-surface-raised);
   border: 1px solid var(--unipa-line);
 }
@@ -293,6 +292,7 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] .
 
 .unipa-update-notice__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
   margin-top: 2px;
@@ -325,11 +325,11 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-darkreader="true"] .
 @keyframes unipa-notice-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -8px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: translateY(0);
   }
 }
 

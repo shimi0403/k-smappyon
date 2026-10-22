@@ -1261,6 +1261,18 @@ html.unipa-ext-active #unipa-settings-overlay .unipa-settings-dialog {
 }
 html.unipa-ext-active #unipa-settings-overlay .unipa-settings-close {
   justify-self: end !important;
+  padding: 5px 14px !important;
+  border: 1px solid var(--unipa-line-strong, #74777f) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--unipa-primary, #29537e) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  line-height: 1.4 !important;
+  cursor: pointer !important;
+}
+html.unipa-ext-active #unipa-settings-overlay .unipa-settings-close:hover {
+  background: var(--unipa-state-hover, rgba(41, 83, 126, 0.08)) !important;
 }
 html.unipa-ext-active #unipa-settings-overlay .unipa-settings-frame {
   width: 100% !important;
