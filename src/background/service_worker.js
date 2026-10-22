@@ -122,7 +122,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       storageKeys.revertedTasks,
       storageKeys.updateWizard,
       "unipa.syllabus.texts"
-    ], () => sendResponse({ ok: !chrome.runtime.lastError }));
+    ], () => {
+      // 更新案内をもう一度出すため「見た版」を現在以外にして記録し直す
+      chrome.storage.local.get(storageKeys.updateNotice).then((bag) => {
+        const record = bag?.[storageKeys.updateNotice] || {};
+        const current = chrome.runtime.getManifest().version;
+        const seen = record.previousVersion || (record.version && record.version !== current ? record.version : "");
+        return chrome.storage.local.set({
+          [storageKeys.updateNotice]: { version: seen, dismissedAt: new Date().toISOString() }
+        });
+      }).then(() => sendResponse({ ok: !chrome.runtime.lastError }));
+    });
     return true;
   }
 

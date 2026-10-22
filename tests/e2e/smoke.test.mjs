@@ -100,6 +100,16 @@ let managedSnapshot = null;
 before(async () => {
   context = await launchBrowser();
   sw = await waitForServiceWorker(context, 15000);
+  // 前回起動時の service worker (古いコード) を終了させ、最新で起動し直す
+  const extensionId = new URL(sw.url()).host;
+  const restarted = context.waitForEvent("serviceworker", { timeout: 15000 }).catch(() => null);
+  await sw.evaluate(() => self.close()).catch(() => null);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  const warmup = await context.newPage();
+  await warmup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await warmup.evaluate(() => chrome.runtime.sendMessage({ type: "UNIPA_SETTINGS_CHANGED" })).catch(() => null);
+  await warmup.close();
+  sw = (await restarted) || sw;
   managedSnapshot = await sw.evaluate((keys) => chrome.storage.local.get(keys), MANAGED_KEYS);
   await context.route("https://ksmapy.kokugakuin.ac.jp/__e2e__/**", (route) => {
     const body = route.request().url().includes("profile") ? FAKE_PROFILE : FAKE_PORTAL;
@@ -513,6 +523,33 @@ test("更新案内: 版が変わるとページ内に出て、「後で」で現
   const record = await storageGet("ksmappyon.update.notice");
   await page.close();
   assert.equal(record?.version, version);
+});
+
+test("キャッシュ削除: 更新案内がもう一度出る", async (t) => {
+  const saved = await storageGet("ksmappyon.update.notice");
+  t.after(async () => { await storageSet({ "ksmappyon.update.notice": saved || {} }); });
+  const extensionId = new URL(sw.url()).host;
+  const version = await sw.evaluate(() => chrome.runtime.getManifest().version);
+  // 現行版を「見た」状態にしておく (この状態ではトーストが出ない)
+  await storageSet({ "ksmappyon.update.notice": { version, dismissedAt: "2026-01-01T00:00:00.000Z" } });
+
+  const popup = await context.newPage();
+  popup.on("dialog", (dialog) => dialog.accept());
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popup.click('[data-popup-tab="system"]');
+  await popup.click("#clearDataButton");
+  await popup.waitForFunction(() => /削除しました/.test(document.getElementById("message")?.textContent || ""), null, { timeout: 10000 });
+  const record = await storageGet("ksmappyon.update.notice");
+  assert.notEqual(record?.version, version, "更新案内の記録がリセットされていない");
+  await popup.close();
+
+  // もう一度ページを開くと更新案内が再表示される
+  const page = await openFakePortal();
+  const card = page.locator("#unipa-update-notice .unipa-update-notice__card");
+  await card.waitFor({ timeout: 15000 });
+  const title = await card.evaluate((node) => node.querySelector(".unipa-update-notice__title")?.textContent || "");
+  assert.equal(title, `k-smappyon v${version} に更新されました`, "キャッシュ削除後に更新案内が再表示されない");
+  await page.close();
 });
 
 test("更新履歴画面: 現行バージョンの新機能・修正が表示される", async () => {

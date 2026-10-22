@@ -334,6 +334,8 @@
   async function clearData() {
     if (!confirm("学習項目・アンケート・出欠・時間割・成績のキャッシュ、操作履歴を削除しますか？設定は残ります。")) return;
     const response = await chrome.runtime.sendMessage({ type: "UNIPA_CLEAR_LOCAL_DATA" }).catch(() => null);
+    // 更新案内をもう一度出すため、開いているページへ通知する
+    await notifySettingsChanged();
     setMessage(response?.ok ? "キャッシュと履歴を削除しました" : "削除できませんでした", !response?.ok);
   }
 
