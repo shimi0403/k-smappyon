@@ -13,6 +13,9 @@ Thumbs.db
 node_modules/
 .pw-profile/
 
+# distribution package (build artifact)
+dist/
+
 # recon 記録 (機能機密を含むため生データはコミットしない。README/サマリのみ追跡)
 docs/recon/*
 !docs/recon/README.md
