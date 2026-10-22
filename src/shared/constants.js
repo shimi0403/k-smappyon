@@ -123,9 +123,8 @@
       deadlineScanIntervalMinutes: 10,
       debugLoggingEnabled: false
     },
-    // 表示の取捨選択の無効化：公式表示をすべて出す値で固定する。
-    // getSettings と popup の読込で上書きし、切替は効かない。
-    // 「設定の固定」がONのあいだ固定される (スマートモードON時は強制ON)。
+    // 「設定の固定」がONのあいだ固定する値：公式の表示をすべて出す値で固定する。
+    // getSettings と popup の表示で上書きし、入力は変更できないようにする。
     lockedVisibleSettings: {
       showLegacyDialogMarkers: true,
       showProcessingText: true,
@@ -156,13 +155,6 @@
       showLessonMemo: true,
       hideHeaderPersonalInfo: true,
       hideFooterEnabled: true
-    },
-    // スマートモードONのあいだ固定する値。
-    // 重要タブに課題・アンケートを統合し、ポータル側のCleanupは抑止する。
-    lockedSmartModeSettings: {
-      dashboardEnabled: true,
-      portalConsolidationEnabled: true,
-      portalCleanupEnabled: false
     },
 
     limits: {

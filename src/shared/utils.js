@@ -108,17 +108,16 @@
       return { ok: false, reason: error?.message || String(error) };
     }
   }
-  // スマートモード (表示固定) の共通算出処理。storage.setSettings と popup の
-  // 保存処理の両方から使う (二重実装の分裂防止)。
-  // stored: 現在の保存値 / defaults: 既定値 / smartMode: 次=ONかOFF / patch: 併存する変更 (任意)
-  // snapshot: OFF時の復元元スナップショット ({values} 形式、任意)
-  // 返り値: { next, locked, snapshotKey, snapshotData, snapshotRemove, restoredKeys }
+  // スマートモード (重要タブ統合) と「設定の固定」(公式表示の固定) の共通算出処理。
+  // storage.setSettings と popup の保存処理の両方から使う (二重実装の分裂防止)。
+  // stored: 現在の保存値 / defaults: 既定値 / smartMode: 次=ONかOFF
+  // lockVisible: 「設定の固定」ONか (未指定なら保存値から判定)
+  // patch: 併存する変更 (任意) / snapshot: OFF時の復元元スナップショット ({values} 形式、任意)
+  // 返り値: { next, locked, forced, snapshotKey, snapshotData, snapshotRemove, restoredKeys }
+  //   locked : 固定する設定 (設定の固定ONのあいだ 公式の表示トグル一式)
+  //   forced : 画面側の入力で上書きさせない値 (スマートモード切替時の統合など)
   function computeSmartSettings(context = {}) {
-    const {
-      lockedVisibleSettings: lockedVisible = {},
-      lockedSmartModeSettings: lockedSmart = {},
-      storageKeys = {}
-    } = namespace.constants || {};
+    const { lockedVisibleSettings: lockedVisible = {}, storageKeys = {} } = namespace.constants || {};
     const snapshotKey = storageKeys.smartModeSnapshot || "unipa.settings.smart-snapshot";
     const stored = context.stored || {};
     const defaults = context.defaults || {};
@@ -127,33 +126,45 @@
     const wasSmart = stored.smartModeEnabled !== undefined ? stored.smartModeEnabled !== false : defaults.smartModeEnabled !== false;
     const smartMode = context.smartMode !== undefined ? context.smartMode !== false : wasSmart;
     const next = { ...withDefaults, ...(patch || {}) };
-    // 固定は2系統: 「設定の固定」(独立) と スマートモード (強制ON)。
-    const lockVisible = withDefaults.lockOfficialSettings !== false;
-    const lockedKeys = { ...lockedVisible, ...lockedSmart };
-    const lockedEnabled = { ...(lockVisible ? lockedVisible : {}), ...(smartMode ? lockedSmart : {}) };
-    Object.keys(lockedKeys).forEach((key) => {
-      if (smartMode && (!patch || !(key in patch))) next[key] = stored[key] !== undefined ? stored[key] : defaults[key];
-    });
-    next.smartModeEnabled = smartMode;
+    // 「設定の固定」ONのあいだ 公式の表示トグルだけを固定する (他の設定は固定しない)。
+    const lockVisible = context.lockVisible !== undefined ? context.lockVisible !== false : withDefaults.lockOfficialSettings !== false;
+    const locked = lockVisible ? { ...lockedVisible } : {};
+    const forced = {};
     const restoredKeys = [];
     let snapshotData = null;
     let snapshotRemove = false;
+    const patched = (key) => Boolean(patch) && Object.prototype.hasOwnProperty.call(patch, key);
     if (!wasSmart && smartMode) {
-      // ONにした瞬間の表示値を保存しておく (OFF時に戻す)。locked適用前の値。
-      const values = {};
-      Object.keys(lockedKeys).forEach((key) => { values[key] = withDefaults[key]; });
-      snapshotData = { values, savedAt: new Date().toISOString() };
+      // ONにした瞬間の統合値を保存しておく (OFF時に戻す)。
+      snapshotData = {
+        values: { portalConsolidationEnabled: withDefaults.portalConsolidationEnabled },
+        savedAt: new Date().toISOString()
+      };
+      // スマートモードON = 重要タブに課題・アンケートを統合する。
+      if (!patched("portalConsolidationEnabled")) {
+        next.portalConsolidationEnabled = true;
+        forced.portalConsolidationEnabled = true;
+      }
     }
     if (wasSmart && !smartMode) {
       const values = context.snapshot?.values || null;
       if (values) {
-        Object.entries(values).forEach(([key, value]) => { next[key] = value; });
-        restoredKeys.push(...Object.keys(values));
+        // 旧形式のスナップショット (公式表示トグルを含む) は巻き戻さない。
+        if ("portalConsolidationEnabled" in values && !patched("portalConsolidationEnabled")) {
+          next.portalConsolidationEnabled = values.portalConsolidationEnabled;
+          restoredKeys.push("portalConsolidationEnabled");
+        }
         snapshotRemove = true;
       }
     }
-    // スマートモード=false のときは スマートモード系が外れる (設定の固定は独立)。
-    return { next, locked: lockedEnabled, snapshotKey, snapshotData, snapshotRemove, restoredKeys };
+    // 旧仕様 (スマートモードが統合を強制) の移行: 一度だけ統合をONにする。
+    // 以後はユーザーの選択 (トグル) をそのまま尊重する。
+    if (smartMode && withDefaults.smartIntegrationMigrated !== true) {
+      next.smartIntegrationMigrated = true;
+      if (!patched("portalConsolidationEnabled")) next.portalConsolidationEnabled = true;
+    }
+    next.smartModeEnabled = smartMode;
+    return { next, locked, forced, snapshotKey, snapshotData, snapshotRemove, restoredKeys };
   }
 
   namespace.utils = {

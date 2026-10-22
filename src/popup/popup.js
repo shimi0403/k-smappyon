@@ -115,6 +115,29 @@
     return input.value;
   }
 
+  // 「設定の固定」で固定された項目は変更できないようにする (入力無効化+見た目)。
+  function applyLockState(locked) {
+    settingIds.forEach((id) => {
+      const input = $(id);
+      if (!input) return;
+      const isLocked = id !== "smartModeEnabled" && Object.prototype.hasOwnProperty.call(locked, id);
+      input.disabled = isLocked;
+      input.closest("label")?.classList.toggle("is-locked", isLocked);
+      if (isLocked && input.type === "checkbox" && typeof locked[id] === "boolean") input.checked = locked[id];
+    });
+  }
+
+  // 保存済みの値 (固定の適用後) を画面へ反映する。
+  function renderSettings(settings, locked) {
+    settingIds.forEach((id) => {
+      const input = $(id);
+      if (!input) return;
+      if (typeof settings[id] === "boolean") input.checked = settings[id];
+      else if (settings[id] !== undefined) input.value = settings[id];
+    });
+    applyLockState(locked);
+  }
+
   async function notifySettingsChanged() {
     await syncActionIcon();
     await chrome.runtime.sendMessage({ type: "UNIPA_SETTINGS_CHANGED" }).catch(() => null);
@@ -140,17 +163,21 @@
     const stored = result[SETTINGS_KEY] || {};
     const wasSmart = stored.smartModeEnabled !== false;
     const smartMode = readControl("smartModeEnabled") !== false;
+    const lockVisible = readControl("lockOfficialSettings") !== false;
     // スナップショット取得・復元・ロックは utils.computeSmartSettings に一本化 (popup専用ロジック廃止)。
     const snapResult = await chrome.storage.local.get(SNAPSHOT_KEY);
     const plan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({
-      stored, defaults, smartMode, snapshot: snapResult[SNAPSHOT_KEY] || null
-    }) || { next: { ...defaults, ...stored, smartModeEnabled: smartMode }, locked: {}, restoredKeys: [], snapshotData: null, snapshotRemove: false };
+      stored, defaults, smartMode, lockVisible, snapshot: snapResult[SNAPSHOT_KEY] || null
+    }) || { next: { ...defaults, ...stored, smartModeEnabled: smartMode }, locked: {}, forced: {}, restoredKeys: [], snapshotData: null, snapshotRemove: false };
     const current = plan.next;
     if (plan.snapshotData) await chrome.storage.local.set({ [plan.snapshotKey]: plan.snapshotData });
     if (plan.snapshotRemove) await chrome.storage.local.remove(plan.snapshotKey).catch(() => null);
     const restored = new Set(plan.restoredKeys);
+    const lockedIds = new Set(Object.keys(plan.locked || {}));
+    const forcedIds = new Set(Object.keys(plan.forced || {}));
     settingIds.forEach((id) => {
-      if (Object.prototype.hasOwnProperty.call(plan.locked, id)) return;
+      if (lockedIds.has(id)) return;
+      if (forcedIds.has(id)) return;
       if (restored.has(id)) return;
       current[id] = readControl(id);
     });
@@ -163,6 +190,11 @@
     await chrome.storage.local.set({ [SETTINGS_KEY]: current });
     renderExtensionState(current.extensionEnabled !== false);
     applyPopupTheme(current);
+    // 「設定の固定」のON/OFF をすぐ反映する (再読込なしで入力可否が変わる)
+    const after = await chrome.storage.local.get(SETTINGS_KEY);
+    const afterPlan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({ stored: after[SETTINGS_KEY] || {}, defaults })
+      || { next: after[SETTINGS_KEY] || {}, locked: {} };
+    renderSettings({ ...afterPlan.next, ...afterPlan.locked }, afterPlan.locked);
     await notifySettingsChanged();
     setMessage(current.extensionEnabled === false ? "k-smappyonをOFFにしました" : "設定を保存しました");
     if (wasSmart !== smartMode) {
@@ -184,16 +216,10 @@
     settingIds.forEach((id) => {
       const input = $(id);
       if (!input) return;
-      if (typeof settings[id] === "boolean") input.checked = settings[id];
-      else input.value = settings[id];
-      const isLocked = id !== "smartModeEnabled" && Object.prototype.hasOwnProperty.call(plan.locked, id);
-      if (isLocked) {
-        input.disabled = true;
-        input.closest("label")?.classList.add("is-locked");
-      }
       const eventName = input.matches("input[type='checkbox'], select") ? "change" : "input";
       input.addEventListener(eventName, queueSave);
     });
+    renderSettings(settings, plan.locked);
     renderExtensionState(settings.extensionEnabled !== false);
     applyPopupTheme(settings);
     bindPopupSchemeListener(settings);

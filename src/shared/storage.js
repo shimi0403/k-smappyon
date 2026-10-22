@@ -68,7 +68,12 @@
       }
       const plan = namespace.utils.computeSmartSettings({ stored, defaults });
       const settings = { ...plan.next, ...plan.locked };
-      if (modeMigrated) await write({ [storageKeys.settings]: { ...defaults, ...stored } });
+      // 統合の移行フラグはここで保存する (以降はユーザーの選択に従う)
+      if (plan.next.smartIntegrationMigrated === true && stored.smartIntegrationMigrated !== true) {
+        await write({ [storageKeys.settings]: plan.next });
+      } else if (modeMigrated) {
+        await write({ [storageKeys.settings]: { ...defaults, ...stored } });
+      }
       return settings;
     });
   }

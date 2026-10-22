@@ -541,3 +541,75 @@ test("popup: ダーク配色 (themeMode=dark) が popup に効く / 拡張無効
   assert.equal(off.mode, "light", "拡張が無効なのに popup がダークのまま");
   assert.notEqual(off.bg, "rgb(18, 20, 26)", "拡張が無効なのに popup が暗色のまま");
 });
+
+test("popup: スマートモードONでも設定は変更できる / 「設定の固定」は即時に効く", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  const extensionId = new URL(sw.url()).host;
+  await storageSet({
+    "unipa.settings": {
+      ...(saved || {}),
+      modernUiEnabled: true,
+      smartModeEnabled: false,
+      lockOfficialSettings: false,
+      portalConsolidationEnabled: false
+    }
+  });
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popup.waitForFunction(() => document.body.dataset.unipaTheme === "modern");
+
+  // ID 重複があると 2つめのcontrolが保存されない
+  const dup = await popup.evaluate(() => {
+    const ids = {};
+    document.querySelectorAll("[id]").forEach((el) => { ids[el.id] = (ids[el.id] || 0) + 1; });
+    return Object.entries(ids).filter(([, count]) => count > 1).map(([id]) => id);
+  });
+  assert.deepEqual(dup, [], "popup に ID が重複している");
+
+  // スマートモードOFFでも入力が固まらない (変更できる)
+  const disabled = await popup.evaluate(() => document.querySelectorAll("input:disabled, select:disabled").length);
+  assert.equal(disabled, 0, "設定が変更できない");
+
+  // スマートモードをONにすると 重要タブ統合が自動でONになる
+  await popup.evaluate(() => {
+    const el = document.getElementById("smartModeEnabled");
+    el.checked = true;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await popup.waitForFunction(() => document.getElementById("portalConsolidationEnabled")?.checked === true, null, { timeout: 10000 });
+  const storedAfterSmart = await storageGet("unipa.settings");
+  assert.equal(storedAfterSmart?.portalConsolidationEnabled, true, "スマートモードONで重要タブ統合がONにならない");
+  assert.equal(storedAfterSmart?.smartModeEnabled, true, "スマートモードが保存されない");
+
+  // スマートモードONでも 入力は固まらない
+  const disabledSmart = await popup.evaluate(() => document.querySelectorAll("input:disabled, select:disabled").length);
+  assert.equal(disabledSmart, 0, "スマートモードONで設定が変更できない");
+
+  // 「設定の固定」ON → 公式の表示トグルが固定 / OFF → すぐ解除 (再読込不要)
+  await popup.evaluate(() => {
+    const el = document.getElementById("lockOfficialSettings");
+    el.checked = true;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await popup.waitForFunction(() => document.getElementById("showTopMenuCommon")?.disabled === true, null, { timeout: 10000 });
+  await popup.evaluate(() => {
+    const el = document.getElementById("lockOfficialSettings");
+    el.checked = false;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await popup.waitForFunction(() => document.getElementById("showTopMenuCommon")?.disabled === false, null, { timeout: 10000 });
+  const stillLocked = await popup.evaluate(() => document.querySelectorAll("input:disabled, select:disabled").length);
+  assert.equal(stillLocked, 0, "「設定の固定」をOFFにしても入力が固まったまま");
+
+  // 統合トグルは自分でOFFできる
+  await popup.evaluate(() => {
+    const el = document.getElementById("portalConsolidationEnabled");
+    el.checked = false;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await popup.waitForTimeout(800);
+  const stored = await storageGet("unipa.settings");
+  assert.equal(stored?.portalConsolidationEnabled, false, "重要タブ統合をOFFにできない");
+  await popup.close();
+});

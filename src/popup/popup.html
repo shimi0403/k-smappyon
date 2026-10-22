@@ -34,9 +34,9 @@
 </div>
 <section aria-labelledby="tab-home" class="tab-panel" data-popup-panel="home" id="panel-home" role="tabpanel">
 <details class="settings-section" open=""><summary>ホーム</summary>
-<label class="toggle-row"><span><strong>スマートモード</strong><small>重要タブに課題・アンケートを統合し、表示を固定します</small></span><input id="smartModeEnabled" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>設定の固定</strong><small>公式の表示トグルを固定します (スマートモードON時は常にON)</small></span><input id="lockOfficialSettings" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>重要タブに課題・アンケートを統合</strong><small>学習ダッシュボードの内容を表的重要タブにまとめて表示します</small></span><input id="portalConsolidationEnabled" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>スマートモード</strong><small>重要タブに課題・アンケートを統合し、補助タブを追加します</small></span><input id="smartModeEnabled" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>設定の固定</strong><small>公式の表示トグルを固定して変更できなくします</small></span><input id="lockOfficialSettings" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>重要タブに課題・アンケートを統合</strong><small>学習ダッシュボードの内容を表的重要タブにまとめて表示します (スマートモードONで自動でON)</small></span><input id="portalConsolidationEnabled" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>サブポータルの削除</strong><small>インフォメーション、リンクの項目を非表示にします。</small></span><input id="portalCleanupEnabled" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>元の「期限あり」パネル</strong></span><input id="showLegacyDeadlinePanel" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>停止中に課題を入力</strong><small>深夜のシステム停止時に課題を入力できます。提出はされません。</small></span><input id="outageAutoSubmitEnabled" type="checkbox"/></label>
@@ -60,7 +60,6 @@
 <details class="settings-section" open=""><summary>ダッシュボードの表示</summary>
 <label class="toggle-row"><span><strong>学習ダッシュボード</strong><small>ホームに追加するダッシュボード全体を表示</small></span><input id="dashboardEnabled" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>初期状態で折りたたむ</strong><small>学習ダッシュボードをコンパクトに開始</small></span><input id="dashboardCollapsed" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>重要情報をダッシュボードへ統合</strong><small>元のインフォメーション・リンク欄をまとめます</small></span><input id="portalConsolidationEnabled" type="checkbox"/></label>
 <label class="field-row"><span>ダッシュボードの大きさ</span><select id="dashboardWidth"><option value="standard">標準</option><option value="compact">コンパクト</option><option value="wide">ワイド</option></select></label>
 <label class="field-row"><span>ダッシュボードの位置</span><select id="dashboardPosition"><option value="below">下に表示</option><option value="above">上に表示</option></select></label>
 <div class="nested-settings">
@@ -76,8 +75,8 @@
 </div>
 </details>
 <details class="settings-section" open=""><summary>外観</summary>
-<p class="help-text section-intro">拡張UIとK-SMAPY本体の部品の「形」 (角丸・等幅) をMD3風に整形します。色・ダーク配色はDark Reader等のダーク拡張に任せます。</p>
-<label class="toggle-row"><span><strong>モダンUI (Material 3風)</strong><small>角丸と等幅フォントのMD3風モダンUI。ダーク配色はDark Reader等のダーク拡張に任せます</small></span><input id="modernUiEnabled" type="checkbox"/></label>
+<p class="help-text section-intro">拡張UIとK-SMAPY本体の部品の「形」 (角丸・等幅) をMD3風に整形します。配色は「テーマの色」で切り替えます (Dark Reader併用時はDark Reader優先)。</p>
+<label class="toggle-row"><span><strong>モダンUI (Material 3風)</strong><small>角丸と等幅フォントのMD3風モダンUI。配色は「テーマの色」 (OS設定・ライト・ダーク) で切り替えられます</small></span><input id="modernUiEnabled" type="checkbox"/></label>
 <label class="field-row"><span>テーマの色</span><select id="themeMode"><option value="system">OS設定に合わせる</option><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
 </details>
 </section>
