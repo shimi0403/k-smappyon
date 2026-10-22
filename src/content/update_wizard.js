@@ -74,6 +74,23 @@
   // ログイン画面 (セッション切れ) にいる間は自動ログインの完了を待つ。
   // セッションが死んだまま巡回を始めると POST が失効してエラー画面になり、
   // そのまま自動確認が中止されるため、開始前に落ち着かせる。
+  // セッションの生死を「遷移なし」で判定する。
+  // 失効しているとき、公式のリソース要求はエラーHTML(XHTML) を返すので、
+  // 応答のContent-Type で判定できる (ページ移動はしないのでログイン画面には飛ばない)。
+  async function sessionAlive() {
+    try {
+      const res = await fetch("/uprx/javax.faces.resource/primefaces.js.xhtml?ln=primefaces&v=X.X", {
+        credentials: "include",
+        cache: "no-store"
+      });
+      if (!res.ok) return false;
+      const type = String(res.headers.get("content-type") || "").toLowerCase();
+      return !/xhtml|html/.test(type);
+    } catch (_error) {
+      return true; // 判定できない場合は従来動作 (諦めて巡回を試す)
+    }
+  }
+
   // ログイン画面 (/uprx/) を経由してセッションを確定させる。
   // セッションが有効ならポータルへ戻 landing、有効期限内ならログイン画面のまま
   // 自動ログイン (拡張の自動ログイン) が働く。
@@ -477,10 +494,8 @@
     };
     const automatic = state.source === "automatic-login";
     await writeState(state);
-    // 手動開始のときは一度 /uprx/ を経由してセッションを確定させる。
-    // セッションが失効していても、ログイン画面の自動ログインで戻れる。
-    // (状態は sessionStorage にあるので復帰後の resume() が巡回を再開する)
     if (automatic) {
+      // 自動ログイン直後の開始: セッションは確定済みなのでそのまま巡回する
       const automaticState = await skipFreshSteps(state);
       render(automaticState, `ログインを確認しました。${stepsOf(automaticState).map((step) => step.label).join("・")}を自動で確認します。`);
       const autoRoute = namespace.pageContext?.detectPageType?.() || "unknown";
@@ -488,9 +503,24 @@
       else if (currentStep(automaticState)?.route === "profile") await finishProfileTick(automaticState);
       return { ok: true, started: true, automatic: true };
     }
-    namespace.utils.debugLog?.("wizard", "セッション確認のため再読込", { route: startRoute });
-    setTimeout(relogin, 250);
-    return { ok: true, started: true, reason: "session-check" };
+    // 手動開始: ここでは移動しない (ログイン画面へ飛ばすと利用者が中断するため)。
+    // セッションが失効している場合は、手順の遷移先がログイン画面になった時点で
+    // 自動ログイン (または手動ログイン) の完了を待って巡回を再開する。
+    if (!automatic && !(await sessionAlive())) {
+      // セッション切れ: ページ移動せずに案内だけ出して止める (壊れたページを出さない)
+      namespace.utils.debugLog?.("wizard", "セッション失効: 巡回せずに案内", { route: startRoute });
+      clearActiveFlag();
+      await writeState({ ...state, active: false, stoppedAt: new Date().toISOString(), stopReason: "session-expired" });
+      render({ ...state, active: false }, "K-SMAPYIIのセッションが切れています。ブラウザでログインし直してから、もう一度自動更新を実行してください。", true);
+      return { ok: false, reason: "session-expired" };
+    }
+    const advanced = await skipFreshSteps(state);
+    const firstLabel = currentStep(advanced)?.label || "";
+    render(advanced, `${firstLabel}画面から順番に確認します。`);
+    const route = namespace.pageContext?.detectPageType?.() || "unknown";
+    if (route !== currentStep(advanced)?.route) await navigateExpected(advanced);
+    else if (currentStep(advanced)?.route === "profile") await finishProfileTick(advanced);
+    return { ok: true, started: true, automatic: false };
   }
 
   async function resume() {
