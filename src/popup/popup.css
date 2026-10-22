@@ -561,12 +561,16 @@ body[data-unipa-theme="modern"] input[type="number"] {
 }
 #unipa-popup-update-overlay .update-frame-wrap {
   position: absolute;
-  inset: 0;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 8px;
   padding: 12px;
-  border-radius: 4px;
+  width: min(900px, calc(100vw - 32px));
+  height: min(86vh, calc(100vh - 32px));
+  border-radius: 12px;
   box-sizing: border-box;
   background: var(--surface);
   box-shadow: 0 5px 18px rgba(23, 32, 51, .055);
@@ -586,15 +590,4 @@ body[data-unipa-theme="modern"] input[type="number"] {
   height: 100%;
   border: 0;
   background: var(--surface);
-}
-/* 全画面設定表示では中央に大きく出す */
-body.is-full-page #unipa-popup-update-overlay .update-frame-wrap {
-  top: 50%;
-  left: 50%;
-  right: auto;
-  bottom: auto;
-  transform: translate(-50%, -50%);
-  width: min(900px, calc(100vw - 48px));
-  height: min(84vh, calc(100vh - 48px));
-  border-radius: 12px;
 }
