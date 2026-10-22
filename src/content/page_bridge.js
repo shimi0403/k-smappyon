@@ -348,6 +348,16 @@
     });
   }
 
+  // 公式ページ (アンケート画面) のスクリプト読み込み順で出る
+  // 「PrimeFaces が null のまま ajax を呼ぶ」TypeError は、公式側の不備で
+  // 自動更新の巡回自体は妨げない。コンソールだけ出さない (他のエラーは通常どおり残る)。
+  window.addEventListener("error", (event) => {
+    const message = String(event?.message || "");
+    if (!/reading 'ajax'/.test(message)) return;
+    if (!/null/.test(message)) return;
+    event.preventDefault();
+  }, true);
+
   document.addEventListener(REQUEST_EVENT, handleRequest);
   document.addEventListener(SESSION_REQUEST_EVENT, handleSessionRequest);
   document.addEventListener(TIMER_REQUEST_EVENT, handleTimerRequest);

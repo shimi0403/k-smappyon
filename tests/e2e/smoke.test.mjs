@@ -54,6 +54,11 @@ const FAKE_PORTAL = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
   }
   document.addEventListener("DOMContentLoaded", function () { setRemainingTime(); });
 </script>
+<script>
+  // 公式ページと同じ症状 (PrimeFaces 未定義で ajax を呼ぶ) を再現する
+  window.__fakePrimeFaces = null;
+  try { window.__fakePrimeFaces.ajax(); } catch (e) { window.__otherError = e.message; }
+</script>
 </body></html>`;
 
 let context;
@@ -277,8 +282,18 @@ test("早期適用: 動的に追加された科目行が即座に色付けされ
   assert.equal(state.weekday, true, "曜日バッジに色が付いていない");
 });
 
-test("回答タイマー: 停止設定ONなら自動提出されない (OFFならされる)", async (t) => {
-  const saved = await storageGet("unipa.settings");
+test("PrimeFaces未定義エラーはコンソールに出さない (他エラーは残る)", async () => {
+  const page = await context.newPage();
+  const consoleErrors = [];
+  page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
+  await page.goto(FAKE_URL);
+  await page.waitForTimeout(1500);
+  await page.close();
+  const primeFacesError = consoleErrors.filter((t) => /reading 'ajax'/.test(t));
+  assert.equal(primeFacesError.length, 0, `PrimeFaces未定義エラーがコンソールに出ている: ${primeFacesError.join(" | ")}`);
+});
+
+test("回答タイマー: 停止設定ONなら自動提出されない (OFFならされる)", async (t) => {  const saved = await storageGet("unipa.settings");
   t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
 
   // OFF: 公式どおり自動提出される (テストの前提確認)
