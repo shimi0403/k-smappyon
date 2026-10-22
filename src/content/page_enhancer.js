@@ -880,75 +880,59 @@
   // 発火中だけhrefを外して既定動作の遷移を抑止する (紐付きハンドラは通常通り実行される)
   const clickWithoutJavascriptNav = namespace.utils.safeClick;
 
-  // force=trueは巡回からの明示呼出し。表示設定・wizard抑止を迂回し全展開する。
-  // 展開→安定待ち→科目clickを直列化し、並行Ajaxによる操作無効を防ぐ。
-  function expandClassProfileAccordions(settings, force = false) {
-    if (!namespace.courseColoring.isClassProfilePage()) {
-      return Promise.resolve({ done: false, reason: "not-profile" });
-    }
-    if (!force && settings.classProfileAutoExpandEnabled !== true) return;
-    const days = force ? [...WEEKDAY_CHARS] : WEEKDAY_EXPAND_RULES.filter((rule) => settings[rule.setting] !== false).map((rule) => rule.day);
-    const expandOthers = force ? true : settings.classProfileAutoExpandOthers !== false;
-    if (!days.length && !expandOthers) return;
-    const debug = (message, extra) => namespace.utils.debugLog?.("expand", message, extra);
-    // 展開clickの成否を350ms後に検証する。失敗時は印を消して次回再試行 (最大3回)。
-    // 1回切りだと不発のまま「開かない」になる。
-    function scheduleExpandCheck(markEl, isOpen, label) {
-      const tries = Number(markEl.dataset.unipaExpandTries || 0) + 1;
-      markEl.dataset.unipaExpandTries = String(tries);
-      if (tries > 3) {
-        debug("giveup", { label, tries });
-        return;
-      }
-      window.setTimeout(() => {
-        let open = false;
-        try { open = Boolean(isOpen()); } catch (_error) {}
-        if (!open) {
-          try { delete markEl.dataset.unipaExpanded; } catch (_error) {}
-          debug("retry-expand", { label, tries });
-          try { scheduleApply(); } catch (_error) {}
-        }
-      }, 350);
-    }
-    // 更新wizard動作中は展開しない。並行Ajaxが「別の画面で操作されました」を誘発する。
-    // 巡回は非表示linkも取得できるため展開不要。
-    // パネル描画前の初回burstに備えsessionStorage印も見る (storage判定はmainの起動順で間に合わないため)。
-    let wizardActive = Boolean(document.getElementById("unipa-update-wizard"));
-    if (!wizardActive && !force) {
-      try {
-        wizardActive = sessionStorage.getItem("unipa.update.wizard.active") === "1";
-      } catch (_error) {}
-    }
-    if (wizardActive && !force) {
-      debug("skip", { reason: "wizard-active" });
+  const expandDebug = (message, extra) => namespace.utils.debugLog?.("expand", message, extra);
+
+  // 展開clickの成否を350ms後に検証する。失敗時は印を消して次回再試行 (最大3回)。
+  // 1回切りだと不発のまま「開かない」になる。
+  function scheduleExpandCheck(markEl, isOpen, label) {
+    const tries = Number(markEl.dataset.unipaExpandTries || 0) + 1;
+    markEl.dataset.unipaExpandTries = String(tries);
+    if (tries > 3) {
+      expandDebug("giveup", { label, tries });
       return;
     }
-    // 見出しテキストから「曜日」か「その他」かを判定する。
-    // 本文中の【火曜日オンデマンド型授業】のような曜日表記に惑わされないよう、
-    // オンデマンド表記を最優先する。
-    function classifyTitle(text) {
-      const clean = normalize(text);
-      if (!clean) return "unknown";
-      if (/オンデマンド/.test(clean)) return "others";
-      return WEEKDAY_CHARS.find((day) => clean.includes(`${day}曜`) || clean.startsWith(day)) || "others";
-    }
-    // 見出しが無い場合は全体テキストで代用するが、本文由来の曜日ヒットは弱い根拠とする。
-    // その曜日がONなら開き、OFFでも「その他」ONなら開く。
-    function shouldExpand(titleText, fallbackText) {
-      const kind = classifyTitle(titleText);
-      if (kind === "unknown" && fallbackText !== undefined) {
-        const fallback = classifyTitle(fallbackText);
-        if (fallback === "unknown" || fallback === "others") return expandOthers;
-        return days.includes(fallback) || expandOthers;
+    window.setTimeout(() => {
+      let open = false;
+      try { open = Boolean(isOpen()); } catch (_error) {}
+      if (!open) {
+        try { delete markEl.dataset.unipaExpanded; } catch (_error) {}
+        expandDebug("retry-expand", { label, tries });
+        try { scheduleApply(); } catch (_error) {}
       }
-      if (kind === "unknown" || kind === "others") return expandOthers;
-      return days.includes(kind);
+    }, 350);
+  }
+
+  // 見出しテキストから「曜日」か「その他」かを判定する。
+  // 本文中の【火曜日オンデマンド型授業】のような曜日表記に惑わされないよう、
+  // オンデマンド表記を最優先する。
+  function classifyTitle(text) {
+    const clean = normalize(text);
+    if (!clean) return "unknown";
+    if (/オンデマンド/.test(clean)) return "others";
+    return WEEKDAY_CHARS.find((day) => clean.includes(`${day}曜`) || clean.startsWith(day)) || "others";
+  }
+
+  // 見出しが無い場合は全体テキストで代用するが、本文由来の曜日ヒットは弱い根拠とする。
+  // その曜日がONなら開き、OFFでも「その他」ONなら開く。
+  function shouldExpandTitle(titleText, fallbackText, days, expandOthers) {
+    const kind = classifyTitle(titleText);
+    if (kind === "unknown" && fallbackText !== undefined) {
+      const fallback = classifyTitle(fallbackText);
+      if (fallback === "unknown" || fallback === "others") return expandOthers;
+      return days.includes(fallback) || expandOthers;
     }
-    function accordionContent(header) {
-      const direct = header.nextElementSibling;
-      if (direct?.classList.contains("ui-accordion-content")) return direct;
-      return header.closest(".ui-accordion")?.querySelector(":scope > .ui-accordion-content") || null;
-    }
+    if (kind === "unknown" || kind === "others") return expandOthers;
+    return days.includes(kind);
+  }
+
+  function accordionContent(header) {
+    const direct = header.nextElementSibling;
+    if (direct?.classList.contains("ui-accordion-content")) return direct;
+    return header.closest(".ui-accordion")?.querySelector(":scope > .ui-accordion-content") || null;
+  }
+
+  // 左パネルのアコーディオン (曜日ヘッダ) を展開する。
+  function expandAccordionHeaders(days, expandOthers) {
     try {
       document.querySelectorAll(".ui-accordion-header:not([data-unipa-expanded='true'])").forEach((header) => {
         const label = normalize(header.textContent).slice(0, 24);
@@ -957,15 +941,15 @@
         const hidden = content ? getComputedStyle(content).display === "none" : !expanded;
         if (!hidden) {
           header.dataset.unipaExpanded = "true";
-          debug("skip", { label, reason: "already-open" });
+          expandDebug("skip", { label, reason: "already-open" });
           return;
         }
-        if (!shouldExpand(header.textContent)) {
-          debug("skip", { label, reason: "day-off" });
+        if (!shouldExpandTitle(header.textContent, undefined, days, expandOthers)) {
+          expandDebug("skip", { label, reason: "day-off" });
           return;
         }
         header.dataset.unipaExpanded = "true";
-        debug("expand", { label, kind: "accordion" });
+        expandDebug("expand", { label, kind: "accordion" });
         clickWithoutJavascriptNav(header);
         scheduleExpandCheck(header, () => {
           const target = accordionContent(header);
@@ -973,8 +957,12 @@
         }, label);
       });
     } catch (error) {
-      debug("accordion-error", { message: error?.message || String(error) });
+      expandDebug("accordion-error", { message: error?.message || String(error) });
     }
+  }
+
+  // 左パネルの曜日パネル (yobiContArea) を展開する。
+  function expandSidebarPanels(days, expandOthers) {
     try {
       document.querySelectorAll("#funcLeftContent .yobiContArea:not([data-unipa-expanded='true'])").forEach((panel) => {
         const titlebar = panel.querySelector(":scope > .ui-panel-titlebar");
@@ -983,19 +971,19 @@
         // トグラーが無い構成ではタイトルバー自体を押す（無い場合は何もしない）
         const control = toggler || titlebar;
         if (!control) {
-          debug("skip", { label, reason: "no-toggler" });
+          expandDebug("skip", { label, reason: "no-toggler" });
           return;
         }
         const content = toggler ? sidebarPanelContent(toggler) : panel.querySelector(":scope > .ui-panel-content");
         if (content && getComputedStyle(content).display !== "none") {
           panel.dataset.unipaExpanded = "true";
-          debug("skip", { label, reason: "already-open" });
+          expandDebug("skip", { label, reason: "already-open" });
           return;
         }
         const titleText = titlebar ? titlebar.textContent : undefined;
         const fallbackText = titlebar ? undefined : panel.textContent;
-        if (!shouldExpand(titleText, fallbackText)) {
-          debug("skip", { label, reason: "day-off" });
+        if (!shouldExpandTitle(titleText, fallbackText, days, expandOthers)) {
+          expandDebug("skip", { label, reason: "day-off" });
           return;
         }
         panel.dataset.unipaExpanded = "true";
@@ -1007,13 +995,13 @@
             direct.hidden = false;
             const collapsed = panel.querySelector("input[id$='_collapsed']");
             if (collapsed) collapsed.value = "false";
-            debug("expand", { label, kind: "yobi-force" });
+            expandDebug("expand", { label, kind: "yobi-force" });
           } else {
-            debug("expand", { label, kind: "yobi-titlebar" });
+            expandDebug("expand", { label, kind: "yobi-titlebar" });
           }
           return;
         }
-        debug("expand", { label, kind: "yobi" });
+        expandDebug("expand", { label, kind: "yobi" });
         clickWithoutJavascriptNav(control);
         scheduleExpandCheck(panel, () => {
           const target = sidebarPanelContent(toggler);
@@ -1021,10 +1009,13 @@
         }, label);
       });
     } catch (error) {
-      debug("yobi-error", { message: error?.message || String(error) });
+      expandDebug("yobi-error", { message: error?.message || String(error) });
     }
-    // 全曜日パネル (yobiContArea) と左パネル内アコーディオンが開き、科目リンク数が安定するまで待つ。
-    // 返り値: { done, closed, open, links }。done=全展開済み且つリンク数が2回連続一致。
+  }
+
+  // 全曜日パネル (yobiContArea) と左パネル内アコーディオンが開き、科目リンク数が安定するまで待つ。
+  // 返り値: { done, closed, open, links }。done=全展開済み且つリンク数が2回連続一致。
+  function waitForExpansionStable() {
     return new Promise((resolve) => {
       const LIMIT = 32; // 250ms × 32 = 8秒
       let tries = 0;
@@ -1051,14 +1042,14 @@
           links = (namespace.scanner?.findCourseLinks?.() || []).length;
         } catch (_error) {}
         if (tries >= 2 && lastLinks === links && lastClosed === closed) {
-          debug("展開待ち完了", { done: closed === 0, closed, open, links, tries });
+          expandDebug("展開待ち完了", { done: closed === 0, closed, open, links, tries });
           resolve({ done: closed === 0, closed, open, links, tries });
           return;
         }
         lastClosed = closed;
         lastLinks = links;
         if (tries >= LIMIT) {
-          debug("展開待ちタイムアウト", { done: closed === 0, closed, open, links });
+          expandDebug("展開待ちタイムアウト", { done: closed === 0, closed, open, links });
           resolve({ done: closed === 0, closed, open, links, tries });
           return;
         }
@@ -1066,6 +1057,34 @@
       };
       window.setTimeout(probe, 250);
     });
+  }
+
+  // force=trueは巡回からの明示呼出し。表示設定・wizard抑止を迂回し全展開する。
+  // 展開→安定待ち→科目clickを直列化し、並行Ajaxによる操作無効を防ぐ。
+  function expandClassProfileAccordions(settings, force = false) {
+    if (!namespace.courseColoring.isClassProfilePage()) {
+      return Promise.resolve({ done: false, reason: "not-profile" });
+    }
+    if (!force && settings.classProfileAutoExpandEnabled !== true) return;
+    const days = force ? [...WEEKDAY_CHARS] : WEEKDAY_EXPAND_RULES.filter((rule) => settings[rule.setting] !== false).map((rule) => rule.day);
+    const expandOthers = force ? true : settings.classProfileAutoExpandOthers !== false;
+    if (!days.length && !expandOthers) return;
+    // 更新wizard動作中は展開しない。並行Ajaxが「別の画面で操作されました」を誘発する。
+    // 巡回は非表示linkも取得できるため展開不要。
+    // パネル描画前の初回burstに備えsessionStorage印も見る (storage判定はmainの起動順で間に合わないため)。
+    let wizardActive = Boolean(document.getElementById("unipa-update-wizard"));
+    if (!wizardActive && !force) {
+      try {
+        wizardActive = sessionStorage.getItem("unipa.update.wizard.active") === "1";
+      } catch (_error) {}
+    }
+    if (wizardActive && !force) {
+      expandDebug("skip", { reason: "wizard-active" });
+      return;
+    }
+    expandAccordionHeaders(days, expandOthers);
+    expandSidebarPanels(days, expandOthers);
+    return waitForExpansionStable();
   }
 
   function sidebarPanelContent(toggler) {

@@ -45,34 +45,8 @@
 
   // 右上の操作ボタンの隣にk-smappyon設定ボタンを同じUIで置く。
   // 公式と同形の li > a.headerBtn (画像2状態+見出し) で作る。
-  function apply(settings) {
-    const debug = (message, extra) => namespace.utils.debugLog?.("header-button", message, extra);
-    if (settings?.showHeaderActionButtons === false) {
-      document.getElementById("unipa-ksmappyon-settings-button")?.remove();
-      debug("skip", { reason: "header-actions-hidden" });
-      return;
-    }
-    if (document.getElementById("unipa-ksmappyon-settings-button")?.isConnected) return;
-    const nav = document.querySelector("#headerForm nav") || document.querySelector("header nav");
-    const anchors = Array.from(nav?.querySelectorAll("a.headerBtn") || [])
-      .filter((element) => !element.closest('[data-unipa-extension="true"]'));
-    const settingAnchor = anchors.find((element) => /setting/i.test(element.textContent || ""));
-    const visibleAnchor = anchors.find((element) => element.offsetParent !== null);
-    const model = settingAnchor || visibleAnchor || anchors[0];
-    if (!nav || !model) {
-      debug("skip", { reason: "no-header-buttons" });
-      return;
-    }
-    const openSettings = () => {
-      try {
-        toggleSettingsOverlay();
-      } catch (_error) {
-        try {
-          window.open(chrome.runtime.getURL("src/popup/popup.html?view=full"), "_blank");
-        } catch (_ignored) {}
-      }
-    };
-    const li = document.createElement("li");
+  // 設定ボタン (公式と同形の li > a.headerBtn) を作る。
+  function createSettingsButton(model, openSettings) {
     const anchor = document.createElement("a");
     anchor.className = String(model.className || "ui-commandlink ui-widget headerBtn")
       .split(/\s+/).filter((name) => name && name !== "dispNone").join(" ");
@@ -102,7 +76,39 @@
       event.stopPropagation();
       openSettings(event);
     });
+    const li = document.createElement("li");
     li.append(anchor);
+    return li;
+  }
+
+  function apply(settings) {
+    const debug = (message, extra) => namespace.utils.debugLog?.("header-button", message, extra);
+    if (settings?.showHeaderActionButtons === false) {
+      document.getElementById("unipa-ksmappyon-settings-button")?.remove();
+      debug("skip", { reason: "header-actions-hidden" });
+      return;
+    }
+    if (document.getElementById("unipa-ksmappyon-settings-button")?.isConnected) return;
+    const nav = document.querySelector("#headerForm nav") || document.querySelector("header nav");
+    const anchors = Array.from(nav?.querySelectorAll("a.headerBtn") || [])
+      .filter((element) => !element.closest('[data-unipa-extension="true"]'));
+    const settingAnchor = anchors.find((element) => /setting/i.test(element.textContent || ""));
+    const visibleAnchor = anchors.find((element) => element.offsetParent !== null);
+    const model = settingAnchor || visibleAnchor || anchors[0];
+    if (!nav || !model) {
+      debug("skip", { reason: "no-header-buttons" });
+      return;
+    }
+    const openSettings = () => {
+      try {
+        toggleSettingsOverlay();
+      } catch (_error) {
+        try {
+          window.open(chrome.runtime.getURL("src/popup/popup.html?view=full"), "_blank");
+        } catch (_ignored) {}
+      }
+    };
+    const li = createSettingsButton(model, openSettings);
     const settingLi = settingAnchor?.closest("li");
     if (settingLi?.isConnected) settingLi.insertAdjacentElement("beforebegin", li);
     else (model.closest("li") || nav).append(li);

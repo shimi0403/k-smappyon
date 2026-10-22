@@ -61,6 +61,32 @@ const FAKE_PORTAL = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
   // 公式ページと同じ症状 (PrimeFaces 未定義で ajax を呼ぶ) を再現する
   window.__fakePrimeFaces = null;
   try { window.__fakePrimeFaces.ajax(); } catch (e) { window.__otherError = e.message; }
+<</script>
+</body></html>`;
+
+// クラスプロファイル画面 (左パネルの自動展開) の偽ページ。
+const FAKE_PROFILE = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>K-SMAPY e2e profile</title></head><body>
+<div class="cpTopArea">テスト科目</div>
+<div id="funcLeftContent">
+  <div class="ui-accordion">
+    <div class="ui-accordion-header" id="e2e-accordion">水曜</div>
+    <div class="ui-accordion-content" id="e2e-accordion-content" style="display:none">本文</div>
+  </div>
+  <div class="yobiContArea">
+    <div class="ui-panel-titlebar"><span class="ui-panel-titlebar-icon" id="e2e-yobi-icon"></span>火曜オンデマンド</div>
+    <div class="ui-panel-content" id="e2e-yobi-content" style="display:none">本文</div>
+  </div>
+</div>
+<script>
+  // 公式と同じく見出し/トグラーのクリックで開閉する
+  document.getElementById("e2e-accordion").addEventListener("click", () => {
+    const c = document.getElementById("e2e-accordion-content");
+    c.style.display = c.style.display === "none" ? "block" : "none";
+  });
+  document.getElementById("e2e-yobi-icon").addEventListener("click", () => {
+    const c = document.getElementById("e2e-yobi-content");
+    c.style.display = c.style.display === "none" ? "block" : "none";
+  });
 </script>
 </body></html>`;
 
@@ -75,8 +101,10 @@ before(async () => {
   context = await launchBrowser();
   sw = await waitForServiceWorker(context, 15000);
   managedSnapshot = await sw.evaluate((keys) => chrome.storage.local.get(keys), MANAGED_KEYS);
-  await context.route("https://ksmapy.kokugakuin.ac.jp/__e2e__/**", (route) =>
-    route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: FAKE_PORTAL }));
+  await context.route("https://ksmapy.kokugakuin.ac.jp/__e2e__/**", (route) => {
+    const body = route.request().url().includes("profile") ? FAKE_PROFILE : FAKE_PORTAL;
+    return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body });
+  });
 });
 
 after(async () => {
@@ -483,6 +511,33 @@ test("ホーム画面の日付: 公式の凹凸文字 (text-shadow) を落とす
   const shadow = await portal.evaluate(() => getComputedStyle(document.getElementById("e2e-date")).textShadow);
   assert.equal(shadow, "none", "ホーム画面の日付の影が残っている");
   await portal.close();
+});
+
+test("クラスプロファイル: 曜日パネルと左パネルを自動展開する", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  await storageSet({
+    "unipa.settings": {
+      ...(saved || {}),
+      modernUiEnabled: true,
+      classProfileAutoExpandEnabled: true,
+      classProfileAutoExpandWed: true,
+      classProfileAutoExpandOthers: true
+    }
+  });
+  const page = await context.newPage();
+  await page.goto("https://ksmapy.kokugakuin.ac.jp/__e2e__/profile");
+  await page.waitForFunction(() => document.getElementById("e2e-accordion-content")?.style.display === "block", null, { timeout: 15000 });
+  const state = await page.evaluate(() => ({
+    accordion: document.getElementById("e2e-accordion-content")?.style.display,
+    yobi: document.getElementById("e2e-yobi-content")?.style.display,
+    accordionMark: document.getElementById("e2e-accordion")?.dataset.unipaExpanded,
+    yobiMark: document.querySelector(".yobiContArea")?.dataset.unipaExpanded
+  }));
+  assert.equal(state.accordion, "block", "曜日のアコーディオンが開いていない");
+  assert.equal(state.yobi, "block", "左パネルの曜日パネルが開いていない");
+  assert.equal(state.accordionMark, "true", "展開印が付いていない");
+  await page.close();
 });
 
 test("popup: 設定画面は常にMaterial You (legacy切替はページ側だけ)", async () => {
