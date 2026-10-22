@@ -25,7 +25,6 @@
     header: ["#headerForm > header > a:first-child img:not([data-unipa-logo-replaced='true'])"],
     stop: ["img[src*='upex-logo' i]:not([data-unipa-logo-replaced='true'])"]
   };
-  const HIDE_CSS_SELECTOR = [...HIDE_CSS_SELECTORS.header, ...HIDE_CSS_SELECTORS.stop].join(", ");
 
   // 画像の種類を判定する: "stop" (停止画面の意匠画像) / "header" (ヘッダーの大学ロゴ) / null
   function imageKind(img) {
@@ -154,6 +153,6 @@
     });
   }
 
-  namespace.headerLogo = { apply, isLogoImage, restore, restoreAll, setHideFlag, LOGO_SELECTOR, HIDE_CSS_SELECTOR, HIDE_CSS_SELECTORS, REPLACEMENT_ASSET };
+  namespace.headerLogo = { apply, isLogoImage, restore, restoreAll, setHideFlag, LOGO_SELECTOR, HIDE_CSS_SELECTORS, REPLACEMENT_ASSET };
   globalThis.UnipaExt = namespace;
 })();

@@ -24,7 +24,6 @@
   ];
 
   let observer = null;
-  let applyTimer = null;
   let currentSettings = {};
   let started = false;
   let stopped = false;
@@ -134,8 +133,6 @@
     observer?.disconnect();
     observer = null;
     started = false;
-    clearTimeout(applyTimer);
-    applyTimer = null;
     // 拡張が無効なら自前UIの表示フラグも外す
     document.documentElement?.classList?.remove("unipa-ext-active");
     namespace.headerLogo?.setHideFlag?.(false, "header");
