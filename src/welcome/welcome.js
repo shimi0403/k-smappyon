@@ -2,6 +2,7 @@
   "use strict";
 
   const UPDATE_NOTICE_KEY = "ksmappyon.update.notice";
+  const SETTINGS_KEY = "unipa.settings";
   const RELEASE_NOTES = Object.freeze({
     "2.3": Object.freeze({
       message: "k-smappyon 2.3 をお届けします！設定画面のON/OFFと固定の不具合を直し、スマートモードを独立させました。",
@@ -185,6 +186,32 @@
     list.hidden = items.length === 0;
   }
 
+  // 拡張機能のテーマ (設定→見た目→テーマの色) をこの画面にも適用する。
+  // 設定画面 (popup) と配色を揃えるため、サイト側のmodern設定に関係なく常にテーマ指定に従う。
+  async function applyWelcomeTheme(settings) {
+    const themeUtils = globalThis.UnipaExt?.themeUtils;
+    if (!themeUtils || !document.body) return;
+    let next = settings;
+    if (!next) {
+      const stored = await chrome.storage.local.get(SETTINGS_KEY).catch(() => ({}));
+      next = stored?.[SETTINGS_KEY] || null;
+    }
+    const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
+    themeUtils.applyThemeAttributes(document.body, { ...(next || {}), modernUiEnabled: true }, prefersDark);
+  }
+
+  function bindWelcomeThemeListeners() {
+    // OS設定 (テーマ指定=OS設定のとき) ・他画面での設定変更に追従する
+    window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => applyWelcomeTheme());
+    chrome.storage?.onChanged?.addListener((changes, area) => {
+      if (area === "local" && changes[SETTINGS_KEY]) applyWelcomeTheme();
+    });
+    chrome.runtime?.onMessage?.addListener((message) => {
+      if (message?.type === "UNIPA_SETTINGS_CHANGED") applyWelcomeTheme();
+      return false;
+    });
+  }
+
   async function initializeUpdate() {
     $("welcomeEyebrow").textContent = "アップデート";
     // オーバーレイに埋め込むときはページ側の操作ボタンを出さない
@@ -220,5 +247,7 @@
     $("closeUpdateButton")?.addEventListener("click", () => window.close());
   }
 
+  bindWelcomeThemeListeners();
+  applyWelcomeTheme();
   initializeUpdate();
 })();

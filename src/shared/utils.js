@@ -115,6 +115,24 @@
   const SMART_PRESET_ON = "portalConsolidationEnabled";
   const SMART_PRESET_OFF = ["dashboardEnabled", "portalCleanupEnabled"];
 
+  // 2026-10-23 配布プリセット: 更新後1回だけ、ユーザーの設定値に関係なく推奨設定を上書きする。
+  // 既存ユーザー (2.3以前から更新) に対して一度だけ適用し、以降はユーザーの変更を尊重する。
+  const STARTUP_PRESET_FLAG = "startupPreset20261023Migrated";
+  function applyStartupPreset(settings, defaults) {
+    if (!settings || settings[STARTUP_PRESET_FLAG] === true) return false;
+    const preset = namespace.constants?.startupPreset20261023;
+    if (!preset) {
+      settings[STARTUP_PRESET_FLAG] = true;
+      return false;
+    }
+    Object.entries(preset).forEach(([key, value]) => {
+      if (defaults && !(key in defaults)) return; // 廃止キーは復活させない
+      settings[key] = value;
+    });
+    settings[STARTUP_PRESET_FLAG] = true;
+    return true;
+  }
+
   // スマートモードの方針を適用する (統合=ON / ダッシュボード・サブポータル削除=OFF)。
   // 返り値は画面側の入力で上書きさせない値 (切替時のみ使う)。
   function applySmartPreset(next, patched) {
@@ -209,6 +227,7 @@
     setDebugEnabled,
     debugLog,
     postPartialForm,
+    applyStartupPreset,
     computeSmartSettings
   };
   globalThis.UnipaExt = namespace;

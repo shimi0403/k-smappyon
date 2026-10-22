@@ -68,10 +68,13 @@
       }
       const plan = namespace.utils.computeSmartSettings({ stored, defaults });
       const settings = plan.next;
+      // 2026-10-23 配布プリセット: 更新後1回だけ値を無視して上書きする
+      const needsStartupPreset = namespace.utils.applyStartupPreset(settings, defaults) || stored.startupPreset20261023Migrated !== true;
+      if (needsStartupPreset) settings.startupPreset20261023Migrated = true;
       // 移行フラグ (スマートモード方針 / 設定の固定の解除) はここで保存する
       const needsPreset = plan.next.smartModePresetMigrated === true && stored.smartModePresetMigrated !== true;
       const needsLockReset = plan.next.lockResetMigrated === true && stored.lockResetMigrated !== true;
-      if (needsPreset || needsLockReset || modeMigrated) {
+      if (needsPreset || needsLockReset || modeMigrated || needsStartupPreset) {
         await write({ [storageKeys.settings]: plan.next });
       }
       return settings;

@@ -44,16 +44,14 @@
 
   // popup自身にもテーマ属性を付与 (popup.cssのmodernスコープ用)
   // 拡張が無効のときはダークにしない (サイトと表示を揃える)
+  // modernUiEnabled (サイト側のUI) とは独立に、設定画面は常にテーマ指定 (themeMode) に従う
   function applyPopupTheme(settings) {
     const themeUtils = globalThis.UnipaExt?.themeUtils;
     if (!themeUtils || !document.body) return;
     const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
-    // 設定画面は常にMaterial You (legacy 見た目は廃止)。
-    // モダンUIを解除したときはライトモードへ自動で移行する。
-    const modern = settings?.modernUiEnabled !== false;
     themeUtils.applyThemeAttributes(
       document.body,
-      { ...settings, modernUiEnabled: true, themeMode: modern ? settings?.themeMode : "light" },
+      { ...settings, modernUiEnabled: true },
       prefersDark
     );
   }
@@ -218,6 +216,14 @@
       const eventName = input.matches("input[type='checkbox'], select") ? "change" : "input";
       input.addEventListener(eventName, queueSave);
     });
+    // 配布プリセット (更新後1回だけの強制上書き) をpopup単体でも保存して確定させる
+    let presetChanged = false;
+    try {
+      presetChanged = globalThis.UnipaExt?.utils?.applyStartupPreset?.(settings, defaults) === true;
+    } catch (_error) {
+      presetChanged = false;
+    }
+    if (presetChanged) await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
     renderSettings(settings, plan.lockedKeys);
     renderExtensionState(settings.extensionEnabled !== false);
     applyPopupTheme(settings);
@@ -393,6 +399,29 @@
   $("settingsFileInput")?.addEventListener("change", importSettings);
   $("openFullSettingsButton")?.addEventListener("click", openFullSettings);
   $("openPopupButton")?.addEventListener("click", openPopupView);
+  // 他の設定画面 (ヘッダーの iframe・全画面設定) で設定が変わったときに
+  // 開いているままのpopupにも色・値を即時に反映する
+  async function reapplySettingsFromStorage() {
+    const result = await chrome.storage.local.get(SETTINGS_KEY).catch(() => null);
+    if (!result) return;
+    const stored = result[SETTINGS_KEY] || {};
+    const plan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({ stored, defaults })
+      || { next: { ...defaults, ...stored }, lockedKeys: [] };
+    renderSettings(plan.next, plan.lockedKeys);
+    renderExtensionState(plan.next.extensionEnabled !== false);
+    applyPopupTheme(plan.next);
+  }
+  if (chrome.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes[SETTINGS_KEY]) reapplySettingsFromStorage();
+    });
+  }
+  if (chrome.runtime?.onMessage) {
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message?.type === globalThis.UnipaExt?.constants?.messages?.settingsChanged) reapplySettingsFromStorage();
+      return false;
+    });
+  }
   function syncUiScaleLabel() {
     const input = $("uiScale");
     const label = $("uiScaleValue");

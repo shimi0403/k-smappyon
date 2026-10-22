@@ -172,7 +172,11 @@ test("service worker が起動する", () => {
   assert.ok(sw.url().includes("src/background/service_worker.js"), `service worker URL が不正です: ${sw.url()}`);
 });
 
-test("content script が注入され、モダンUIがマットに効く", async () => {
+test("content script が注入され、モダンUIがマットに効く", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  // 既定は配布プリセット (legacy) のため、モダンUIの検証では明示的にONにする
+  await storageSet({ "unipa.settings": { ...(saved || {}), modernUiEnabled: true } });
   const page = await openFakePortal();
   const state = await page.evaluate(() => {
     const html = document.documentElement;
@@ -210,7 +214,11 @@ test("content script が注入され、モダンUIがマットに効く", async 
   assert.equal(state.wizardShadow, "none", "更新ウィザードに影が残っている (マット)");
 });
 
-test("モダンUIは document_start から効く (DOMContentLoaded時点で modern)", async () => {
+test("モダンUIは document_start から効く (DOMContentLoaded時点で modern)", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  // 既定は配布プリセット (legacy) のため、モダンUIの検証では明示的にONにする
+  await storageSet({ "unipa.settings": { ...(saved || {}), modernUiEnabled: true } });
   const page = await openFakePortal({
     init: (p) => p.addInitScript(() => {
       window.__themeAtReady = null;
@@ -363,7 +371,11 @@ test("回答タイマー: 停止設定ONなら自動提出されない (OFFな�
   assert.equal(stoppedState.chip, true, "停止中であることが画面上で確認できない");
 });
 
-test("既定はライトのみ: mode属性・面は自前light・フォントは等幅", async () => {
+test("system+OS light はモダンlight: mode属性・面は自前light・フォントは等幅", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  // 既定は配布プリセット (legacy) のため、自前テーマの検証では明示的にモダンONにする
+  await storageSet({ "unipa.settings": { ...(saved || {}), modernUiEnabled: true } });
   const page = await openFakePortal();
   const state = await page.evaluate(() => ({
     mode: document.documentElement.dataset.unipaThemeMode ?? null,
@@ -371,7 +383,7 @@ test("既定はライトのみ: mode属性・面は自前light・フォントは
     bodyFont: getComputedStyle(document.body).fontFamily
   }));
   await page.close();
-  assert.equal(state.mode, "light", "既定 (OS light) で mode属性が light になっていない");
+  assert.equal(state.mode, "light", "system (OS light) で mode属性が light になっていない");
   assert.equal(state.surface, "rgb(253, 251, 255)", "dashboardの面が自前lightトークンになっていない");
   assert.ok(state.bodyFont.includes("Consolas"), "modernスコープのbodyフォントが等幅になっていない");
 });
@@ -379,8 +391,7 @@ test("既定はライトのみ: mode属性・面は自前light・フォントは
 test("自前ダーク: themeMode=dark で面と文字が暗色になる / DR有効時はDR優先で自前ダークを出さない", async (t) => {
   const saved = await storageGet("unipa.settings");
   t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
-  await storageSet({ "unipa.settings": { ...(saved || {}), themeMode: "dark" } });
-
+  await storageSet({ "unipa.settings": { ...(saved || {}), themeMode: "dark", modernUiEnabled: true } });
   const dark = await openFakePortal();
   const darkState = await dark.evaluate(() => ({
     mode: document.documentElement.dataset.unipaThemeMode ?? null,
@@ -410,7 +421,11 @@ test("自前ダーク: themeMode=dark で面と文字が暗色になる / DR有�
   assert.equal(drState.surface, "rgb(43, 45, 66)", "DR有効時にDRの配色が勝っていない (DR優先になっていない)");
 });
 
-test("Dark Reader互換: DR検出で自前pin色を解放し、外部CSSの色が勝つ (形は残る)", async () => {
+test("Dark Reader互換: DR検出で自前pin色を解放し、外部CSSの色が勝つ (形は残る)", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  // 既定は配布プリセット (legacy) のため、モダンUIの検証では明示的にONにする
+  await storageSet({ "unipa.settings": { ...(saved || {}), modernUiEnabled: true } });
   const page = await openFakePortal();
   // fake Dark Reader: style.darkreader を head に注入 (watcher はこれを検出して data-unipa-darkreader を立てる)。
   // is-primary は外して置く → DR下で primary の面が透明になるのは unpin block の効能の証明になる
@@ -497,7 +512,11 @@ test("課題取得: badge経路 + fallback行 + 類似重複の統合 (テスト
   assert.deepEqual(titles, ["コメントペーパーの提出", "第3回レポート"]);
 });
 
-test("更新案内: 版が変わるとページ内に出て、「後で」で現行版が記録される", async () => {
+test("更新案内: 版が変わるとページ内に出て、「後で」で現行版が記録される", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  // 既定は配布プリセット (legacy) のため、自前UIの検証では明示的にモダンONにする
+  await storageSet({ "unipa.settings": { ...(saved || {}), modernUiEnabled: true } });
   await storageSet({ "ksmappyon.update.notice": { version: "0.0" } });
   const page = await openFakePortal();
   const card = page.locator("#unipa-update-notice .unipa-update-notice__card");
@@ -640,7 +659,11 @@ test("クラスプロファイル: 曜日パネルと左パネルを自動展開
   await page.close();
 });
 
-test("popup: 設定画面は常にMaterial You (legacy切替はページ側だけ)", async () => {
+test("popup: 設定画面は常にMaterial You (legacy切替はページ側だけ)", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  // 既定は配布プリセット (modern=OFF) のため、切替検証はモダンONから始める
+  await storageSet({ "unipa.settings": { ...(saved || {}), modernUiEnabled: true } });
   const portal = await openFakePortal();
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${new URL(sw.url()).host}/src/popup/popup.html`);

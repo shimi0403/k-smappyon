@@ -101,5 +101,20 @@ const userLocked = computeSmartSettings({
 check("移行後は「設定の固定」トグルが効く", userLocked.next.lockOfficialSettings, true);
 check("「設定の固定」ONならロックされる", (userLocked.lockedKeys || []).length > 0, true);
 
+// 7) 配布プリセット (startupPreset20261023): 更新後1回だけユーザーの値を無視して上書きする
+const forced = { modernUiEnabled: true, materialBulkDownloadEnabled: false, dashboardShowNotices: true, dashboardEnabled: true };
+check("プリセット適用で値が上書きされる", globalThis.UnipaExt.utils.applyStartupPreset(forced, defaults), true);
+check("プリセットで modernUiEnabled が配布値になる", forced.modernUiEnabled, false);
+check("プリセットで materialBulkDownloadEnabled が配布値になる", forced.materialBulkDownloadEnabled, true);
+check("プリセットで dashboardShowNotices が配布値になる", forced.dashboardShowNotices, false);
+check("プリセットで dashboardEnabled が配布値になる (無視して上書き)", forced.dashboardEnabled, false);
+check("適用フラグが立つ", forced.startupPreset20261023Migrated, true);
+
+// 8) 2回目は適用しない (以後はユーザーの設定を尊重する)
+const userChanged = { startupPreset20261023Migrated: true, modernUiEnabled: true, dashboardEnabled: true };
+check("2回目は適用しない", globalThis.UnipaExt.utils.applyStartupPreset(userChanged, defaults), false);
+check("2回目の modernUiEnabled はユーザーの値", userChanged.modernUiEnabled, true);
+check("2回目の dashboardEnabled はユーザーの値", userChanged.dashboardEnabled, true);
+
 console.log(failures ? `${failures} failed` : "all passed");
 process.exitCode = failures ? 1 : 0;

@@ -104,6 +104,34 @@ button:disabled { opacity: .45; cursor: default; }
   }
   .release-notes li::before { background: color-mix(in srgb, var(--success) 18%, var(--surface)); }
 }
+/* 拡張機能のテーマ指定 (themeMode) を属性で反映する。
+   JS (theme_utils.js) が body[data-unipa-theme-mode] を付けるまでの瞬間は
+   上のOS設定 (prefers-color-scheme) のフォールバックが使われる。 */
+body[data-unipa-theme-mode="dark"] {
+  --bg: #12141a;
+  --surface: #1b1e25;
+  --surface-soft: #23262e;
+  --text: #e4e2e9;
+  --muted: #aeb0b8;
+  --line: #3d4049;
+  --primary: #5aa9ff;
+  --on-primary: #06233f;
+  --success: #7fd894;
+}
+body[data-unipa-theme-mode="dark"] .release-notes li::before {
+  background: color-mix(in srgb, var(--success) 18%, var(--surface));
+}
+body[data-unipa-theme-mode="light"] {
+  --bg: #f3f6fb;
+  --surface: #fff;
+  --surface-soft: #f7f9fc;
+  --text: #182033;
+  --muted: #68778d;
+  --line: #dce4ef;
+  --primary: #29537e;
+  --on-primary: #ffffff;
+  --success: #16803d;
+}
 @media (max-width: 680px) {
   .welcome-shell { width: min(100% - 24px, 560px); padding-top: 24px; }
   .welcome-header { align-items: flex-start; }
