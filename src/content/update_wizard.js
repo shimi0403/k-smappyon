@@ -74,6 +74,16 @@
   // ログイン画面 (セッション切れ) にいる間は自動ログインの完了を待つ。
   // セッションが死んだまま巡回を始めると POST が失効してエラー画面になり、
   // そのまま自動確認が中止されるため、開始前に落ち着かせる。
+  // ログイン画面 (/uprx/) を経由してセッションを確定させる。
+  // セッションが有効ならポータルへ戻 landing、有効期限内ならログイン画面のまま
+  // 自動ログイン (拡張の自動ログイン) が働く。
+  // 失効したまま巡回すると各ページのリソースが失効して壊れ、エラー画面になる。
+  function relogin() {
+    try {
+      location.href = "/uprx/";
+    } catch (_error) {}
+  }
+
   async function waitForLoginSettled(timeoutMs = 30000) {
     const started = Date.now();
     let sawLogin = false;
@@ -448,7 +458,7 @@
       const settled = await waitForLoginSettled();
       if (!settled) {
         clearActiveFlag();
-        render({ active: false, tabToken: token, stepIndex: 0, steps, completed: {} }, "ログインがタイムアウトしました。ログイン後に再度実行してください。", true);
+        render({ active: false, tabToken: token, stepIndex: 0, steps, completed: {} }, "K-SMAPYIIへのログインがタイムアウトしました。ブラウザでログインし直してください。", true);
         return { ok: false, reason: "login-timeout" };
       }
     }
@@ -465,15 +475,22 @@
       startedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
-    await writeState(state);
     const automatic = state.source === "automatic-login";
-    const advanced = await skipFreshSteps(state);
-    const firstLabel = currentStep(advanced)?.label || "";
-    render(advanced, automatic ? `ログインを確認しました。${stepsOf(advanced).map((step) => step.label).join("・")}を自動で確認します。` : `${firstLabel}画面から順番に確認します。`);
-    const route = namespace.pageContext?.detectPageType?.() || "unknown";
-    if (route !== currentStep(advanced)?.route) await navigateExpected(advanced);
-    else if (currentStep(advanced)?.route === "profile") await finishProfileTick(advanced);
-    return { ok: true, automatic };
+    await writeState(state);
+    // 手動開始のときは一度 /uprx/ を経由してセッションを確定させる。
+    // セッションが失効していても、ログイン画面の自動ログインで戻れる。
+    // (状態は sessionStorage にあるので復帰後の resume() が巡回を再開する)
+    if (automatic) {
+      const automaticState = await skipFreshSteps(state);
+      render(automaticState, `ログインを確認しました。${stepsOf(automaticState).map((step) => step.label).join("・")}を自動で確認します。`);
+      const autoRoute = namespace.pageContext?.detectPageType?.() || "unknown";
+      if (autoRoute !== currentStep(automaticState)?.route) await navigateExpected(automaticState);
+      else if (currentStep(automaticState)?.route === "profile") await finishProfileTick(automaticState);
+      return { ok: true, started: true, automatic: true };
+    }
+    namespace.utils.debugLog?.("wizard", "セッション確認のため再読込", { route: startRoute });
+    setTimeout(relogin, 250);
+    return { ok: true, started: true, reason: "session-check" };
   }
 
   async function resume() {
@@ -497,27 +514,42 @@
     // エラー画面では自動巡回を止める (連続送信による悪化を防ぐ)。
     // ただし直行POST再発射直後 (pending) はステート失効の可能性があるため中止せず従来経路へ委ねる。
     const bodyText = String(document.body?.innerText || "");
-    if (/別の画面で操作|セッション.*(切れ|無効|タイムアウト)/.test(bodyText)) {
+    const currentRoute = namespace.pageContext?.detectPageType?.() || "unknown";
+    // セッション切れ (本文の文言) または 公式JSが読めていないページ (リソースが失効で壊れたページ)
+    const sessionBroken = /別の画面で操作|セッション.*(切れ|無効|タイムアウト)/.test(bodyText)
+      || (currentRoute !== "login" && currentRoute !== "unknown" && !globalThis.PrimeFaces);
+    if (sessionBroken) {
       if (state.profileReplay === "pending") {
         await writeState({ ...state, profileReplay: "done", updatedAt: new Date().toISOString() });
         namespace.utils.debugLog?.("course-crawl", "直行POST後エラー画面", { route: "unknown" });
       } else {
         // セッション切れは自動ログイン (または手動ログイン) で回復しうるので、
-        // 直ちに中止せず少し待って再試行する (上限あり)。
+        // 直ちに中止せず再ログインして再試行する (上限あり)。
         const retries = Number(state.sessionRetries) || 0;
         if (retries < SESSION_RETRY_LIMIT) {
           await writeState({ ...state, sessionRetries: retries + 1, updatedAt: new Date().toISOString() });
-          namespace.utils.debugLog?.("wizard", "セッションエラー: 再試行", { retries: retries + 1 });
-          render({ ...state, sessionRetries: retries + 1 }, `セッションが切れています。ログイン後に自動で再試行します (${retries + 1}/${SESSION_RETRY_LIMIT})。`, true);
+          namespace.utils.debugLog?.("wizard", "セッションエラー: 再ログインして再試行", { retries: retries + 1, route: currentRoute });
+          render({ ...state, sessionRetries: retries + 1 }, `セッションが切れています。再ログインして自動再試行します (${retries + 1}/${SESSION_RETRY_LIMIT})。`, true);
+          setTimeout(relogin, 400);
           return;
         }
         clearActiveFlag();
         await writeState({ ...state, active: false, stoppedAt: new Date().toISOString(), stopReason: "error-page" });
-        render({ ...state, active: false }, "セッションが繰り返し切れました。ログイン後に再度実行してください。", true);
+        render({ ...state, active: false }, "セッションが繰り返し切れました。K-SMAPYIIにログインし直してから再度実行してください。", true);
         return;
       }
     }
     const route = namespace.pageContext?.detectPageType?.() || "unknown";
+    // ログイン画面では移動を試みない (自動ログインのクリックと競合して再読込がループする)
+    if (route === "login") {
+      namespace.utils.debugLog?.("wizard", "ログイン画面: 自動ログイン完了を待ち", { route });
+      render(state, "セッションが切れています。K-SMAPYIIにログインし直してください。ログイン後は自動で巡回を続けます。");
+      return;
+    }
+    // 正常なページが読めたので再試行枠を戻す (次の失効に備える)
+    if (Number(state.sessionRetries) > 0) {
+      await writeState({ ...state, sessionRetries: 0, updatedAt: new Date().toISOString() });
+    }
     // 直行POST (前ページのホームで確保したquicklink送信) の使用結果判定。
     // pendingのまま残っていれば再発射は決着しなかった (遷移先がprofile外)。使い切りフラグを落とし、
     // 従来経路へ委ねる。route==="profile"での到達は成功。removeSnapshotは既に実施済み。
