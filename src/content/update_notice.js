@@ -65,41 +65,33 @@
     const body = el("span", "unipa-update-notice__text", "設定画面のON/OFFと固定の不具合を修正。スマートモードと「設定の固定」を独立させ、重要タブに課題・アンケートを統合できるようにしました。");
     const actions = el("div", "unipa-update-notice__actions");
 
-    const startButton = el("button", "unipa-update-notice__button");
-    startButton.type = "button";
-    startButton.textContent = "確認を始める";
-    startButton.addEventListener("click", async () => {
-      let result = null;
-      try {
-        result = await namespace.updateWizard?.start?.({ source: "update-notice" });
-      } catch (_error) {
-        result = null;
-      }
-      // wizardが実行を拒否した場合 (DL実行中など) はバナーを維持し、承認記録を書かない。
-      if (result?.ok === false) return;
-      await dismiss();
-      onAfter?.();
-    });
-
-    // 更新履歴 (welcome画面) をトーストから見る
-    const notesButton = el("button", "unipa-update-notice__button unipa-update-notice__button--ghost");
+    // 更新履歴 (リリースノート) は別ページへ飛ばさず、右上の設定と同じオーバーレイで見る
+    const notesButton = el("button", "unipa-update-notice__button");
     notesButton.type = "button";
     notesButton.textContent = "更新履歴";
-    notesButton.addEventListener("click", () => {
+    notesButton.addEventListener("click", (event) => {
+      // 公式ページにクリックが伝わると遷移されるため止める
+      event.preventDefault();
+      event.stopPropagation();
       try {
-        window.open(chrome.runtime.getURL("src/welcome/welcome.html"), "_blank", "noopener");
+        namespace.headerButton?.openOverlay?.({
+          title: "更新履歴",
+          frameUrl: chrome.runtime.getURL("src/welcome/welcome.html?mode=update&embed=1")
+        });
       } catch (_error) {}
     });
 
     const laterButton = el("button", "unipa-update-notice__button unipa-update-notice__button--ghost");
     laterButton.type = "button";
     laterButton.textContent = "後で";
-    laterButton.addEventListener("click", async () => {
+    laterButton.addEventListener("click", async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
       await dismiss();
       onAfter?.();
     });
 
-    actions.append(startButton, notesButton, laterButton);
+    actions.append(notesButton, laterButton);
     card.append(title, body, actions);
     rootElement.append(card);
     document.body?.append(rootElement);

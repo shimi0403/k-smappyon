@@ -2,12 +2,12 @@
   "use strict";
   const namespace = globalThis.UnipaExt || {};
 
-  // 設定オーバーレイ (全画面設定のiframe) を開く/閉じる。
-  function toggleSettingsOverlay() {
+  // ページ内オーバーレイ (設定画面・更新履歴) を開く。frameUrl を渡すと iframe で表示する。
+  function openOverlay({ title, frameUrl }) {
     const existing = document.getElementById("unipa-settings-overlay");
     if (existing) {
       existing.remove();
-      document.removeEventListener("keydown", closeSettingsOnEscape, true);
+      document.removeEventListener("keydown", closeOverlayOnEscape, true);
       return;
     }
     const overlay = document.createElement("div");
@@ -15,32 +15,37 @@
     overlay.dataset.unipaExtension = "true";
     const backdrop = document.createElement("div");
     backdrop.className = "unipa-settings-backdrop";
-    backdrop.addEventListener("click", () => toggleSettingsOverlay());
+    backdrop.addEventListener("click", () => openOverlay({ title, frameUrl }));
     const dialog = document.createElement("div");
     dialog.className = "unipa-settings-dialog";
     dialog.setAttribute("role", "dialog");
-    dialog.setAttribute("aria-label", "pyonの設定");
+    dialog.setAttribute("aria-label", title);
     const closeButton = document.createElement("button");
     closeButton.type = "button";
     closeButton.className = "unipa-settings-close";
     closeButton.textContent = "閉じる";
-    closeButton.addEventListener("click", () => toggleSettingsOverlay());
+    closeButton.addEventListener("click", () => openOverlay({ title, frameUrl }));
     const frame = document.createElement("iframe");
     frame.className = "unipa-settings-frame";
-    frame.setAttribute("title", "pyonの設定");
+    frame.setAttribute("title", title);
     try {
-      frame.src = chrome.runtime.getURL("src/popup/popup.html");
+      frame.src = frameUrl;
     } catch (_error) {
       return;
     }
     dialog.append(closeButton, frame);
     overlay.append(backdrop, dialog);
     document.body?.append(overlay);
-    document.addEventListener("keydown", closeSettingsOnEscape, true);
+    document.addEventListener("keydown", closeOverlayOnEscape, true);
   }
 
-  function closeSettingsOnEscape(event) {
-    if (event.key === "Escape") toggleSettingsOverlay();
+  function closeOverlayOnEscape(event) {
+    if (event.key === "Escape") document.getElementById("unipa-settings-overlay")?.remove();
+  }
+
+  // 設定ボタンを押したときの既定表示 (全画面設定)
+  function openSettingsOverlay() {
+    openOverlay({ title: "pyonの設定", frameUrl: chrome.runtime.getURL("src/popup/popup.html") });
   }
 
   // 右上の操作ボタンの隣にk-smappyon設定ボタンを同じUIで置く。
@@ -101,7 +106,7 @@
     }
     const openSettings = () => {
       try {
-        toggleSettingsOverlay();
+        openSettingsOverlay();
       } catch (_error) {
         try {
           window.open(chrome.runtime.getURL("src/popup/popup.html?view=full"), "_blank");
@@ -115,6 +120,6 @@
     debug("配置", { after: settingLi ? "settingの左" : "末尾" });
   }
 
-  namespace.headerButton = { apply };
+  namespace.headerButton = { apply, openOverlay };
   globalThis.UnipaExt = namespace;
 })();

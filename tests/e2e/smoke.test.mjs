@@ -517,7 +517,24 @@ test("更新案内: 版が変わるとページ内に出て、「後で」で現
   const version = await sw.evaluate(() => chrome.runtime.getManifest().version);
   assert.equal(look.title, `k-smappyon v${version} に更新されました`, "トーストのバージョンが古い");
   assert.ok(look.body.length > 10, "更新内容の本文が空");
-  assert.deepEqual(look.buttons, ["確認を始める", "更新履歴", "後で"]);
+  assert.deepEqual(look.buttons, ["更新履歴", "後で"], "トーストのボタンが想定と違う");
+  // 「更新履歴」は別ページへ飛ばさずオーバーレイで見る
+  await page.getByRole("button", { name: "更新履歴" }).click();
+  const overlay = page.locator("#unipa-settings-overlay");
+  await overlay.waitFor({ timeout: 10000 });
+  const frame = await overlay.evaluate((node) => {
+    const el = node.querySelector("iframe");
+    return { src: el?.getAttribute("src") || "", title: el?.getAttribute("title") || "" };
+  });
+  assert.ok(frame.src.includes("welcome.html"), "更新履歴がオーバーレイで開かない");
+  assert.ok(frame.src.includes("embed=1"), "更新履歴の埋め込み指定が無い");
+  // オーバーレイ内に更新履歴が表示される (別ページへ飛ばさない)
+  const notes = page.frameLocator("#unipa-settings-overlay iframe");
+  await notes.locator("#currentVersion").waitFor({ timeout: 10000 });
+  assert.equal((await notes.locator("#currentVersion").textContent())?.trim(), version, "更新履歴のバージョンが違う");
+  assert.ok((await notes.locator("#releaseFeatures li").count()) > 0, "新機能が表示されない");
+  await page.getByRole("button", { name: "閉じる" }).first().click();
+  await overlay.waitFor({ state: "detached", timeout: 5000 });
   await page.getByRole("button", { name: "後で" }).click();
   await page.locator("#unipa-update-notice").waitFor({ state: "detached" });
   const record = await storageGet("ksmappyon.update.notice");

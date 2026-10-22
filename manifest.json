@@ -122,6 +122,10 @@
     {
       "resources": ["src/popup/popup.html", "src/popup/popup.css", "src/popup/popup.js", "src/shared/constants.js", "src/shared/utils.js"],
       "matches": ["*://ksmapy.kokugakuin.ac.jp/*"]
+    },
+    {
+      "resources": ["src/welcome/welcome.html", "src/welcome/welcome.css", "src/welcome/welcome.js"],
+      "matches": ["*://ksmapy.kokugakuin.ac.jp/*"]
     }
   ]
 }

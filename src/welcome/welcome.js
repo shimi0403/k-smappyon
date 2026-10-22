@@ -187,6 +187,11 @@
 
   async function initializeUpdate() {
     $("welcomeEyebrow").textContent = "アップデート";
+    // オーバーレイに埋め込むときはページ側の操作ボタンを出さない
+    if (params.get("embed") === "1") {
+      document.querySelector(".final-actions")?.remove();
+      document.body.classList.add("is-embedded");
+    }
     $("welcomeTitle").textContent = `k-smappyon ${manifest.version}`;
     $("welcomeLead").textContent = "更新が完了しました。新しくなった内容をご確認ください。";
     $("updateContent").hidden = false;
@@ -211,8 +216,8 @@
       renderNoteList($("releaseFeatures"), ["機能改善と安定性向上を行いました。"]);
     }
     await chrome.storage.local.remove(UPDATE_NOTICE_KEY);
-    $("openSettingsAfterUpdateButton").addEventListener("click", openSettings);
-    $("closeUpdateButton").addEventListener("click", () => window.close());
+    $("openSettingsAfterUpdateButton")?.addEventListener("click", openSettings);
+    $("closeUpdateButton")?.addEventListener("click", () => window.close());
   }
 
   initializeUpdate();
