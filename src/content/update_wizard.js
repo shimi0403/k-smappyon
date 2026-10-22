@@ -15,6 +15,8 @@
   let transitionPending = false;
   const SCAN_DELAY_MS = 0;
   const AUTO_ADVANCE_DELAY_MS = 250;
+  // セッション切れで自動確認をやり直す上限
+  const SESSION_RETRY_LIMIT = 2;
   const TRANSITION_UNLOCK_MS = 600;
   const NAVIGATE_TIMEOUT_MS = 3000;
   const FRESH_CACHE_MS = 10 * 60 * 1000;
@@ -67,6 +69,22 @@
 
   function wait(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  // ログイン画面 (セッション切れ) にいる間は自動ログインの完了を待つ。
+  // セッションが死んだまま巡回を始めると POST が失効してエラー画面になり、
+  // そのまま自動確認が中止されるため、開始前に落ち着かせる。
+  async function waitForLoginSettled(timeoutMs = 30000) {
+    const started = Date.now();
+    let sawLogin = false;
+    while (Date.now() - started < timeoutMs) {
+      const route = namespace.pageContext?.detectPageType?.() || document.documentElement?.dataset?.unipaPage || "";
+      if (route === "login") sawLogin = true;
+      else if (sawLogin) return true;
+      else if (route) return true;
+      await wait(500);
+    }
+    return false;
   }
 
   // 遷移ロックは取得した側だけが解放する。複数回の解放で二重遷移を防ぐ。
@@ -421,6 +439,20 @@
       await writeState({ active: false, tabToken: token, stepIndex: 0, steps: [], stoppedAt: new Date().toISOString() });
       return { ok: false, reason: "no-steps-selected" };
     }
+
+    // セッション切れでログイン画面にいる場合は、自動ログインが終わるまで待ってから巡回を始める
+    const startRoute = namespace.pageContext?.detectPageType?.() || document.documentElement?.dataset?.unipaPage || "";
+    if (startRoute === "login") {
+      namespace.utils.debugLog?.("wizard", "起動待機 (自動ログイン完了待ち)", { route: startRoute });
+      render({ active: true, tabToken: token, stepIndex: 0, steps, completed: {} }, "セッションが切れています。ログインの完了を待っています。");
+      const settled = await waitForLoginSettled();
+      if (!settled) {
+        clearActiveFlag();
+        render({ active: false, tabToken: token, stepIndex: 0, steps, completed: {} }, "ログインがタイムアウトしました。ログイン後に再度実行してください。", true);
+        return { ok: false, reason: "login-timeout" };
+      }
+    }
+
     const state = {
       active: true,
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
@@ -470,9 +502,18 @@
         await writeState({ ...state, profileReplay: "done", updatedAt: new Date().toISOString() });
         namespace.utils.debugLog?.("course-crawl", "直行POST後エラー画面", { route: "unknown" });
       } else {
+        // セッション切れは自動ログイン (または手動ログイン) で回復しうるので、
+        // 直ちに中止せず少し待って再試行する (上限あり)。
+        const retries = Number(state.sessionRetries) || 0;
+        if (retries < SESSION_RETRY_LIMIT) {
+          await writeState({ ...state, sessionRetries: retries + 1, updatedAt: new Date().toISOString() });
+          namespace.utils.debugLog?.("wizard", "セッションエラー: 再試行", { retries: retries + 1 });
+          render({ ...state, sessionRetries: retries + 1 }, `セッションが切れています。ログイン後に自動で再試行します (${retries + 1}/${SESSION_RETRY_LIMIT})。`, true);
+          return;
+        }
         clearActiveFlag();
         await writeState({ ...state, active: false, stoppedAt: new Date().toISOString(), stopReason: "error-page" });
-        render({ ...state, active: false }, "エラー画面を検出したため自動確認を中止しました。ホームに戻ってやり直してください。", true);
+        render({ ...state, active: false }, "セッションが繰り返し切れました。ログイン後に再度実行してください。", true);
         return;
       }
     }

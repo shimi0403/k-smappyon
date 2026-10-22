@@ -284,3 +284,10 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:n
   background-color: transparent !important;
   color: var(--unipa-text-muted) !important;
 }
+
+/* ---- 21. サブポータルのアイコン (白地前提の公式画像) ----
+   imgInfoKeiji.png などは淡色の線画で、暗背景では見えないため反転する
+   (Dark Reader と同じ考え方。色相は保つ) */
+html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .infoIcon {
+  filter: invert(1) hue-rotate(180deg);
+}
