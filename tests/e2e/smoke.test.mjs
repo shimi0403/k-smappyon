@@ -788,7 +788,7 @@ test("popup: 更新情報タブで更新内容のポップアップが即開き�
   // タブ構成: ホーム / クラスプロファイル / 見た目 / 詳細設定 / 更新情報
   assert.deepEqual(
     await popup.evaluate(() => Array.from(document.querySelectorAll("[data-popup-tab]")).map((t) => t.textContent.trim())),
-    ["ホーム", "クラスプロファイル", "見た目", "詳細設定", "更新情報"],
+    ["ホーム", "クラスプロファイル", "見た目", "追加機能", "更新情報"],
     "タブの並びが違う"
   );
 
