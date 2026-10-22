@@ -119,7 +119,7 @@
       classProfileAutoExpandOthers: true,
       modernUiEnabled: true,
       themeMode: "system",
-      lockOfficialSettings: true,
+      lockOfficialSettings: false,
       deadlineScanIntervalMinutes: 10,
       debugLoggingEnabled: false
     },

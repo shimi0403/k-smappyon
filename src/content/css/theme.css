@@ -63,8 +63,8 @@ html.unipa-ext-active[data-unipa-theme="modern"][data-unipa-theme-mode="dark"]:n
   --unipa-info-soft: #1e3a5f;
   --unipa-state-hover: rgba(166, 200, 255, 0.10);
   /* 公式の茶アクセントは dark では青へ (色相は寒色系) */
-  --unipa-accent: #9ab8d6;
-  --unipa-accent-soft: rgba(154, 184, 214, 0.18);
+  --unipa-accent: #1d4e89;
+  --unipa-accent-soft: rgba(29, 78, 137, 0.28);
   --unipa-inverse-bg: #e4e2e9;
   --unipa-inverse-text: #12141a;
   /* ネイティブUI (スクロールバー・select・日付入力) も暗色へ */

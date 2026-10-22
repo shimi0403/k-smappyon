@@ -135,8 +135,6 @@
       if (smartMode && (!patch || !(key in patch))) next[key] = stored[key] !== undefined ? stored[key] : defaults[key];
     });
     next.smartModeEnabled = smartMode;
-    // スマートモードONのときは「設定の固定」も強制ON
-    if (smartMode) next.lockOfficialSettings = true;
     const restoredKeys = [];
     let snapshotData = null;
     let snapshotRemove = false;
