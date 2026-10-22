@@ -634,6 +634,11 @@ html.unipa-ext-active #portalCont .ui-tabs .ui-tabs-panel {
   padding: 0 !important;
 }
 
+/* ホーム画面の日付: 公式の凹凸文字 (text-shadow) を落としてフラットに */
+html.unipa-ext-active #portalDate .dateDisp {
+  text-shadow: none !important;
+}
+
 html.unipa-ext-active .unipa-user-hidden {
   display: none !important;
 }

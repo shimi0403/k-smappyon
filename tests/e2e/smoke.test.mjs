@@ -7,7 +7,10 @@ import assert from "node:assert/strict";
 import { launchBrowser, waitForServiceWorker } from "./browser.mjs";
 
 const FAKE_URL = "https://ksmapy.kokugakuin.ac.jp/__e2e__/portal";
-const FAKE_PORTAL = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>K-SMAPY e2e</title></head><body>
+const FAKE_PORTAL = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>K-SMAPY e2e</title>
+<style>#portalDate .dateDisp { text-shadow: rgb(238, 238, 238) 1px 1px 0, rgb(112, 112, 112) 2px 2px 0; }</style>
+</head><body>
+<div id="portalDate"><p><span class="dateDisp" id="e2e-date">2026/10/22(木)</span></p></div>
 <div id="portalLessonList"><div class="lessonMain">
   <div class="lessonTitle">木曜 芸術学B</div>
   <ul><li><span class="signPortal">課題</span><span class="textTitle">第3回レポート</span><span class="textDate">2099/11/02 23:59</span></li></ul>
@@ -473,6 +476,13 @@ test("更新案内: 版が変わるとページ内に出て、「後で」で現
   const version = await sw.evaluate(() => chrome.runtime.getManifest().version);
   await page.close();
   assert.equal(record?.version, version);
+});
+
+test("ホーム画面の日付: 公式の凹凸文字 (text-shadow) を落とす", async () => {
+  const portal = await openFakePortal();
+  const shadow = await portal.evaluate(() => getComputedStyle(document.getElementById("e2e-date")).textShadow);
+  assert.equal(shadow, "none", "ホーム画面の日付の影が残っている");
+  await portal.close();
 });
 
 test("popup: 設定画面は常にMaterial You (legacy切替はページ側だけ)", async () => {
