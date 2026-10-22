@@ -99,7 +99,7 @@ button:disabled { opacity: .45; cursor: default; }
     --on-primary: #06233f;
     --success: #7fd894;
   }
-  .pin-status.is-pinned, .release-notes li::before { background: color-mix(in srgb, var(--success) 18%, var(--surface)); }
+  .release-notes li::before { background: color-mix(in srgb, var(--success) 18%, var(--surface)); }
 }
 @media (max-width: 680px) {
   .welcome-shell { width: min(100% - 24px, 560px); padding-top: 24px; }
