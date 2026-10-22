@@ -404,6 +404,48 @@
   }
 
   // 公式ホームのタブ列へ遷移用タブを追加する。スマートモードON時のみ。
+  // 補助タブのクリックで遷移する (自動更新はウィザードを起動)。
+  function runShortcutTab(entry) {
+    namespace.utils.debugLog?.("nav", "shortcut-tab click", { target: entry.target, startWizard: Boolean(entry.startWizard) });
+    if (entry.startWizard) {
+      try {
+        const result = namespace.updateWizard?.start?.();
+        if (result?.catch) result.catch(() => null);
+      } catch (_error) {}
+      return;
+    }
+    namespace.pageContext?.activateRoute?.(entry.target)?.then?.((result) => {
+      namespace.utils.debugLog?.("nav", "shortcut-tab activateRoute結果", { target: entry.target, result });
+    })?.catch?.(() => null);
+  }
+
+  // 公式タブと同形の li > a と、遷移失敗用パネルを作る。
+  function createShortcutTab(entry, modelLi, modelAnchor) {
+    const { id, label, description } = entry;
+    const li = el("li", modelLi?.className || "ui-tabs-header ui-corner-top ui-state-default ui-tab");
+    // 見本タブが選択中の場合があるため選択印は外す (再読込時の誤選択防止)。
+    li.classList.remove("ui-tabs-selected", "ui-state-active", "ui-state-hover");
+    li.removeAttribute("aria-selected");
+    li.removeAttribute("tabindex");
+    li.dataset.unipaExtension = "shortcut-tab";
+    li.setAttribute("role", "tab");
+    const anchor = el("a", modelAnchor?.className || "");
+    anchor.href = `#${id}`;
+    anchor.classList.remove("ui-state-active", "ui-state-hover");
+    anchor.textContent = label;
+    anchor.addEventListener("click", () => runShortcutTab(entry));
+    li.append(anchor);
+    const panel = el("div", "ui-tabs-panel ui-widget-content ui-corner-bottom");
+    panel.id = id;
+    panel.dataset.unipaExtension = "shortcut-tab";
+    panel.setAttribute("role", "tabpanel");
+    panel.setAttribute("aria-hidden", "true");
+    panel.style.display = "none";
+    const openButton = button("開く", "unipa-button", () => runShortcutTab(entry));
+    panel.append(el("p", "", description), openButton);
+    return { li, panel };
+  }
+
   // クリックで直接該当ページへ遷移する。遷移失敗時は自前のパネル内のボタンから開ける。
   function applyOfficialShortcutTabs(settings) {
     const route = namespace.pageContext?.detectPageType?.() || document.documentElement.dataset.unipaPage || "";
@@ -435,52 +477,9 @@
       // 自動更新は出欠を含まない (ALL_STEPSにattendanceなし。旧保存の出欠手順もstepsOfで除外)。
       { id: "unipa-ext-tab-update", label: "自動更新", description: "アンケート・クラスプロファイル・ホームを順に確認します。出欠は確認しません。", startWizard: true }
     ];
-    const runShortcut = (entry) => {
-      namespace.utils.debugLog?.("nav", "shortcut-tab click", { target: entry.target, startWizard: Boolean(entry.startWizard) });
-      if (entry.startWizard) {
-        try {
-          const result = namespace.updateWizard?.start?.();
-          if (result?.catch) result.catch(() => null);
-        } catch (_error) {}
-        return;
-      }
-      namespace.pageContext?.activateRoute?.(entry.target)?.then?.((result) => {
-        namespace.utils.debugLog?.("nav", "shortcut-tab activateRoute結果", { target: entry.target, result });
-      })?.catch?.(() => null);
-    };
     shortcuts.forEach((entry) => {
-      const { id, label, description } = entry;
-      const li = document.createElement("li");
-      li.className = modelLi?.className || "ui-tabs-header ui-corner-top ui-state-default ui-tab";
-      // 見本タブが選択中の場合があるため選択印は外す (再読込時の誤選択防止)。
-      li.classList.remove("ui-tabs-selected", "ui-state-active", "ui-state-hover");
-      li.removeAttribute("aria-selected");
-      li.removeAttribute("tabindex");
-      li.dataset.unipaExtension = "shortcut-tab";
-      li.setAttribute("role", "tab");
-      const anchor = document.createElement("a");
-      anchor.href = `#${id}`;
-      if (modelAnchor?.className) anchor.className = modelAnchor.className;
-      anchor.classList.remove("ui-state-active", "ui-state-hover");
-      anchor.textContent = label;
-      anchor.addEventListener("click", () => runShortcut(entry));
-      li.append(anchor);
+      const { li, panel } = createShortcutTab(entry, modelLi, modelAnchor);
       nav.append(li);
-      const panel = document.createElement("div");
-      panel.id = id;
-      panel.className = "ui-tabs-panel ui-widget-content ui-corner-bottom";
-      panel.dataset.unipaExtension = "shortcut-tab";
-      panel.setAttribute("role", "tabpanel");
-      panel.setAttribute("aria-hidden", "true");
-      panel.style.display = "none";
-      const text = document.createElement("p");
-      text.textContent = description;
-      const openButton = document.createElement("button");
-      openButton.type = "button";
-      openButton.className = "unipa-button";
-      openButton.textContent = "開く";
-      openButton.addEventListener("click", () => runShortcut(entry));
-      panel.append(text, openButton);
       (tabsRoot.querySelector(":scope > .ui-tabs-panels") || tabsRoot).append(panel);
     });
   }
