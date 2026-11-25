@@ -99,6 +99,8 @@
 <label class="field-row"><span>背景の暗さ</span><span class="number-input"><input id="customBgOverlayOpacity" max="85" min="0" step="5" type="range"/><em id="customBgOverlayOpacityValue">35%</em></span></label>
 <label class="field-row"><span>背景のぼかし</span><span class="number-input"><input id="customBgBlur" max="12" min="0" step="1" type="range"/><em id="customBgBlurValue">0px</em></span></label>
 <label class="field-row"><span>パネルの不透明度</span><span class="number-input"><input id="customBgPanelOpacity" max="100" min="65" step="1" type="range"/><em id="customBgPanelOpacityValue">88%</em></span></label>
+<label class="field-row"><span>背景の横位置</span><span class="number-input"><input id="customBgPositionX" max="100" min="0" step="5" type="range"/><em id="customBgPositionXValue">50%</em></span></label>
+<label class="field-row"><span>背景の縦位置</span><span class="number-input"><input id="customBgPositionY" max="100" min="0" step="5" type="range"/><em id="customBgPositionYValue">50%</em></span></label>
 </div>
 </details>
 </section>
@@ -196,6 +198,18 @@
 <label class="toggle-row"><span><strong>デバッグログ</strong></span><input id="debugLoggingEnabled" type="checkbox"/></label>
 </details>
 
+<details class="settings-section" data-detail-group="true" id="licenseSection"><summary>ライセンス認証（Pro）</summary>
+<div class="license-panel">
+<p class="license-status" id="licenseStatusText">現在の状態を確認中…</p>
+<div class="license-input-row">
+<input aria-label="ライセンスキー" autocomplete="off" id="licenseKeyInput" placeholder="例: KSMP-XXXX-XXXX-XXXX" spellcheck="false" type="text"/>
+<button class="neutral-action" id="verifyLicenseButton" type="button">認証</button>
+<button class="neutral-action is-danger-ghost" hidden="" id="deactivateLicenseButton" type="button">解除</button>
+</div>
+<p class="license-note" id="licenseProviderNote">BOOTH / Lemon Squeezy のライセンスキー認証に対応しています（未接続時は全機能を無料で利用できます）。</p>
+</div>
+</details>
+
 <section class="danger-section">
 <div class="danger-section__head">
 <h2>データ管理</h2>
@@ -207,6 +221,7 @@
 <button class="neutral-action" id="importBackupButton" type="button">復元</button>
 <button class="neutral-action" id="exportSettingsButton" type="button">設定書き出し</button>
 <button class="neutral-action" id="importSettingsButton" type="button">設定読み込み</button>
+<button class="neutral-action is-danger-ghost" id="resetSettingsButton" type="button">設定を初期化</button>
 <button id="clearDataButton" type="button">キャッシュ削除</button>
 </div>
 <input accept="application/json,.json" hidden="" id="settingsFileInput" type="file"/>
@@ -219,6 +234,7 @@
 <script src="../shared/utils.js"></script>
 <script src="../shared/storage.js"></script>
 <script src="../shared/theme_utils.js"></script>
+<script src="../shared/license.js"></script>
 <script src="popup.js"></script>
 </body>
 </html>

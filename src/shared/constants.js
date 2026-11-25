@@ -81,6 +81,8 @@
     customBgOverlayOpacity: 35,
     customBgBlur: 0,
     customBgPanelOpacity: 88,
+    customBgPositionX: 50,
+    customBgPositionY: 50,
     lockOfficialSettings: false,
     debugLoggingEnabled: false
   };
@@ -178,6 +180,7 @@
       onboardingTourState: "ksmappyon.onboarding.tour",
       menuMap: "unipa.menu.map",
       updateNotice: "ksmappyon.update.notice",
+      licenseState: "ksmappyon.license.state",
       autoRefreshSession: "ksmappyon.auto-refresh.session",
       syllabusTexts: "unipa.syllabus.texts"
     },
@@ -221,7 +224,10 @@
       navigateRoute: "UNIPA_NAVIGATE_ROUTE",
       keepalivePing: "UNIPA_KEEPALIVE_PING",
       materialDlExpect: "UNIPA_MATERIAL_DL_EXPECT",
-      materialDlClear: "UNIPA_MATERIAL_DL_CLEAR"
+      materialDlClear: "UNIPA_MATERIAL_DL_CLEAR",
+      licenseVerify: "UNIPA_LICENSE_VERIFY",
+      licenseDeactivate: "UNIPA_LICENSE_DEACTIVATE",
+      licenseStatus: "UNIPA_LICENSE_STATUS"
     }
   };
 

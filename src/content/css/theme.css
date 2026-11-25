@@ -1045,7 +1045,7 @@ html.unipa-ext-active[data-unipa-darkreader="true"][data-unipa-top-menu-refine="
   position: absolute !important;
   inset: -18px !important;
   background-size: cover !important;
-  background-position: center center !important;
+  background-position: var(--unipa-bg-pos-x, 50%) var(--unipa-bg-pos-y, 50%) !important;
   background-repeat: no-repeat !important;
   filter: blur(var(--unipa-bg-blur, 0px)) !important;
   transform: translateZ(0);
@@ -1124,6 +1124,11 @@ html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="t
   .ui-dialog-content,
   .ui-dialog-footer,
   .ui-dialog-buttonpane,
+  .dialogBtnArea,
+  .btnAreaBottom,
+  .ui-datatable-scrollable-body,
+  .ui-datatable-scrollable-footer,
+  .ui-datatable-tablewrapper,
   .ui-fieldset-content,
   .ui-fileupload-files,
   .ui-fileupload-files tr,
@@ -1233,8 +1238,16 @@ html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="t
   th.ui-widget-header,
   table th,
   .ui-datatable-thead > tr > th,
+  .ui-datatable-header,
+  .ui-datatable-footer,
   .ui-datatable .ui-datatable-scrollable-header,
   .ui-treetable-thead > tr > th,
+  .singleTableTitle,
+  .dispPunelSearchArea,
+  .queKbnPanel,
+  .testTimeDisp,
+  .ui-datepicker-header,
+  .ui-datepicker-buttonpane,
   .ui-paginator,
   .portalSchedule .fc-toolbar .fc-center h2,
   .fc-unthemed .fc-popover .fc-header,
@@ -1678,6 +1691,17 @@ html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="t
   .ui-selectonemenu-panel,
   .ui-selectcheckboxmenu-panel,
   .ui-dialog,
+  .dialogAlt,
+  .rx-dialog,
+  .ui-autocomplete-panel,
+  .ui-datepicker,
+  .quePanel,
+  .queContentPanel,
+  .queSelPanel,
+  .sskTable,
+  .spf00701Table,
+  #unipa-local-draft-bar,
+  .unipa-tt-cp-jump,
   .fc-unthemed .fc-popover,
   .ui-selectonemenu-label,
   .ui-selectcheckboxmenu-label,
@@ -1720,7 +1744,12 @@ html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="t
   .ui-accordion-content .ui-fileupload-content,
   .ui-fieldset .ui-datatable-data > tr:not(.unipa-item-completed) > td,
   .ui-fieldset .ui-panelgrid .ui-panelgrid-cell:not(.ui-widget-header),
-  .ui-fieldset .ui-fileupload-content
+  .ui-fieldset .ui-fileupload-content,
+  .ui-dialog .ui-panelgrid .ui-panelgrid-cell:not(.ui-widget-header),
+  .ui-dialog .ui-datatable-data > tr:not(.unipa-item-completed) > td,
+  .ui-dialog .singleTable td:not(.ui-widget-header),
+  .ui-dialog .smallSingleTable td:not(.ui-widget-header),
+  .quePanel :is(.queContentPanel, .queSelPanel, .ui-panelgrid-cell:not(.ui-widget-header))
 ) {
   background-color: transparent !important;
   background-image: none !important;

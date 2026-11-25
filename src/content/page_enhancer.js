@@ -183,367 +183,15 @@
       .forEach((field) => field.removeAttribute("maxlength"));
   }
 
-  function getGuestLoginParam() {
-    return new URLSearchParams(location.search).get("guestlogin");
-  }
-
-  function findAuthLinks() {
-    const anchors = Array.from(document.querySelectorAll("a[href*='ShibbolethAuthServlet']"));
-    let pc = null;
-    let mobile = null;
-    anchors.forEach((anchor) => {
-      const href = anchor.href || anchor.getAttribute("href") || "";
-      if (!href) return;
-      if (/MobileShibbolethAuthServlet/i.test(href)) {
-        if (!mobile) mobile = { href: anchor.href };
-      } else if (!pc) {
-        pc = { href: anchor.href };
-      }
-    });
-    const manualAnchor = document.querySelector("a[href*='Microsoft365'][href$='.pdf'], a[href*='ログインマニュアル']");
-    const manual = manualAnchor ? { href: manualAnchor.href } : null;
-    return { pc, mobile, manual };
-  }
-
-  const AUTO_LOGIN_DELAY_MS = 250;
-  const AUTO_LOGIN_RETRY_MS = 3000;
-  // SSO失敗でloginへ戻ると新しい実行が毎回250msで再発火し、login⇔SSOの
-  // 勝手な往復が続く (手動操作不能になる)。sessionStorageで連続回数を計数し、
-  // 2回目以降は待つ。正常ログイン (login以外の画面) でリセット。
-  const AUTO_LOGIN_LOOP_KEY = "unipa.auto-login.redirect-count";
-  const AUTO_LOGIN_LOOP_MAX = 1;
-  let autoLoginUserTouched = false;
-  let autoLoginTimer = null;
-  let ssoObserver = null;
-  // 同一ログイン画面での二重発火だけを防ぐ。タブをまたいだ永続化はしない
-  // （sessionStorageに残すとログアウト後の2回目ログインが抑止される）。
-  let autoLoginFired = false;
-  try {
-    sessionStorage.removeItem("unipa.auto-login.tab-clicked");
-  } catch (_error) { /* ignore */ }
-
-  function hasAutoLoginClicked() {
-    return autoLoginFired === true;
-  }
-
-  function markAutoLoginClicked() {
-    autoLoginFired = true;
-  }
-
-  function hasLoginError() {
-    const text = [document.getElementById("infoForm"), document.getElementById("errForm")]
-      .map((form) => form?.textContent || "")
-      .join(" ")
-      .replace(/[\s　]+/g, " ")
-      .trim();
-    return /エラー|失敗|誤り|ロック|正しくありません|一致しません/.test(text);
-  }
-
-  function readRedirectCount() {
-    try {
-      return Number(sessionStorage.getItem(AUTO_LOGIN_LOOP_KEY)) || 0;
-    } catch (_error) {
-      return 0;
-    }
-  }
-
-  function bumpRedirectCount() {
-    try {
-      sessionStorage.setItem(AUTO_LOGIN_LOOP_KEY, String(readRedirectCount() + 1));
-    } catch (_error) { /* ignore */ }
-  }
-
-  // login以外の画面に到達したら連続カウントを戻す。呼び出しはenhance先頭から。
-  function resetRedirectCountIfLoggedIn() {
-    try {
-      if (!sessionStorage.getItem(AUTO_LOGIN_LOOP_KEY)) return;
-      sessionStorage.removeItem(AUTO_LOGIN_LOOP_KEY);
-      namespace.utils.debugLog?.("login", "自動ログイン連続カウント解除", {});
-    } catch (_error) { /* ignore */ }
-  }
-
-  function maybeAutoLoginClick(settings, pc) {
-    const debug = (reason, extra) => namespace.utils.debugLog?.("login", `自動ログイン${reason}`, extra);
-    if (!pc) {
-      debug("待機", { reason: "SSOリンク未検出" });
-      retryWhenSsoAppears(settings);
-      return;
-    }
-    if (settings?.autoLoginClickEnabled !== true) {
-      debug("待機", { reason: "設定OFF" });
-      return;
-    }
-    if (getGuestLoginParam()) {
-      debug("待機", { reason: "ゲストモード" });
-      return;
-    }
-    if (hasAutoLoginClicked()) {
-      debug("待機", { reason: "実行済みフラグあり" });
-      return;
-    }
-    if (readRedirectCount() >= AUTO_LOGIN_LOOP_MAX) {
-      debug("待機", { reason: "連続リダイレクト上限" });
-      return;
-    }
-    if (hasLoginError()) {
-      debug("待機", { reason: "ログインエラー検出" });
-      return;
-    }
-    markAutoLoginClicked();
-    debug("実行", { href: String(pc.href || "").slice(0, 80), round: readRedirectCount() + 1 });
-    showAutoLoginBanner();
-    clearTimeout(autoLoginTimer);
-    autoLoginTimer = setTimeout(() => {
-      // 待機中にユーザーがどこかを触ったら発火しない (手動クリックとの二重GET防止)。
-      if (autoLoginUserTouched) {
-        document.getElementById("unipa-auto-login-banner")?.remove();
-        debug("中止", { reason: "待機中のユーザー操作" });
-        return;
-      }
-      document.getElementById("unipa-auto-login-banner")?.remove();
-      bumpRedirectCount();
-      try {
-        location.replace(pc.href);
-      } catch (_error) {
-        location.assign(pc.href);
-      }
-    }, AUTO_LOGIN_DELAY_MS);
-  }
-
-  function retryWhenSsoAppears(settings) {
-    if (ssoObserver || hasAutoLoginClicked()) return;
-    if (settings?.autoLoginClickEnabled !== true || getGuestLoginParam()) return;
-    const startedAt = Date.now();
-    ssoObserver = new MutationObserver(() => {
-      const links = findAuthLinks();
-      if (links.pc || links.mobile) {
-        ssoObserver?.disconnect();
-        ssoObserver = null;
-        maybeAutoLoginClick(settings, links.pc);
-      } else if (Date.now() - startedAt > AUTO_LOGIN_RETRY_MS) {
-        ssoObserver?.disconnect();
-        ssoObserver = null;
-      }
-    });
-    ssoObserver.observe(document.documentElement, { childList: true, subtree: true });
-    setTimeout(() => {
-      ssoObserver?.disconnect();
-      ssoObserver = null;
-    }, AUTO_LOGIN_RETRY_MS + 500);
-  }
-
-  function showAutoLoginBanner() {
-    if (document.getElementById("unipa-auto-login-banner")) return;
-    const banner = document.createElement("div");
-    banner.id = "unipa-auto-login-banner";
-    banner.dataset.unipaExtension = "true";
-    banner.setAttribute("role", "status");
-    const text = document.createElement("span");
-    text.textContent = "自動ログイン中…";
-    const cancel = document.createElement("button");
-    cancel.type = "button";
-    cancel.className = "unipa-auto-login-cancel";
-    cancel.textContent = "キャンセル";
-    cancel.addEventListener("click", () => {
-      clearTimeout(autoLoginTimer);
-      banner.remove();
-      namespace.utils.debugLog?.("login", "自動ログイン中止", { reason: "ユーザー操作" });
-    });
-    banner.append(text, cancel);
-    document.body?.prepend(banner);
-  }
-
-  const SESSION_TIMEOUT_RETURN_DELAY_MS = 900;
-  const SESSION_TIMEOUT_COOLDOWN_MS = 60 * 1000;
-  const SESSION_TIMEOUT_LOOP_KEY = "unipa.session-timeout.return-state";
-  const SESSION_TIMEOUT_BANNER_ID = "unipa-session-timeout-banner";
-  const DEFAULT_LOGIN_ENTRY_PATH = "/uprx/up/pk/pky001/Pky00101.xhtml";
-  let sessionReturnTimer = null;
-  let sessionReturnFired = false;
-  let sessionReturnUserTouched = false;
-  let sessionReturnTouchBound = false;
-
-  function hasLoggedInNavShell(doc = document) {
-    if (!doc?.getElementById) return false;
-    return Boolean(
-      doc.getElementById("menuForm") ||
-      doc.getElementById("mainMenu") ||
-      doc.getElementById("portalDate") ||
-      doc.getElementById("portalSupport") ||
-      doc.getElementById("portalCont")
-    );
-  }
-
-  function isLoginEntryPathname(pathname) {
-    const clean = String(pathname || "").toLowerCase();
-    return /\/up\/pk\/pky(?:001|501)\/(?:pky(?:001|501)01\.xhtml)?$/i.test(clean);
-  }
-
-  function detectSessionTimeoutErrorPage(doc = document, loc = location) {
-    if (!doc) return false;
-    if (doc.getElementById?.("loginForm")) return false;
-    try {
-      if (new URLSearchParams(loc?.search || "").has("guestlogin")) return false;
-    } catch (_error) {}
-    if (isLoginEntryPathname(loc?.pathname)) return false;
-
-    const titleText = normalize(doc.title || "");
-    const bodyText = normalize(doc.body?.innerText || doc.body?.textContent || "");
-    const fullText = `${titleText} ${bodyText}`;
-    if (/システム停止中|サービス停止中|定期メンテナンス中|2:00[〜～~-]5:00\s*はサービス停止/.test(fullText)) {
-      return false;
-    }
-
-    const hasNav = hasLoggedInNavShell(doc);
-    const errFormText = normalize(doc.getElementById?.("errForm")?.innerText || doc.getElementById?.("errForm")?.textContent || "");
-    const isErrorTitle = /error\s*page|エラーページ|システムエラー|セッションエラー/i.test(titleText);
-    const isErrorShell = isErrorTitle || !hasNav;
-    const targetText = errFormText || (isErrorShell ? bodyText : "");
-    if (!targetText) return false;
-
-    // 複数タブ競合エラーは元タブのセッションを壊さないため自動復帰対象外とする
-    if (/別の画面で操作|他の画面で操作|別画面で操作/.test(targetText)) return false;
-
-    const hasSessionWord = /セッション.{0,16}(?:切れ|タイムアウト|無効|有効期限|終了)|タイムアウト(?:しました|となり|が発生)|長時間.{0,20}(?:操作|放置)|一定時間.{0,20}(?:操作|放置)/.test(targetText);
-    const hasReloginPrompt = /(?:再度|もう一度|改めて|はじめから|最初から)?ログイン(?:し直|しなお|をやり直|を行って|して(?:くだ|下さ|いただ))|再ログイン/.test(targetText);
-    return hasSessionWord || (isErrorShell && hasReloginPrompt);
-  }
-
-  function resolveLoginReturnUrl(doc = document, loc = location) {
-    const origin = loc?.origin && /^https?:/i.test(loc.origin)
-      ? loc.origin
-      : "https://ksmapy.kokugakuin.ac.jp";
-    const anchors = Array.from(doc?.querySelectorAll?.("a[href]") || []);
-    for (const anchor of anchors) {
-      const rawHref = anchor.getAttribute?.("href") || anchor.href || "";
-      if (!rawHref || rawHref.startsWith("#") || /^javascript:/i.test(rawHref)) continue;
-      try {
-        const parsed = new URL(rawHref, `${origin}/`);
-        if (parsed.origin !== origin) continue;
-        if (/MobileShibbolethAuthServlet/i.test(parsed.pathname)) continue;
-        if (isLoginEntryPathname(parsed.pathname) || /\/ShibbolethAuthServlet(?:$|\/)/i.test(parsed.pathname)) {
-          return parsed.href;
-        }
-      } catch (_error) {}
-    }
-    return `${origin}${DEFAULT_LOGIN_ENTRY_PATH}`;
-  }
-
-  function readSessionReturnState() {
-    try {
-      const parsed = JSON.parse(sessionStorage.getItem(SESSION_TIMEOUT_LOOP_KEY) || "null");
-      return parsed && typeof parsed === "object" ? parsed : null;
-    } catch (_error) {
-      return null;
-    }
-  }
-
-  function writeSessionReturnState(now = Date.now()) {
-    try {
-      sessionStorage.setItem(SESSION_TIMEOUT_LOOP_KEY, JSON.stringify({ lastAt: now }));
-    } catch (_error) {}
-  }
-
-  function resetSessionReturnCooldown() {
-    try {
-      if (sessionStorage.getItem(SESSION_TIMEOUT_LOOP_KEY)) {
-        sessionStorage.removeItem(SESSION_TIMEOUT_LOOP_KEY);
-      }
-    } catch (_error) {}
-  }
-
-  function showSessionTimeoutBanner(targetUrl, { suppressed = false } = {}) {
-    if (document.getElementById(SESSION_TIMEOUT_BANNER_ID)) return;
-    const banner = document.createElement("div");
-    banner.id = SESSION_TIMEOUT_BANNER_ID;
-    banner.dataset.unipaExtension = "true";
-    banner.setAttribute("role", "status");
-    const text = document.createElement("span");
-    text.textContent = suppressed
-      ? "セッション切れエラーが続いたため自動復帰を停止しました"
-      : "セッション切れのためログイン画面へ戻ります…";
-    const goNow = document.createElement("button");
-    goNow.type = "button";
-    goNow.className = "unipa-session-timeout-now";
-    goNow.textContent = "ログイン画面へ戻る";
-    goNow.addEventListener("click", () => {
-      clearTimeout(sessionReturnTimer);
-      writeSessionReturnState();
-      try { location.replace(targetUrl); } catch (_error) { location.assign(targetUrl); }
-    });
-    banner.append(text, goNow);
-    if (!suppressed) {
-      const cancel = document.createElement("button");
-      cancel.type = "button";
-      cancel.className = "unipa-session-timeout-cancel";
-      cancel.textContent = "キャンセル";
-      cancel.addEventListener("click", () => {
-        clearTimeout(sessionReturnTimer);
-        sessionReturnTimer = null;
-        banner.remove();
-        namespace.utils.debugLog?.("login", "セッション切れ自動復帰中止", { reason: "ユーザー操作" });
-      });
-      banner.append(cancel);
-    }
-    document.body?.prepend(banner);
-  }
-
-  function maybeReturnToLoginOnSessionTimeout(settings) {
-    if (settings?.extensionEnabled === false || settings?.autoReturnOnSessionTimeoutEnabled === false) return;
-    if (!detectSessionTimeoutErrorPage(document, location)) return;
-    if (sessionReturnFired) return;
-    sessionReturnFired = true;
-
-    const targetUrl = resolveLoginReturnUrl(document, location);
-    const prev = readSessionReturnState();
-    const inCooldown = Boolean(prev?.lastAt && Date.now() - Number(prev.lastAt) < SESSION_TIMEOUT_COOLDOWN_MS);
-    if (inCooldown) {
-      namespace.utils.debugLog?.("login", "セッション切れ自動復帰抑止", { reason: "クールダウン中" });
-      showSessionTimeoutBanner(targetUrl, { suppressed: true });
-      return;
-    }
-
-    if (!sessionReturnUserTouched && !sessionReturnTouchBound) {
-      sessionReturnTouchBound = true;
-      const markTouched = () => { sessionReturnUserTouched = true; };
-      document.addEventListener("pointerdown", markTouched, { capture: true, once: true });
-      document.addEventListener("keydown", markTouched, { capture: true, once: true });
-    }
-
-    namespace.utils.debugLog?.("login", "セッション切れ自動復帰予約", { targetUrl });
-    showSessionTimeoutBanner(targetUrl, { suppressed: false });
-    clearTimeout(sessionReturnTimer);
-    sessionReturnTimer = setTimeout(() => {
-      if (sessionReturnUserTouched) {
-        document.getElementById(SESSION_TIMEOUT_BANNER_ID)?.remove();
-        namespace.utils.debugLog?.("login", "セッション切れ自動復帰中止", { reason: "待機中のユーザー操作" });
-        return;
-      }
-      writeSessionReturnState();
-      try {
-        location.replace(targetUrl);
-      } catch (_error) {
-        location.assign(targetUrl);
-      }
-    }, SESSION_TIMEOUT_RETURN_DELAY_MS);
-  }
-
-  let autoLoginTouchBound = false;
-
-  function triggerAutoLogin(settings) {
-    const route = namespace.pageContext?.detectPageType?.() || document.documentElement.dataset.unipaPage;
-    if (route !== "login") {
-      resetRedirectCountIfLoggedIn();
-      return;
-    }
-    if (!autoLoginUserTouched && !autoLoginTouchBound) {
-      autoLoginTouchBound = true;
-      const markTouched = () => { autoLoginUserTouched = true; };
-      document.addEventListener("pointerdown", markTouched, { capture: true, once: true });
-      document.addEventListener("keydown", markTouched, { capture: true, once: true });
-    }
-    maybeAutoLoginClick(settings, findAuthLinks().pc);
-  }
+  // 自動ログイン・セッションタイムアウト復帰は src/content/login_session_helper.js へ分離
+  const loginHelper = () => namespace.loginSessionHelper;
+  const hasLoggedInNavShell = (doc = document) => Boolean(loginHelper()?.hasLoggedInNavShell?.(doc));
+  const detectSessionTimeoutErrorPage = (doc = document, loc = location) => Boolean(loginHelper()?.detectSessionTimeoutErrorPage?.(doc, loc));
+  const resolveLoginReturnUrl = (doc = document, loc = location) => loginHelper()?.resolveLoginReturnUrl?.(doc, loc) || "https://ksmapy.kokugakuin.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml";
+  const resetRedirectCountIfLoggedIn = () => loginHelper()?.resetRedirectCountIfLoggedIn?.();
+  const resetSessionReturnCooldown = () => loginHelper()?.resetSessionReturnCooldown?.();
+  const maybeReturnToLoginOnSessionTimeout = (settings) => loginHelper()?.maybeReturnToLoginOnSessionTimeout?.(settings);
+  const triggerAutoLogin = (settings) => loginHelper()?.triggerAutoLogin?.(settings);
 
   function applyDeadlineTabVisibility(settings) {
     const visible = settings.showLegacyDeadlinePanel === true;
@@ -1448,157 +1096,9 @@
     });
   }
 
-  // 授業資料一覧の一括DLボタンを「授業資料グループ」見出し上の左側へ置く。
+  // 授業資料一括DLは src/content/material_bulk_dl.js へ分離
   function injectMaterialBulkButton() {
-    if (currentSettings?.materialBulkDownloadEnabled !== true) {
-      document.querySelectorAll("[data-unipa-material-bulk='true'], .unipa-material-bulk-left").forEach((element) => element.remove());
-      document.getElementById("unipa-material-group-dialog")?.remove();
-      return;
-    }
-    // 旧右端位置 (.btnSelectColLocation) の残骸は取り除く
-    document.querySelectorAll(".btnSelectColLocation [data-unipa-material-bulk='true']").forEach((elNode) => elNode.remove());
-
-    const tables = Array.from(document.querySelectorAll("#funcContent .ui-datatable, #funcContent table, .ui-datatable"));
-    const materialTables = tables.filter((node) => {
-      const targetTable = node.matches("table") ? node : node.querySelector("table");
-      return Boolean(targetTable && Array.from(targetTable.querySelectorAll("thead th")).some((cell) => /授業資料名/.test(cell.textContent || "")));
-    });
-    const hostList = new Set();
-    materialTables.forEach((node) => {
-      const dt = node.closest(".ui-datatable") || (node.classList?.contains("ui-datatable") ? node : null);
-      if (dt) hostList.add(dt);
-      else hostList.add(node);
-    });
-
-    hostList.forEach((host) => {
-      const pagTop = host.querySelector(":scope > .ui-paginator-top, .ui-paginator-top");
-      const targetSlot = pagTop || host.parentElement;
-      if (!targetSlot) return;
-      if (pagTop && pagTop.querySelector(".unipa-material-bulk-left")) return;
-      if (!pagTop && host.previousElementSibling?.classList?.contains("unipa-material-bulk-left")) return;
-
-      const wrap = el("div", "unipa-material-bulk-left");
-      wrap.dataset.unipaExtension = "true";
-      const dlButton = document.createElement("button");
-      dlButton.type = "button";
-      dlButton.className = "ui-button ui-widget ui-state-default ui-corner-all unipa-material-bulk-btn";
-      dlButton.dataset.unipaMaterialBulk = "true";
-      dlButton.dataset.unipaExtension = "true";
-      dlButton.title = "選択した授業資料を「資料名.拡張子」（複数は資料名フォルダ）として一括ダウンロードします";
-      const icon = createSvgIcon(["M12 3v12", "M7 10l5 5 5-5", "M5 20h14"], {
-        className: "unipa-material-bulk-svg",
-        size: 15,
-        strokeWidth: 1.9,
-        extension: true
-      });
-      const label = document.createElement("span");
-      label.className = "ui-button-text ui-c";
-      label.textContent = "一括DL";
-      dlButton.append(...(icon ? [icon] : []), label);
-      dlButton.addEventListener("click", openMaterialGroupDialog);
-      wrap.append(dlButton);
-
-      if (pagTop) pagTop.prepend(wrap);
-      else host.insertAdjacentElement("beforebegin", wrap);
-    });
-  }
-
-  // 資料名選択ダイアログ。行の授業資料名から候補を作る。
-  function collectMaterialTitles() {
-    const seen = new Map();
-    document.querySelectorAll("td.colSizeTitle a").forEach((link) => {
-      if (link.closest("[data-unipa-extension='true']")) return;
-      const title = String(link.textContent || "").replace(/[\s　]+/g, " ").trim();
-      if (!title || seen.has(title)) return;
-      const row = link.closest("tr");
-      const group = String(row?.querySelector("td:first-child")?.textContent || "").replace(/[\s　]+/g, " ").trim();
-      seen.set(title, group);
-    });
-    return seen;
-  }
-
-  const DL_HISTORY_KEY = "unipa.material.dl.history";
-
-  function readDlHistory() {
-    try {
-      const raw = localStorage.getItem(DL_HISTORY_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return new Set(Array.isArray(parsed) ? parsed : []);
-    } catch (_error) {
-      return new Set();
-    }
-  }
-
-  function recordDlHistory(course, titles) {
-    try {
-      const set = readDlHistory();
-      (titles || []).forEach((title) => set.add(`${course || ""}::${title}`));
-      const trimmed = Array.from(set).slice(-300);
-      localStorage.setItem(DL_HISTORY_KEY, JSON.stringify(trimmed));
-    } catch (_error) {}
-  }
-
-  function openMaterialGroupDialog() {
-    document.getElementById("unipa-material-group-dialog")?.remove();
-    const seen = collectMaterialTitles();
-    const courseName = namespace.scanner?.getCourseContext?.() || "";
-    const historySet = readDlHistory();
-    const titles = Array.from(seen.keys());
-    const hasUnseen = titles.some((title) => !historySet.has(`${courseName}::${title}`));
-    const root = el("div");
-    root.id = "unipa-material-group-dialog";
-    root.dataset.unipaExtension = "true";
-    root.setAttribute("role", "dialog");
-    root.setAttribute("aria-label", "ダウンロードする授業資料の選択");
-    const body = el("div", "unipa-material-group-dialog__body");
-    body.append(
-      el("strong", "", "DLする授業資料"),
-      el("p", "", "添付が1件なら「授業資料名.拡張子」へ名前を変更し、複数ファイルや拡張子不明時は資料名フォルダにまとめて保存します（既DL記録はスキップ可）。")
-    );
-    const bulkTools = el("div", "unipa-material-group-dialog__tools");
-    const list = el("div", "unipa-material-group-dialog__list");
-    const boxes = titles.map((title) => {
-      const downloadedBefore = historySet.has(`${courseName}::${title}`);
-      const box = el("input");
-      box.type = "checkbox";
-      box.checked = hasUnseen ? !downloadedBefore : true;
-      box.value = title;
-      box.dataset.downloadedBefore = downloadedBefore ? "1" : "0";
-      const suffix = seen.get(title) ? `（${seen.get(title)}）` : "";
-      const caption = el("span", "", `${title}${suffix}${downloadedBefore ? " [DL済]" : ""}`);
-      const item = el("label", `unipa-material-group-dialog__item${downloadedBefore ? " is-downloaded" : ""}`);
-      item.append(box, caption);
-      list.append(item);
-      return box;
-    });
-    const setChecked = (predicate) => boxes.forEach((box) => { box.checked = predicate(box); });
-    bulkTools.append(
-      button("すべて選択", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => setChecked(() => true)),
-      button("未DLのみ選択", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => setChecked((b) => b.dataset.downloadedBefore !== "1")),
-      button("すべて解除", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => setChecked(() => false))
-    );
-    body.append(bulkTools, list);
-    const actions = el("div", "unipa-material-group-dialog__actions");
-    const close = button("閉じる", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => root.remove());
-    const start = button("DL開始", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => {
-      const selected = boxes.filter((box) => box.checked).map((box) => box.value);
-      if (!selected.length) return;
-      root.remove();
-      try {
-        const run = namespace.updateWizard?.downloadMaterials?.([], { materials: selected });
-        Promise.resolve(run)
-          .then((res) => {
-            if (res !== false && res?.ok !== false) recordDlHistory(courseName, selected);
-          })
-          .catch((error) => console.error("[k-smappyon] material download failed", error));
-      } catch (error) {
-        console.error("[k-smappyon] material download failed", error);
-      }
-    });
-    actions.append(close, start);
-    body.append(actions);
-    root.append(body);
-    document.body.append(root);
+    namespace.materialBulkDl?.apply?.(currentSettings);
   }
 
   function repairDialogControls() {
@@ -1865,11 +1365,13 @@
   }
 
   function observeDocument() {
-    if (!observer || !document.documentElement) return;
-    observer.observe(document.documentElement, {
+    const watchRoot = namespace.utils?.getObserveBodyRoot?.() || document.documentElement;
+    if (!observer || !watchRoot) return;
+    observer.observe(watchRoot, {
       childList: true,
       subtree: true,
       attributes: true,
+      attributeOldValue: true,
       attributeFilter: ["class", "style", "hidden", "aria-hidden"]
     });
   }
@@ -2242,516 +1744,61 @@
     });
   }
 
-  // --- 公式設定「テーマ設定」タブへの k-smappyon テーマ・背景設定統合 ---
-  const OFFICIAL_THEME_ROOT_ID = "unipa-official-theme-settings";
-  let officialThemeBgUrl = "";
-  let officialThemeBgLoaded = false;
-  let officialThemeSaveTimer = null;
-  let officialThemeStatusTimer = null;
-
-  const themeColorPatch = (c) => ({
-    customThemeEnabled: true,
-    customThemeBg: c.bg,
-    customThemeSurface: c.surface,
-    customThemeText: c.text,
-    customThemeAccent: c.accent
-  });
-
-  function setOfficialThemeStatus(message, tone = "info") {
-    const elStatus = document.querySelector(`#${OFFICIAL_THEME_ROOT_ID} .unipa-official-theme-status`);
-    if (!elStatus) return;
-    clearTimeout(officialThemeStatusTimer);
-    elStatus.textContent = message || "";
-    elStatus.dataset.tone = tone;
-    if (message && tone !== "error") {
-      officialThemeStatusTimer = setTimeout(() => {
-        if (elStatus.isConnected) {
-          elStatus.textContent = "変更は自動保存されます";
-          elStatus.dataset.tone = "muted";
-        }
-      }, 3200);
-    }
-  }
-
-  function resolveEffectiveModeForOfficialAuto(modeValue) {
-    const mode = String(modeValue || currentSettings?.themeMode || "system");
-    const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
-    return namespace.themeUtils?.resolveThemeMode?.(mode, prefersDark) || (prefersDark ? "dark" : "light");
-  }
-
-  async function extractAutoColorPatch(dataUrl, modeValue = currentSettings?.themeMode) {
-    if (!dataUrl) return null;
-    const effMode = resolveEffectiveModeForOfficialAuto(modeValue);
-    const derived = await namespace.themeUtils?.extractThemeFromDataUrl?.(dataUrl, effMode).catch(() => null);
-    return derived ? { effMode, colors: themeColorPatch(derived) } : null;
-  }
-
-  async function persistOfficialThemePatch(patch, { statusText = "保存しました", immediate = true } = {}) {
-    const run = async () => {
-      const next = await namespace.storage.setSettings(patch);
-      currentSettings = next;
-      namespace.storage?.sendMessage?.({ type: "UNIPA_SETTINGS_CHANGED" }).catch?.(() => {});
-      syncOfficialThemeUi(next);
-      if (statusText) setOfficialThemeStatus(statusText, "saved");
-    };
-    clearTimeout(officialThemeSaveTimer);
-    if (immediate) return run().catch(() => setOfficialThemeStatus("設定の保存に失敗しました", "error"));
-    officialThemeSaveTimer = setTimeout(() => {
-      run().catch(() => setOfficialThemeStatus("設定の保存に失敗しました", "error"));
-    }, 120);
-    return Promise.resolve();
-  }
-
-  async function loadOfficialThemeBgUrl() {
-    const bgKey = namespace.constants?.storageKeys?.customBgImage || "unipa.custom.bg-image";
-    try {
-      const bag = await namespace.storage.read(bgKey);
-      const raw = typeof bag?.[bgKey] === "string" ? bag[bgKey] : "";
-      officialThemeBgUrl = namespace.themeUtils?.isValidBackgroundImageDataUrl?.(raw) ? raw : "";
-    } catch (_error) {
-      officialThemeBgUrl = "";
-    }
-    officialThemeBgLoaded = true;
-    syncOfficialThemeBgPreview();
-  }
-
-  function syncOfficialThemeBgPreview() {
-    const root = document.getElementById(OFFICIAL_THEME_ROOT_ID);
-    if (!root) return;
-    const valid = Boolean(namespace.themeUtils?.isValidBackgroundImageDataUrl?.(officialThemeBgUrl));
-    const wrap = root.querySelector(".unipa-official-bg-preview");
-    const img = root.querySelector(".unipa-official-bg-preview img");
-    const empty = root.querySelector(".unipa-official-bg-placeholder");
-    const meta = root.querySelector(".unipa-official-bg-meta");
-    const clearBtn = root.querySelector("[data-official-action='clear-bg']");
-    wrap?.classList.toggle("is-empty", !valid);
-    if (img) {
-      img.hidden = !valid;
-      if (valid) img.src = officialThemeBgUrl;
-      else img.removeAttribute("src");
-    }
-    if (empty) empty.hidden = valid;
-    if (meta) {
-      meta.textContent = valid
-        ? `設定済み（約 ${Math.max(1, Math.round((officialThemeBgUrl.length * 0.75) / 1024))} KB）`
-        : "背景画像は未設定です";
-    }
-    if (clearBtn) {
-      clearBtn.disabled = !valid;
-      clearBtn.classList.toggle("ui-state-disabled", !valid);
-    }
-  }
-
+  // 公式「テーマ設定」タブ統合UIは src/content/official_theme_panel.js へ分離
   function syncOfficialThemeBg(dataUrl) {
-    officialThemeBgUrl = namespace.themeUtils?.isValidBackgroundImageDataUrl?.(dataUrl) ? dataUrl : "";
-    officialThemeBgLoaded = true;
-    syncOfficialThemeBgPreview();
+    namespace.officialThemePanel?.syncBg?.(dataUrl);
   }
-
-  function createOfficialSwitch(key, ariaLabel, onToggle) {
-    const sw = el("div", "ui-inputswitch ui-widget ui-widget-content ui-corner-all unipa-official-switch");
-    sw.dataset.officialSwitch = key;
-    sw.setAttribute("role", "switch");
-    sw.setAttribute("aria-checked", "false");
-    sw.setAttribute("aria-label", ariaLabel);
-    sw.tabIndex = 0;
-
-    const offPart = el("div", "ui-inputswitch-off");
-    offPart.append(el("span", "", "いいえ"));
-    const onPart = el("div", "ui-inputswitch-on ui-state-active");
-    onPart.append(el("span", "", "はい"));
-    sw.append(offPart, onPart, el("div", "ui-inputswitch-handle ui-state-default"));
-
-    const trigger = (event) => {
-      event.preventDefault();
-      if (!sw.classList.contains("ui-state-disabled")) onToggle(sw.getAttribute("aria-checked") !== "true");
-    };
-    sw.addEventListener("click", trigger);
-    sw.addEventListener("keydown", (event) => {
-      if (event.key === " " || event.key === "Enter") trigger(event);
-    });
-    return sw;
-  }
-
-  function setOfficialSwitchState(sw, checked, disabled = false) {
-    if (!sw) return;
-    sw.classList.toggle("is-on", Boolean(checked));
-    sw.classList.toggle("ui-state-disabled", Boolean(disabled));
-    sw.setAttribute("aria-checked", String(Boolean(checked)));
-    sw.setAttribute("aria-disabled", String(Boolean(disabled)));
-  }
-
-  function createOfficialButton(label, iconClass, actionName, onClick) {
-    const cls = `ui-button ui-widget ui-state-default ui-corner-all ${iconClass ? "ui-button-text-icon-left" : "ui-button-text-only"} unipa-official-btn`;
-    const btn = el("button", cls);
-    btn.type = "button";
-    if (actionName) btn.dataset.officialAction = actionName;
-    if (iconClass) btn.append(el("span", `ui-button-icon-left ui-icon ui-c fa fa-fw ${iconClass}`));
-    btn.append(el("span", "ui-button-text ui-c", label));
-    btn.addEventListener("click", (event) => {
-      event.preventDefault();
-      if (!btn.disabled) onClick(event);
-    });
-    return btn;
-  }
-
-  function buildOfficialThemeSettingsPanel() {
-    const wrap = el("div");
-    wrap.id = OFFICIAL_THEME_ROOT_ID;
-    wrap.dataset.unipaExtension = "official-theme-settings";
-
-    const sep = el("hr", "ui-separator ui-state-default ui-corner-all dashBorder");
-    const frame = el("table", "ui-panelgrid ui-widget framePanel unipa-official-theme-frame");
-    frame.setAttribute("role", "grid");
-    const frameBody = el("tbody");
-
-    // 説明行（公式フレーム先頭行と同じ .ui-outputlabel 構成）
-    const introTr = el("tr", "ui-widget-content ui-panelgrid-even");
-    const introTd = el("td", "ui-panelgrid-cell");
-    const introHead = el("div", "unipa-official-theme-head");
-    const introLabel = el("label", "ui-outputlabel ui-widget unipa-official-theme-title", "k-smappyon テーマ・背景設定（変更は即座に反映され、上の表示イメージでも確認できます）");
-    const status = el("span", "unipa-official-theme-status", "変更は自動保存されます");
-    status.dataset.tone = "muted";
-    status.setAttribute("role", "status");
-    status.setAttribute("aria-live", "polite");
-    introHead.append(introLabel, status);
-    introTd.append(introHead);
-    introTr.append(introTd);
-
-    // 本体 2 列テーブル（公式 .smallSingleTable 準拠）
-    const bodyTr = el("tr", "ui-widget-content ui-panelgrid-odd");
-    const bodyTd = el("td", "ui-panelgrid-cell");
-    const grid = el("table", "ui-panelgrid ui-widget smallSingleTable unipa-official-theme-table");
-    grid.setAttribute("role", "grid");
-    const gridBody = el("tbody");
-
-    const addRow = (titleText, contentNodes, rowIdx) => {
-      const tr = el("tr", `ui-widget-content ${rowIdx % 2 === 0 ? "ui-panelgrid-even" : "ui-panelgrid-odd"}`);
-      const th = el("td", "ui-panelgrid-cell ui-widget-header unipa-official-theme-th", titleText);
-      th.setAttribute("role", "gridcell");
-      const td = el("td", "ui-panelgrid-cell unipa-official-theme-td");
-      td.setAttribute("role", "gridcell");
-      td.append(...contentNodes);
-      tr.append(th, td);
-      gridBody.append(tr);
-    };
-
-    // 1. テーマの色（公式フォントサイズ選択と同一の .ui-selectonebutton）
-    const modeRow = el("div", "unipa-official-inline");
-    const modeSeg = el("div", "ui-selectonebutton ui-buttonset ui-widget ui-corner-all unipa-official-seg");
-    modeSeg.dataset.officialSeg = "themeMode";
-    [
-      { value: "system", label: "システムに合わせる", corner: "ui-corner-left" },
-      { value: "light", label: "ライト", corner: "" },
-      { value: "dark", label: "ダーク", corner: "ui-corner-right" }
-    ].forEach((opt) => {
-      const btn = el("button", `ui-button ui-widget ui-state-default ui-button-text-only ${opt.corner}`.trim());
-      btn.type = "button";
-      btn.dataset.officialMode = opt.value;
-      btn.setAttribute("aria-pressed", "false");
-      btn.append(el("span", "ui-button-text ui-c", opt.label));
-      btn.addEventListener("click", async (event) => {
-        event.preventDefault();
-        if (btn.disabled) return;
-        const patch = { themeMode: opt.value };
-        const auto = currentSettings?.customBgAutoThemeEnabled === true
-          ? await extractAutoColorPatch(officialThemeBgUrl, opt.value)
-          : null;
-        if (auto) {
-          Object.assign(patch, auto.colors);
-          return persistOfficialThemePatch(patch, {
-            statusText: auto.effMode === "dark" ? "ダークモード準拠の配色へ自動調整しました" : "ライトモード準拠の配色へ自動調整しました"
-          });
-        }
-        return persistOfficialThemePatch(patch, { statusText: `テーマを「${opt.label}」に変更しました` });
-      });
-      modeSeg.append(btn);
-    });
-    const modeNote = el("span", "unipa-official-note");
-    modeNote.dataset.officialNote = "themeMode";
-    modeRow.append(modeSeg, modeNote);
-    addRow("テーマの色", [modeRow], 0);
-
-    // 2. カスタムカラー（公式 .ui-inputswitch + プリセット + 4色ピッカー）
-    const colorTop = el("div", "unipa-official-inline");
-    colorTop.append(
-      createOfficialSwitch("customThemeEnabled", "カスタムカラーを使う", (checked) => {
-        const patch = checked ? { customThemeEnabled: true } : { customThemeEnabled: false, customBgAutoThemeEnabled: false };
-        persistOfficialThemePatch(patch, { statusText: checked ? "カスタムカラーをONにしました" : "カスタムカラーをOFFにしました" });
-      }),
-      el("span", "unipa-official-note", "好きな背景色・パネル色・文字色・アクセント色へ自由に変更します")
-    );
-
-    const presetBar = el("div", "unipa-official-presets");
-    (namespace.constants?.customThemePresets || []).forEach((preset) => {
-      const chip = el("button", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only unipa-official-preset");
-      chip.type = "button";
-      chip.dataset.officialPreset = preset.id;
-      chip.setAttribute("aria-pressed", "false");
-      const inner = el("span", "ui-button-text ui-c unipa-official-preset__inner");
-      const dots = el("span", "unipa-official-preset__dots");
-      dots.setAttribute("aria-hidden", "true");
-      [preset.bg, preset.surface, preset.accent].forEach((hex) => {
-        const dot = el("i");
-        dot.style.backgroundColor = hex;
-        dots.append(dot);
-      });
-      inner.append(dots, el("span", "", preset.label));
-      chip.append(inner);
-      chip.addEventListener("click", (event) => {
-        event.preventDefault();
-        persistOfficialThemePatch({ customBgAutoThemeEnabled: false, ...themeColorPatch(preset) }, {
-          statusText: `プリセット「${preset.label}」を適用しました`
-        });
-      });
-      presetBar.append(chip);
-    });
-
-    const pickerGrid = el("div", "unipa-official-pickers");
-    pickerGrid.dataset.officialGroup = "customColors";
-    [
-      { key: "customThemeBg", label: "背景" },
-      { key: "customThemeSurface", label: "パネル" },
-      { key: "customThemeText", label: "文字" },
-      { key: "customThemeAccent", label: "アクセント" }
-    ].forEach((spec) => {
-      const box = el("label", "unipa-official-picker");
-      const input = el("input");
-      input.type = "color";
-      input.dataset.officialColor = spec.key;
-      const code = el("code", "unipa-official-picker__code");
-      code.dataset.officialColorCode = spec.key;
-      input.addEventListener("input", () => {
-        code.textContent = String(input.value || "").toUpperCase();
-        persistOfficialThemePatch({ customBgAutoThemeEnabled: false, customThemeEnabled: true, [spec.key]: input.value }, {
-          statusText: "カスタムカラーを更新しました",
-          immediate: false
-        });
-      });
-      box.append(el("span", "unipa-official-picker__label", spec.label), input, code);
-      pickerGrid.append(box);
-    });
-    addRow("カスタムカラー", [colorTop, presetBar, pickerGrid], 1);
-
-    // 3. 背景画像（公式 .ui-inputswitch + プレビュー + 公式 .ui-button）
-    const bgTop = el("div", "unipa-official-inline");
-    bgTop.append(
-      createOfficialSwitch("customBgEnabled", "背景画像を表示する", (checked) => {
-        persistOfficialThemePatch({ customBgEnabled: checked }, {
-          statusText: checked ? "背景画像をONにしました" : "背景画像をOFFにしました"
-        });
-      }),
-      el("span", "unipa-official-note unipa-official-bg-meta", "背景画像は未設定です")
-    );
-
-    const bgControls = el("div", "unipa-official-bg-row");
-    const previewWrap = el("div", "unipa-official-bg-preview is-empty");
-    const previewImg = el("img");
-    previewImg.alt = "背景画像プレビュー";
-    previewImg.hidden = true;
-    previewWrap.append(previewImg, el("span", "unipa-official-bg-placeholder", "画像なし"));
-
-    const fileInput = el("input");
-    fileInput.type = "file";
-    fileInput.accept = "image/png,image/jpeg,image/webp,image/gif";
-    fileInput.hidden = true;
-    fileInput.dataset.officialFile = "customBg";
-    fileInput.addEventListener("change", async () => {
-      const file = fileInput.files?.[0];
-      fileInput.value = "";
-      if (!file) return;
-      try {
-        setOfficialThemeStatus("背景画像を最適化中…", "info");
-        const dataUrl = await namespace.themeUtils.compressImageFileToDataUrl(file);
-        const bgKey = namespace.constants?.storageKeys?.customBgImage || "unipa.custom.bg-image";
-        await namespace.storage.write({ [bgKey]: dataUrl });
-        syncOfficialThemeBg(dataUrl);
-        namespace.earlyUx?.refreshCustomBackground?.(currentSettings, dataUrl);
-        const patch = { customBgEnabled: true };
-        const auto = currentSettings?.customBgAutoThemeEnabled === true ? await extractAutoColorPatch(dataUrl) : null;
-        if (auto) Object.assign(patch, auto.colors);
-        await persistOfficialThemePatch(patch, {
-          statusText: auto
-            ? (auto.effMode === "dark" ? "背景画像を設定し、ダーク準拠で自動配色しました" : "背景画像を設定し、ライト準拠で自動配色しました")
-            : "背景画像を設定しました"
-        });
-      } catch (err) {
-        setOfficialThemeStatus(err?.message || "背景画像を読み込めませんでした", "error");
-      }
-    });
-
-    const bgBtns = el("div", "unipa-official-btn-group");
-    bgBtns.append(
-      createOfficialButton("画像を選択", "fa-upload", "select-bg", () => fileInput.click()),
-      createOfficialButton("画像を削除", "fa-trash", "clear-bg", async () => {
-        const bgKey = namespace.constants?.storageKeys?.customBgImage || "unipa.custom.bg-image";
-        await namespace.storage.remove(bgKey);
-        syncOfficialThemeBg("");
-        namespace.earlyUx?.refreshCustomBackground?.(currentSettings, "");
-        await persistOfficialThemePatch({ customBgEnabled: false, customBgAutoThemeEnabled: false }, { statusText: "背景画像を削除しました" });
-      })
-    );
-    bgControls.append(previewWrap, bgBtns, fileInput);
-    addRow("背景画像", [bgTop, bgControls], 2);
-
-    // 4. 画像から自動配色（公式 .ui-inputswitch）
-    const autoRow = el("div", "unipa-official-inline");
-    autoRow.append(
-      createOfficialSwitch("customBgAutoThemeEnabled", "背景画像に合わせて配色を自動調整する", async (checked) => {
-        if (!checked) {
-          return persistOfficialThemePatch({ customBgAutoThemeEnabled: false }, { statusText: "画像からの自動配色をOFFにしました" });
-        }
-        if (!officialThemeBgLoaded) await loadOfficialThemeBgUrl();
-        if (!officialThemeBgUrl) {
-          return persistOfficialThemePatch({ customBgAutoThemeEnabled: true }, { statusText: "背景画像を選ぶと自動で配色を調整します" });
-        }
-        const auto = await extractAutoColorPatch(officialThemeBgUrl);
-        const patch = auto ? { customBgAutoThemeEnabled: true, ...auto.colors } : { customBgAutoThemeEnabled: true };
-        return persistOfficialThemePatch(patch, {
-          statusText: auto
-            ? (auto.effMode === "dark" ? "背景画像からダークモード準拠で自動配色しました" : "背景画像からライトモード準拠で自動配色しました")
-            : "画像からの自動配色をONにしました"
-        });
-      }),
-      el("span", "unipa-official-note", "ライト／ダーク設定に合わせて背景画像から配色を自動調整します")
-    );
-    addRow("画像から自動配色", [autoRow], 3);
-
-    // 5. 背景の調整スライダー（暗さ / ぼかし / パネル不透明度）
-    const slidersWrap = el("div", "unipa-official-sliders");
-    [
-      { key: "customBgOverlayOpacity", label: "背景の暗さ", min: 0, max: 85, step: 5, unit: "%" },
-      { key: "customBgBlur", label: "ぼかし", min: 0, max: 12, step: 1, unit: "px" },
-      { key: "customBgPanelOpacity", label: "パネルの不透明度", min: 65, max: 100, step: 1, unit: "%" }
-    ].forEach((spec) => {
-      const row = el("label", "unipa-official-slider");
-      const range = el("input");
-      range.type = "range";
-      range.min = String(spec.min);
-      range.max = String(spec.max);
-      range.step = String(spec.step);
-      range.dataset.officialRange = spec.key;
-      const val = el("span", "unipa-official-slider__val");
-      val.dataset.officialRangeVal = spec.key;
-      range.addEventListener("input", () => {
-        const n = Number(range.value);
-        val.textContent = `${n}${spec.unit}`;
-        persistOfficialThemePatch({ [spec.key]: n }, { statusText: `${spec.label}を ${n}${spec.unit} に更新しました`, immediate: false });
-      });
-      row.append(el("span", "unipa-official-slider__label", spec.label), range, val);
-      slidersWrap.append(row);
-    });
-    addRow("背景の調整", [slidersWrap], 4);
-
-    // 6. 科目ごとの色分け（公式 .ui-inputswitch）
-    const courseColorRow = el("div", "unipa-official-inline");
-    courseColorRow.append(
-      createOfficialSwitch("courseColorCodingEnabled", "科目ごとの色分けを表示する", (checked) => {
-        persistOfficialThemePatch({ courseColorCodingEnabled: checked }, {
-          statusText: checked ? "科目ごとの色分けをONにしました" : "科目ごとの色分けをOFFにしました"
-        });
-      }),
-      el("span", "unipa-official-note", "授業カード・曜日別の科目カラーを適用します")
-    );
-    addRow("科目ごとの色分け", [courseColorRow], 5);
-
-    grid.append(gridBody);
-    bodyTd.append(grid);
-    bodyTr.append(bodyTd);
-    frameBody.append(introTr, bodyTr);
-    frame.append(frameBody);
-    wrap.append(sep, frame);
-    return wrap;
-  }
-
-  function syncOfficialThemeUi(settings) {
-    const root = document.getElementById(OFFICIAL_THEME_ROOT_ID);
-    if (!root || !settings) return;
-    const defaults = namespace.constants?.defaults || {};
-    const themeMode = String(settings.themeMode || defaults.themeMode || "system");
-    const customOn = settings.customThemeEnabled === true;
-    const autoOn = settings.customBgAutoThemeEnabled === true;
-    const bgOn = settings.customBgEnabled === true;
-    const modeDisabled = customOn && !autoOn;
-
-    root.querySelectorAll("[data-official-mode]").forEach((btn) => {
-      const active = btn.dataset.officialMode === themeMode;
-      btn.classList.toggle("ui-state-active", active);
-      btn.classList.toggle("ui-state-disabled", modeDisabled);
-      btn.disabled = modeDisabled;
-      btn.setAttribute("aria-pressed", String(active));
-    });
-    const modeNote = root.querySelector("[data-official-note='themeMode']");
-    if (modeNote) {
-      modeNote.textContent = modeDisabled ? "手動カスタムカラーONのため固定中（画像自動配色ON時は切替可）" : "";
-    }
-
-    setOfficialSwitchState(root.querySelector("[data-official-switch='customThemeEnabled']"), customOn);
-    setOfficialSwitchState(root.querySelector("[data-official-switch='customBgEnabled']"), bgOn);
-    setOfficialSwitchState(root.querySelector("[data-official-switch='customBgAutoThemeEnabled']"), autoOn);
-    setOfficialSwitchState(root.querySelector("[data-official-switch='courseColorCodingEnabled']"), settings.courseColorCodingEnabled !== false);
-
-    const presets = namespace.constants?.customThemePresets || [];
-    const curColors = {
-      bg: String(settings.customThemeBg || defaults.customThemeBg || "").toLowerCase(),
-      surface: String(settings.customThemeSurface || defaults.customThemeSurface || "").toLowerCase(),
-      text: String(settings.customThemeText || defaults.customThemeText || "").toLowerCase(),
-      accent: String(settings.customThemeAccent || defaults.customThemeAccent || "").toLowerCase()
-    };
-    const matchedPreset = presets.find((p) =>
-      p.bg.toLowerCase() === curColors.bg &&
-      p.surface.toLowerCase() === curColors.surface &&
-      p.text.toLowerCase() === curColors.text &&
-      p.accent.toLowerCase() === curColors.accent
-    )?.id || "";
-    root.querySelectorAll("[data-official-preset]").forEach((chip) => {
-      const selected = customOn && chip.dataset.officialPreset === matchedPreset;
-      chip.classList.toggle("ui-state-active", selected);
-      chip.setAttribute("aria-pressed", String(selected));
-    });
-
-    const colorGroup = root.querySelector("[data-official-group='customColors']");
-    if (colorGroup) colorGroup.classList.toggle("is-dimmed", !customOn);
-    ["customThemeBg", "customThemeSurface", "customThemeText", "customThemeAccent"].forEach((key) => {
-      const input = root.querySelector(`[data-official-color='${key}']`);
-      const code = root.querySelector(`[data-official-color-code='${key}']`);
-      const val = String(settings[key] || defaults[key] || "#ffffff").toLowerCase();
-      if (input) {
-        if (document.activeElement !== input) input.value = val;
-        input.disabled = !customOn;
-      }
-      if (code) code.textContent = val.toUpperCase();
-    });
-
-    [
-      { key: "customBgOverlayOpacity", unit: "%" },
-      { key: "customBgBlur", unit: "px" },
-      { key: "customBgPanelOpacity", unit: "%" }
-    ].forEach(({ key, unit }) => {
-      const input = root.querySelector(`[data-official-range='${key}']`);
-      const valEl = root.querySelector(`[data-official-range-val='${key}']`);
-      const val = settings[key] ?? defaults[key] ?? 0;
-      if (input) {
-        if (document.activeElement !== input) input.value = String(val);
-        input.disabled = !bgOn;
-      }
-      if (valEl) valEl.textContent = `${val}${unit}`;
-    });
-    syncOfficialThemeBgPreview();
-  }
-
   function applyOfficialThemeSettingsIntegration(settings) {
-    const sel = namespace.selectors?.DOM?.officialThemeTab || "[id='funcForm:tabArea:themeTab'], [id$=':themeTab']";
-    const host = document.querySelector(sel);
-    if (!host) return;
-    let panel = document.getElementById(OFFICIAL_THEME_ROOT_ID);
-    if (!panel || !host.contains(panel)) {
-      panel?.remove();
-      panel = buildOfficialThemeSettingsPanel();
-      host.append(panel);
-      if (!officialThemeBgLoaded) loadOfficialThemeBgUrl();
+    namespace.officialThemePanel?.apply?.(settings);
+  }
+
+  function enhanceTimetableDirectJump(settings) {
+    if (settings?.extensionEnabled === false) return;
+    if (!namespace.courseColoring?.isTimetablePage?.()) {
+      document.querySelectorAll(".unipa-tt-cp-jump").forEach((node) => node.remove());
+      return;
     }
-    syncOfficialThemeUi(settings);
+    const extract = namespace.courseColoring?.extractTimetableCourseName;
+    const targets = new Map();
+    document.querySelectorAll("[data-unipa-timetable-course]").forEach((node) => {
+      const course = node.dataset.unipaTimetableCourse;
+      if (course) targets.set(node, course);
+    });
+    if (!targets.size && typeof extract === "function") {
+      document.querySelectorAll("#funcContent table, .zoneTimetable table").forEach((table) => {
+        if (table.closest?.("[data-unipa-extension]")) return;
+        const headers = Array.from(table.querySelectorAll("thead th, tr:first-child th")).map((th) => normalize(th.textContent));
+        const weekdayCols = new Set();
+        headers.forEach((txt, idx) => {
+          if (/^[月火水木金土日](?:曜(?:日)?)?$/.test(txt)) weekdayCols.add(idx);
+        });
+        if (weekdayCols.size < 4) return;
+        Array.from(table.querySelectorAll("tbody tr, tr")).filter((tr) => tr.querySelector("td")).forEach((row) => {
+          Array.from(row.children).forEach((cell, idx) => {
+            if (cell.tagName !== "TD" || !weekdayCols.has(idx)) return;
+            const course = extract(cell);
+            if (course) targets.set(cell, course);
+          });
+        });
+      });
+    }
+    targets.forEach((courseName, host) => {
+      const mount = host.tagName === "TR" ? (host.querySelector("td:last-child") || host) : host;
+      if (!mount || mount.querySelector(".unipa-tt-cp-jump")) return;
+      const jump = document.createElement("button");
+      jump.type = "button";
+      jump.className = "unipa-tt-cp-jump";
+      jump.dataset.unipaExtension = "true";
+      jump.dataset.unipaTimetableJump = courseName;
+      jump.title = `「${courseName}」のクラスプロファイルを開く`;
+      jump.textContent = "クラスプロファイル";
+      jump.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        namespace.updateWizard?.openCourseDirect?.(courseName);
+      });
+      mount.append(jump);
+    });
   }
 
   function applyNow() {
@@ -2802,6 +1849,7 @@
         applyOfficialThemeSettingsIntegration(currentSettings);
       }
       applyCourseColors(currentSettings);
+      if (route !== "login") enhanceTimetableDirectJump(currentSettings);
       applyHeaderLogoReplacement(currentSettings);
       applyFunctionHeaderVisibility();
     } finally {
@@ -2864,6 +1912,9 @@
   }
 
   function mutationsEveryExtension(mutations) {
+    if (namespace.utils?.isExtensionMutationOnly) {
+      return namespace.utils.isExtensionMutationOnly(mutations, { ignoreHoverFocus: true });
+    }
     return (mutations || []).every((mutation) => {
       if (isExtensionNode(mutation.target)) return true;
       if (mutation.type === "childList") {
@@ -2921,22 +1972,9 @@
     currentSettings = { extensionEnabled: false };
     clearTimeout(timer);
     timer = null;
-    clearTimeout(autoLoginTimer);
-    autoLoginTimer = null;
-    clearTimeout(sessionReturnTimer);
-    sessionReturnTimer = null;
-    sessionReturnFired = false;
-    clearTimeout(officialThemeSaveTimer);
-    officialThemeSaveTimer = null;
-    clearTimeout(officialThemeStatusTimer);
-    officialThemeStatusTimer = null;
-    document.getElementById(OFFICIAL_THEME_ROOT_ID)?.remove();
-    document.getElementById("unipa-material-group-dialog")?.remove();
-    ssoObserver?.disconnect();
-    ssoObserver = null;
-    autoLoginFired = false;
-    document.getElementById("unipa-auto-login-banner")?.remove();
-    document.getElementById(SESSION_TIMEOUT_BANNER_ID)?.remove();
+    namespace.loginSessionHelper?.stop?.();
+    namespace.materialBulkDl?.stop?.();
+    namespace.officialThemePanel?.stop?.();
     namespace.headerLogo?.restoreAll?.();
     clearForeignCourseColors();
     clearCourseFlags();

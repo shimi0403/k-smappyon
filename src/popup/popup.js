@@ -53,7 +53,7 @@
     },
     {
       when: (s) => s.customBgEnabled === false,
-      ids: ["customBgAutoThemeEnabled", "customBgOverlayOpacity", "customBgBlur", "customBgPanelOpacity"],
+      ids: ["customBgAutoThemeEnabled", "customBgOverlayOpacity", "customBgBlur", "customBgPanelOpacity", "customBgPositionX", "customBgPositionY"],
       reason: "「好きな画像を背景に表示」がOFFのため無効です"
     },
     {
@@ -140,6 +140,8 @@
     next.customBgOverlayOpacity = Math.round(clampNumber(next.customBgOverlayOpacity, 0, 85, defaults.customBgOverlayOpacity));
     next.customBgBlur = Math.round(clampNumber(next.customBgBlur, 0, 12, defaults.customBgBlur));
     next.customBgPanelOpacity = Math.round(clampNumber(next.customBgPanelOpacity, 65, 100, defaults.customBgPanelOpacity));
+    next.customBgPositionX = Math.round(clampNumber(next.customBgPositionX, 0, 100, defaults.customBgPositionX));
+    next.customBgPositionY = Math.round(clampNumber(next.customBgPositionY, 0, 100, defaults.customBgPositionY));
     next.autosaveInterval = clampNumber(next.autosaveInterval, 10, 600, defaults.autosaveInterval);
     next.cleanupDays = ALLOWED_CLEANUP_DAYS.has(Number(next.cleanupDays)) ? Number(next.cleanupDays) : defaults.cleanupDays;
     next.attendanceMinimumRate = clampNumber(next.attendanceMinimumRate, 1, 100, defaults.attendanceMinimumRate);
@@ -539,6 +541,8 @@
       current.customBgOverlayOpacity = Math.round(clampNumber(current.customBgOverlayOpacity, 0, 85, defaults.customBgOverlayOpacity));
       current.customBgBlur = Math.round(clampNumber(current.customBgBlur, 0, 12, defaults.customBgBlur));
       current.customBgPanelOpacity = Math.round(clampNumber(current.customBgPanelOpacity, 65, 100, defaults.customBgPanelOpacity));
+      current.customBgPositionX = Math.round(clampNumber(current.customBgPositionX, 0, 100, defaults.customBgPositionX));
+      current.customBgPositionY = Math.round(clampNumber(current.customBgPositionY, 0, 100, defaults.customBgPositionY));
       current.autosaveInterval = clampNumber(current.autosaveInterval, 10, 600, defaults.autosaveInterval);
       current.cleanupDays = ALLOWED_CLEANUP_DAYS.has(Number(current.cleanupDays)) ? Number(current.cleanupDays) : defaults.cleanupDays;
       current.attendanceMinimumRate = clampNumber(current.attendanceMinimumRate, 1, 100, defaults.attendanceMinimumRate);
@@ -842,17 +846,41 @@
     setMessage(ok ? "キャッシュと履歴を削除しました" : "削除できませんでした", ok ? "saved" : "error");
   }
 
+  async function resetSettingsOnly() {
+    if (!confirm("非表示項目・提出済み履歴・下書き・背景画像は残したまま、設定値のみを初期状態に戻しますか？")) return;
+    clearTimeout(saveTimer);
+    try {
+      const previousFull = sanitizeSettingsObject(latestSettings);
+      const target = sanitizeSettingsObject({ ...defaults, extensionEnabled: true });
+      const plan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({ stored: target, defaults })
+        || { next: target, lockedKeys: [] };
+      undoSnapshot = previousFull;
+      await commitSettings(target, { lockedKeys: plan.lockedKeys, forceTabRefresh: true });
+      setMessage("設定のみを初期値に戻しました（「元に戻す」で取消可）", "saved");
+    } catch (_error) {
+      setMessage("設定を初期化できませんでした", "error");
+    }
+  }
+
   function syncCustomBgLabels() {
     const pairs = [
       ["customBgOverlayOpacity", "customBgOverlayOpacityValue", "%"],
       ["customBgBlur", "customBgBlurValue", "px"],
-      ["customBgPanelOpacity", "customBgPanelOpacityValue", "%"]
+      ["customBgPanelOpacity", "customBgPanelOpacityValue", "%"],
+      ["customBgPositionX", "customBgPositionXValue", "%"],
+      ["customBgPositionY", "customBgPositionYValue", "%"]
     ];
     pairs.forEach(([inputId, labelId, unit]) => {
       const input = $(inputId);
       const label = $(labelId);
       if (input && label) label.textContent = `${input.value}${unit}`;
     });
+    const previewImg = $("customBgPreviewImg");
+    if (previewImg) {
+      const px = $("customBgPositionX")?.value ?? defaults.customBgPositionX ?? 50;
+      const py = $("customBgPositionY")?.value ?? defaults.customBgPositionY ?? 50;
+      previewImg.style.objectPosition = `${px}% ${py}%`;
+    }
   }
 
   function syncCustomThemeUi(settings) {
@@ -1081,6 +1109,7 @@
   }
 
   $("clearDataButton").addEventListener("click", clearData);
+  $("resetSettingsButton")?.addEventListener("click", resetSettingsOnly);
   $("customBgSelectButton")?.addEventListener("click", () => $("customBgFileInput")?.click());
   $("customBgFileInput")?.addEventListener("change", handleBgImageSelected);
   $("customBgClearButton")?.addEventListener("click", clearBgImage);
@@ -1102,7 +1131,7 @@
       $("customBgAutoThemeEnabled").checked = false;
     }
   });
-  ["customBgOverlayOpacity", "customBgBlur", "customBgPanelOpacity"].forEach((id) => {
+  ["customBgOverlayOpacity", "customBgBlur", "customBgPanelOpacity", "customBgPositionX", "customBgPositionY"].forEach((id) => {
     $(id)?.addEventListener("input", syncCustomBgLabels);
   });
   COLOR_SETTING_KEYS.forEach((id) => {
@@ -1176,8 +1205,86 @@
   activatePopupTab("today");
   initializeViewMode();
   renderCustomThemePresets();
+  async function refreshLicenseUi() {
+    const statusEl = $("licenseStatusText");
+    const deactivateBtn = $("deactivateLicenseButton");
+    const noteEl = $("licenseProviderNote");
+    if (!statusEl) return;
+    try {
+      const msgTypes = globalThis.UnipaExt?.constants?.messages || {};
+      const res = await globalThis.UnipaExt?.storage?.sendMessage?.({ type: msgTypes.licenseStatus || "UNIPA_LICENSE_STATUS" });
+      const active = Boolean(res?.active);
+      const masked = res?.record?.keyMasked || "";
+      const plan = res?.record?.plan || "Pro";
+      statusEl.classList.toggle("is-active", active);
+      if (active) {
+        statusEl.textContent = `認証済み（${plan} / ${masked || "有効"}）`;
+      } else if (res?.provider === "unconfigured") {
+        statusEl.textContent = "無料利用中（全機能開放・認証サーバー未接続）";
+      } else {
+        statusEl.textContent = "未認証（無料プラン）";
+      }
+      if (deactivateBtn) deactivateBtn.hidden = !active;
+      if (noteEl && res?.provider === "lemonsqueezy") {
+        noteEl.textContent = "Lemon Squeezy で発行されたライセンスキーを入力して認証します。";
+      } else if (noteEl && res?.provider === "booth_worker") {
+        noteEl.textContent = "BOOTH 購入時に発行されたシリアルキーを入力して認証します。";
+      }
+    } catch (_error) {
+      statusEl.textContent = "無料利用中（状態取得スキップ）";
+    }
+  }
+
+  async function handleVerifyLicense() {
+    const input = $("licenseKeyInput");
+    const rawKey = String(input?.value || "").trim();
+    if (!rawKey) {
+      setMessage("ライセンスキーを入力してください", "error");
+      return;
+    }
+    const verifyBtn = $("verifyLicenseButton");
+    if (verifyBtn) verifyBtn.disabled = true;
+    try {
+      setMessage("ライセンスキーを確認中…");
+      const msgTypes = globalThis.UnipaExt?.constants?.messages || {};
+      const res = await globalThis.UnipaExt?.storage?.sendMessage?.({
+        type: msgTypes.licenseVerify || "UNIPA_LICENSE_VERIFY",
+        key: rawKey
+      });
+      if (res?.ok) {
+        if (input) input.value = "";
+        await refreshLicenseUi();
+        setMessage(res.message || "ライセンスを認証しました", "saved");
+      } else {
+        setMessage(res?.message || "ライセンス認証に失敗しました", res?.unconfigured ? "info" : "error");
+      }
+    } catch (_error) {
+      setMessage("ライセンス確認に失敗しました", "error");
+    } finally {
+      if (verifyBtn) verifyBtn.disabled = false;
+    }
+  }
+
+  async function handleDeactivateLicense() {
+    if (!confirm("このブラウザのライセンス認証を解除しますか？")) return;
+    try {
+      const msgTypes = globalThis.UnipaExt?.constants?.messages || {};
+      await globalThis.UnipaExt?.storage?.sendMessage?.({
+        type: msgTypes.licenseDeactivate || "UNIPA_LICENSE_DEACTIVATE"
+      });
+      await refreshLicenseUi();
+      setMessage("ライセンス認証を解除しました", "saved");
+    } catch (_error) {
+      setMessage("ライセンス解除に失敗しました", "error");
+    }
+  }
+
+  $("verifyLicenseButton")?.addEventListener("click", handleVerifyLicense);
+  $("deactivateLicenseButton")?.addEventListener("click", handleDeactivateLicense);
+
   loadSettings().then(() => {
     syncActionIcon();
     updateStorageUsage();
+    refreshLicenseUi();
   });
 })();

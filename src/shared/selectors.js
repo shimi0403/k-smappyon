@@ -89,7 +89,9 @@
     topMenuParentItem: "#menu .ui-menubar > .ui-menu-list > li",
     topMenuChildList: "#menu .ui-menu-child td > ul.ui-menu-list",
     topMenuItemLink: "#menu .ui-menu-child a.ui-menuitem-link",
-    officialThemeTab: "[id='funcForm:tabArea:themeTab'], [id$=':themeTab']"
+    officialThemeTab: "[id='funcForm:tabArea:themeTab'], [id$=':themeTab']",
+    timetableRoot: "#funcContent .zoneTimetable, #funcContent .ui-datatable, #funcContent table",
+    draftTextFields: "textarea:not([disabled]):not([readonly]), [contenteditable='true'], .fr-element[contenteditable='true']"
   };
 
   namespace.selectors = {

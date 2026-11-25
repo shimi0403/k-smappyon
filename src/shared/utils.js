@@ -251,7 +251,32 @@
     postPartialForm,
     applyPreset,
     decideOnboardingMode,
-    computeSmartSettings
+    computeSmartSettings,
+    isExtensionNode: (node) => {
+      if (!node) return false;
+      const element = node.nodeType === 1 ? node : node.parentElement;
+      return Boolean(element?.closest?.("[data-unipa-extension], [data-unipa-cp-part], #unipa-learning-dashboard, #unipa-update-wizard, #unipa-material-download, #unipa-material-group-dialog, #unipa-syllabus-refine, #unipa-syllabus-deep"));
+    },
+    isExtensionMutationOnly: (mutations, { ignoreHoverFocus = false } = {}) => {
+      const isExt = namespace.utils.isExtensionNode;
+      const transient = new Set(["ui-state-hover", "ui-state-focus"]);
+      return (mutations || []).every((mutation) => {
+        if (isExt(mutation.target)) return true;
+        if (mutation.type === "childList") {
+          const nodes = [...(mutation.addedNodes || []), ...(mutation.removedNodes || [])];
+          return !nodes.length || nodes.every((node) => node.nodeType !== 1 || isExt(node));
+        }
+        if (ignoreHoverFocus && mutation.type === "attributes" && mutation.attributeName === "class" && typeof mutation.oldValue === "string") {
+          const prev = new Set(mutation.oldValue.split(/\s+/).filter(Boolean));
+          const next = new Set(String(mutation.target?.className || "").split(/\s+/).filter(Boolean));
+          for (const cls of prev) if (!next.has(cls) && !transient.has(cls)) return false;
+          for (const cls of next) if (!prev.has(cls) && !transient.has(cls)) return false;
+          return true;
+        }
+        return false;
+      });
+    },
+    getObserveBodyRoot: (doc = document) => doc?.body || doc?.documentElement || null
   };
   globalThis.UnipaExt = namespace;
 })();

@@ -397,7 +397,8 @@
     }
     started = true;
     scan();
-    if (!observer && document.documentElement) {
+    const watchRoot = document.getElementById("funcContent") || namespace.utils?.getObserveBodyRoot?.() || document.documentElement;
+    if (!observer && watchRoot) {
       observer = new MutationObserver((mutations) => {
         if (applyingFilter) return;
         const onlySelf = mutations.every((m) => {
@@ -409,7 +410,7 @@
         if (onlySelf) return;
         scheduleApply();
       });
-      observer.observe(document.documentElement, { childList: true, subtree: true });
+      observer.observe(watchRoot, { childList: true, subtree: true });
     }
   }
 

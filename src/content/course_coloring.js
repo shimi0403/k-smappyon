@@ -8,6 +8,71 @@
     return Boolean(document.querySelector(".cpTopArea, .jugyoListArea, [id*='cpTopArea'], [id*='jugyoList']"));
   }
 
+  function isTimetablePage() {
+    const route = namespace.pageContext?.detectPageType?.() || document.documentElement?.dataset?.unipaPage || "";
+    if (route === "timetable") return true;
+    if (document.querySelector(".zoneTimetable")) return true;
+    const heading = normalize(document.querySelector("#funcHeader, #funcContent h1, #funcContent h2, .ui-breadcrumb")?.textContent);
+    return /学生時間割表/.test(heading);
+  }
+
+  function extractTimetableCourseName(cell) {
+    if (!cell || cell.closest?.("[data-unipa-extension]")) return "";
+    const preferred = cell.querySelector?.(".lessonTitle, .jugyoName, .kamokuName, a:not([data-unipa-extension]), strong");
+    if (preferred) {
+      const candidate = normalize(preferred.textContent);
+      if (candidate && candidate.length >= 2 && !/^(?:\d{1,5}|[月火水木金土日]曜?|\d+限|オンデマンド|[\-ー―－]+)$/.test(candidate)) {
+        return candidate;
+      }
+    }
+    const rawLines = String(cell.innerText || cell.textContent || "")
+      .split(/\r?\n/)
+      .map((line) => normalize(line))
+      .filter(Boolean);
+    for (const line of rawLines) {
+      if (/^(?:\d{1,5}|[月火水木金土日]曜?|\d+限|オンデマンド|前期|後期|通年|\d+単位|渋谷|たまプラーザ|遠隔|[\-ー―－]+)$/.test(line)) continue;
+      if (line.length >= 2) return line;
+    }
+    return "";
+  }
+
+  function applyTimetableColors() {
+    if (!namespace.courseColors || !isTimetablePage()) return;
+    const tables = Array.from(document.querySelectorAll("#funcContent table, .zoneTimetable table"));
+    tables.forEach((table) => {
+      if (table.closest?.("[data-unipa-extension]")) return;
+      const headers = Array.from(table.querySelectorAll("thead th, tr:first-child th")).map((th) => normalize(th.textContent));
+      const weekdayColIndexes = new Set();
+      headers.forEach((text, index) => {
+        if (/^[月火水木金土日](?:曜(?:日)?)?$/.test(text)) weekdayColIndexes.add(index);
+      });
+      const isWeeklyGrid = weekdayColIndexes.size >= 4;
+      const isOndemandList = !isWeeklyGrid && headers.some((text) => /科目|授業名|時間割/.test(text));
+      if (!isWeeklyGrid && !isOndemandList) return;
+
+      const bodyRows = Array.from(table.querySelectorAll("tbody tr, tr")).filter((tr) => tr.querySelector("td"));
+      bodyRows.forEach((row) => {
+        const cells = Array.from(row.children).filter((c) => c.tagName === "TD" || c.tagName === "TH");
+        if (isWeeklyGrid) {
+          cells.forEach((cell, idx) => {
+            if (cell.tagName !== "TD" || !weekdayColIndexes.has(idx)) return;
+            const courseName = extractTimetableCourseName(cell);
+            if (!courseName) return;
+            namespace.courseColors.applyCourseColor(cell, courseName, { variant: "cell" });
+            cell.dataset.unipaTimetableCourse = courseName;
+          });
+        } else {
+          const subjectIdx = headers.findIndex((text) => /科目|授業名/.test(text));
+          const targetCell = cells[subjectIdx >= 0 ? subjectIdx : 1] || cells[0];
+          const courseName = extractTimetableCourseName(targetCell);
+          if (!courseName) return;
+          namespace.courseColors.applyCourseColor(row, courseName, { variant: "row" });
+          row.dataset.unipaTimetableCourse = courseName;
+        }
+      });
+    });
+  }
+
   function clearForeignCourseColors() {
     if (!namespace.courseColors) return;
     // ダッシュボードの色分けは ui_renderer が所有するため消さない
@@ -17,6 +82,9 @@
         if (panel && (element === panel || panel.contains(element))) return;
         namespace.courseColors.clearCourseColor(element);
       });
+    document.querySelectorAll("[data-unipa-timetable-course]").forEach((el) => {
+      delete el.dataset.unipaTimetableCourse;
+    });
   }
 
   function applyCardColors(card) {
@@ -91,8 +159,12 @@
     if (isClassProfilePage()) {
       document.querySelectorAll(".jugyoListArea tr, .jugyoListArea .ui-panel").forEach(applyRowColor);
     }
+    // 公式「学生時間割表」の科目セル・オンデマンド行
+    if (isTimetablePage()) {
+      applyTimetableColors();
+    }
   }
 
-  namespace.courseColoring = { apply, clearForeignCourseColors, isClassProfilePage };
+  namespace.courseColoring = { apply, clearForeignCourseColors, isClassProfilePage, isTimetablePage, extractTimetableCourseName };
   globalThis.UnipaExt = namespace;
 })();

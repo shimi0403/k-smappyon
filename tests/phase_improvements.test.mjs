@@ -1,0 +1,185 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const readSrc = (...parts) => fs.readFileSync(path.join(root, ...parts), "utf8");
+
+function loadInSandbox(relPaths, extra = {}) {
+  const sandbox = {
+    console,
+    URL,
+    URLSearchParams,
+    Date,
+    Math,
+    JSON,
+    Set,
+    Map,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    Promise,
+    setTimeout,
+    clearTimeout,
+    UnipaExt: {},
+    ...extra
+  };
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  for (const rel of relPaths) {
+    const abs = path.join(root, rel);
+    vm.runInContext(fs.readFileSync(abs, "utf8"), sandbox, { filename: abs });
+  }
+  return sandbox;
+}
+
+test("Phase1: utils.isExtensionMutationOnly はホバー/フォーカスのみのクラス変更を無視し実質変更は検知する", () => {
+  const sb = loadInSandbox(["src/shared/constants.js", "src/shared/utils.js"]);
+  const { isExtensionMutationOnly } = sb.UnipaExt.utils;
+  const normalTarget = { nodeType: 1, className: "ui-button ui-state-default ui-state-hover", closest: () => null };
+  assert.equal(isExtensionMutationOnly([{
+    type: "attributes",
+    attributeName: "class",
+    oldValue: "ui-button ui-state-default",
+    target: normalTarget
+  }], { ignoreHoverFocus: true }), true);
+
+  const activeTarget = { nodeType: 1, className: "ui-tabs-panel ui-helper-hidden", closest: () => null };
+  assert.equal(isExtensionMutationOnly([{
+    type: "attributes",
+    attributeName: "class",
+    oldValue: "ui-tabs-panel",
+    target: activeTarget
+  }], { ignoreHoverFocus: true }), false);
+
+  const extNode = { nodeType: 1, closest: (sel) => (sel.includes("data-unipa-extension") ? {} : null) };
+  assert.equal(isExtensionMutationOnly([{
+    type: "childList",
+    target: normalTarget,
+    addedNodes: [extNode],
+    removedNodes: []
+  }]), true);
+});
+
+test("Phase2: themeUtils が背景画像の横位置・縦位置 CSS 変数をクランプ適用し OFF で削除する", () => {
+  const sb = loadInSandbox(["src/shared/theme_utils.js"]);
+  const { applyCustomBackgroundAttributes } = sb.UnipaExt.themeUtils;
+  const props = new Map();
+  const html = {
+    dataset: {},
+    style: {
+      setProperty: (k, v) => props.set(k, v),
+      removeProperty: (k) => props.delete(k)
+    }
+  };
+  assert.equal(applyCustomBackgroundAttributes(html, {
+    extensionEnabled: true,
+    customBgEnabled: true,
+    customBgPositionX: 25,
+    customBgPositionY: 140
+  }, { hasImage: true }), true);
+  assert.equal(props.get("--unipa-bg-pos-x"), "25%");
+  assert.equal(props.get("--unipa-bg-pos-y"), "100%");
+
+  assert.equal(applyCustomBackgroundAttributes(html, {
+    extensionEnabled: true,
+    customBgEnabled: false
+  }, { hasImage: true }), false);
+  assert.equal(props.has("--unipa-bg-pos-x"), false);
+  assert.equal(props.has("--unipa-bg-pos-y"), false);
+});
+
+test("Phase2: courseColoring.extractTimetableCourseName が時間割セルから純粋な科目名を抽出する", () => {
+  const sb = loadInSandbox(["src/shared/utils.js", "src/content/course_coloring.js"]);
+  const { extractTimetableCourseName } = sb.UnipaExt.courseColoring;
+  const cell = {
+    closest: () => null,
+    querySelector: () => null,
+    innerText: "5468\nメディア論\n三谷文栄\n遠隔/渋谷\n2単位"
+  };
+  assert.equal(extractTimetableCourseName(cell), "メディア論");
+  const emptyCell = { closest: () => null, querySelector: () => null, innerText: "―" };
+  assert.equal(extractTimetableCourseName(emptyCell), "");
+});
+
+test("Phase4: license.js の形式検証・マスク・未構成時安全動作・LemonSqueezy/BOOTH検証・機能ゲート", async () => {
+  const sb = loadInSandbox(["src/shared/license.js"]);
+  const lic = sb.UnipaExt.license;
+
+  assert.equal(lic.isValidKeyFormat("KSMP-A1B2-C3D4-E5F6"), true);
+  assert.equal(lic.isValidKeyFormat("12345678-90AB-CDEF-1234-567890ABCDEF"), true);
+  assert.equal(lic.isValidKeyFormat("short"), false);
+  assert.match(lic.maskLicenseKey("KSMP-A1B2-C3D4-E5F6"), /\*+-E5F6$/);
+
+  // 未構成時は外部通信せず安全応答＆全機能開放
+  let called = 0;
+  const unconf = await lic.verifyLicenseRemote("KSMP-A1B2-C3D4-E5F6", {
+    fetchImpl: async () => { called += 1; throw new Error("should not call"); }
+  });
+  assert.equal(called, 0);
+  assert.equal(unconf.ok, false);
+  assert.equal(unconf.unconfigured, true);
+  assert.equal(lic.isFeatureUnlocked("any_feature", null), true);
+
+  // BOOTH Worker 検証成功＆機能ゲート解放
+  const boothRes = await lic.verifyLicenseRemote("KSMP-A1B2-C3D4-E5F6", {
+    config: { provider: "booth_worker", boothVerifyEndpoint: "https://example.workers.dev/verify", proFeatures: ["pro_bg"] },
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ valid: true, plan: "Pro", instanceId: "inst-1", expiresAt: "" })
+    })
+  });
+  assert.equal(boothRes.ok, true);
+  assert.equal(boothRes.record.status, "active");
+  assert.equal(lic.isFeatureUnlocked("pro_bg", boothRes.record, Date.now(), { proFeatures: ["pro_bg"] }), true);
+  assert.equal(lic.isFeatureUnlocked("pro_bg", null, Date.now(), { proFeatures: ["pro_bg"] }), false);
+
+  // Lemon Squeezy ストアID不一致拒否
+  const lsMismatch = await lic.verifyLicenseRemote("12345678-90AB-CDEF-1234-567890ABCDEF", {
+    config: { provider: "lemonsqueezy", lemonSqueezyStoreId: "9999" },
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ activated: true, meta: { store_id: 1111 }, license_key: { status: "active" } })
+    })
+  });
+  assert.equal(lsMismatch.ok, false);
+});
+
+test("構造ガード: 分割モジュール・レスポンシブCSS・サブ画面透過/ダーク・CWS提出テンプレートが完備されている", () => {
+  const manifest = readSrc("manifest.json");
+  for (const mod of ["login_session_helper.js", "material_bulk_dl.js", "official_theme_panel.js"]) {
+    assert.ok(manifest.includes(mod), `manifest.json に ${mod} が含まれること`);
+    assert.ok(fs.existsSync(path.join(root, "src", "content", mod)), `src/content/${mod} が存在すること`);
+  }
+  const appCss = readSrc("src", "content", "css", "app.css");
+  assert.ok(appCss.includes("@media (max-width: 1024px)"), "2分割画面レスポンシブCSSが存在すること");
+  assert.ok(appCss.includes("#unipa-local-draft-bar"), "ローカル下書き復元バーCSSが存在すること");
+
+  const themeCss = readSrc("src", "content", "css", "theme.css");
+  assert.ok(themeCss.includes("--unipa-bg-pos-x"), "背景横位置CSS変数が適用されていること");
+  assert.ok(themeCss.includes(".ui-datepicker"), "Datepicker半透明ルールが含まれること");
+
+  const darkCss = readSrc("src", "content", "css", "dark_site.css");
+  assert.ok(darkCss.includes(".ui-datepicker") && darkCss.includes(".quePanel"), "サブ画面ダーク補完が含まれること");
+
+  const popupHtml = readSrc("src", "popup", "popup.html");
+  assert.ok(popupHtml.includes("resetSettingsButton"), "設定のみ初期化ボタンがあること");
+  assert.ok(popupHtml.includes("customBgPositionX") && popupHtml.includes("customBgPositionY"), "背景位置スライダーがあること");
+  assert.ok(popupHtml.includes("licenseKeyInput"), "ライセンスキー入力UIがあること");
+
+  const swJs = readSrc("src", "background", "service_worker.js");
+  const cacheBlock = swJs.match(/const UPDATE_CACHE_KEYS = \[[\s\S]*?\];/)?.[0] || "";
+  assert.equal(cacheBlock.includes("licenseState"), false, "UPDATE_CACHE_KEYS にライセンス状態が含まれないこと");
+
+  assert.ok(fs.existsSync(path.join(root, "docs", "store", "PRIVACY_POLICY.md")));
+  assert.ok(fs.existsSync(path.join(root, "docs", "store", "CWS_SUBMISSION_TEMPLATE.md")));
+  assert.ok(fs.existsSync(path.join(root, "docs", "monetization", "cloudflare-worker-booth.js")));
+  assert.ok(fs.existsSync(path.join(root, "scripts", "capture-store-screenshots.mjs")));
+});

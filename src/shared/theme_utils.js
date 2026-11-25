@@ -67,7 +67,9 @@
   const CUSTOM_BG_VAR_NAMES = [
     "--unipa-bg-overlay",
     "--unipa-bg-blur",
-    "--unipa-panel-alpha"
+    "--unipa-panel-alpha",
+    "--unipa-bg-pos-x",
+    "--unipa-bg-pos-y"
   ];
 
   const SAFE_BG_DATA_URL_RE = /^data:image\/(?:webp|jpeg|png|gif);base64,[A-Za-z0-9+/=]+$/;
@@ -592,10 +594,14 @@
     const overlay = clampInt(settings?.customBgOverlayOpacity, 0, 85, 35);
     const blur = clampInt(settings?.customBgBlur, 0, 12, 0);
     const panelAlpha = clampInt(settings?.customBgPanelOpacity, 65, 100, 88);
+    const posX = clampInt(settings?.customBgPositionX, 0, 100, 50);
+    const posY = clampInt(settings?.customBgPositionY, 0, 100, 50);
     htmlElement.dataset.unipaCustomBg = "true";
     htmlElement.style?.setProperty?.("--unipa-bg-overlay", (overlay / 100).toFixed(2));
     htmlElement.style?.setProperty?.("--unipa-bg-blur", `${blur}px`);
     htmlElement.style?.setProperty?.("--unipa-panel-alpha", `${panelAlpha}%`);
+    htmlElement.style?.setProperty?.("--unipa-bg-pos-x", `${posX}%`);
+    htmlElement.style?.setProperty?.("--unipa-bg-pos-y", `${posY}%`);
     return true;
   }
 

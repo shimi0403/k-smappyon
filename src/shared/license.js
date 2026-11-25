@@ -1,0 +1,216 @@
+(function () {
+  "use strict";
+
+  const namespace = globalThis.UnipaExt || {};
+
+  // 本番課金を有効化するときは provider と接続先を設定し、
+  // manifest.json の optional_host_permissions / host_permissions に検証先ドメインを追記する。
+  // provider === "unconfigured" のあいだは外部通信を一切行わず全機能を無料で利用可能。
+  const DEFAULT_CONFIG = Object.freeze({
+    provider: "unconfigured", // "unconfigured" | "lemonsqueezy" | "booth_worker"
+    lemonSqueezyStoreId: "",
+    boothVerifyEndpoint: "",
+    purchaseUrl: "",
+    proFeatures: Object.freeze([]),
+    cacheGraceMs: 7 * 24 * 60 * 60 * 1000
+  });
+
+  const LEMONSQUEEZY_ACTIVATE_URL = "https://api.lemonsqueezy.com/v1/licenses/activate";
+  const LEMONSQUEEZY_VALIDATE_URL = "https://api.lemonsqueezy.com/v1/licenses/validate";
+  const LEMONSQUEEZY_DEACTIVATE_URL = "https://api.lemonsqueezy.com/v1/licenses/deactivate";
+
+  const UUID_KEY_RE = /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/;
+  const SERIAL_KEY_RE = /^[A-Z0-9][A-Z0-9-]{10,62}[A-Z0-9]$/;
+
+  function normalizeLicenseKey(raw) {
+    return String(raw || "")
+      .normalize("NFKC")
+      .replace(/[\s\u3000]+/g, "")
+      .toUpperCase();
+  }
+
+  function isValidKeyFormat(raw) {
+    const key = normalizeLicenseKey(raw);
+    return UUID_KEY_RE.test(key) || SERIAL_KEY_RE.test(key);
+  }
+
+  function maskLicenseKey(raw) {
+    const key = normalizeLicenseKey(raw);
+    if (!key) return "";
+    if (key.length <= 4) return "****";
+    return `${"*".repeat(Math.min(12, key.length - 4))}-${key.slice(-4)}`;
+  }
+
+  function isProActive(record, now = Date.now(), config = DEFAULT_CONFIG) {
+    if (!record || record.status !== "active") return false;
+    if (record.expiresAt) {
+      const exp = Date.parse(record.expiresAt);
+      if (Number.isFinite(exp) && now > exp) return false;
+    }
+    const verifiedAt = Date.parse(record.verifiedAt || "");
+    if (!Number.isFinite(verifiedAt)) return false;
+    const grace = Number(config?.cacheGraceMs) || DEFAULT_CONFIG.cacheGraceMs;
+    return now - verifiedAt <= grace;
+  }
+
+  function isFeatureUnlocked(featureId, record, now = Date.now(), config = DEFAULT_CONFIG) {
+    const gated = Array.isArray(config?.proFeatures) ? config.proFeatures : DEFAULT_CONFIG.proFeatures;
+    if (!gated.includes(featureId)) return true;
+    return isProActive(record, now, config);
+  }
+
+  function sanitizePublicRecord(record) {
+    if (!record || typeof record !== "object") {
+      return { status: "inactive", keyMasked: "", plan: "", provider: "", verifiedAt: "", expiresAt: "" };
+    }
+    return {
+      status: String(record.status || "inactive"),
+      keyMasked: String(record.keyMasked || maskLicenseKey(record.key || "")),
+      plan: String(record.plan || ""),
+      provider: String(record.provider || ""),
+      verifiedAt: String(record.verifiedAt || ""),
+      expiresAt: String(record.expiresAt || "")
+    };
+  }
+
+  async function verifyViaLemonSqueezy(key, { config, fetchImpl, instanceId, instanceName }) {
+    const endpoint = instanceId ? LEMONSQUEEZY_VALIDATE_URL : LEMONSQUEEZY_ACTIVATE_URL;
+    const body = new URLSearchParams({ license_key: key });
+    if (instanceId) body.set("instance_id", instanceId);
+    else body.set("instance_name", instanceName || "k-smappyon-chrome");
+
+    const response = await fetchImpl(endpoint, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/x-www-form-urlencoded"
+      },
+      body: body.toString()
+    });
+    const data = await response.json().catch(() => null);
+    if (!data || typeof data !== "object") {
+      return { ok: false, message: "認証サーバーから有効な応答を得られませんでした。" };
+    }
+    const expectedStore = String(config?.lemonSqueezyStoreId || "").trim();
+    const actualStore = String(data?.meta?.store_id ?? "");
+    if (expectedStore && actualStore && actualStore !== expectedStore) {
+      return { ok: false, message: "この拡張機能向けのライセンスキーではありません。" };
+    }
+    const valid = Boolean(data.activated || data.valid) && data?.license_key?.status !== "disabled" && data?.license_key?.status !== "expired";
+    if (!valid) {
+      return { ok: false, message: String(data.error || "ライセンスキーが無効または期限切れです。") };
+    }
+    return {
+      ok: true,
+      record: {
+        status: "active",
+        key,
+        keyMasked: maskLicenseKey(key),
+        provider: "lemonsqueezy",
+        plan: String(data?.meta?.variant_name || data?.meta?.product_name || "Pro"),
+        instanceId: String(data?.instance?.id || instanceId || ""),
+        verifiedAt: new Date().toISOString(),
+        expiresAt: data?.license_key?.expires_at ? String(data.license_key.expires_at) : ""
+      }
+    };
+  }
+
+  async function verifyViaBoothWorker(key, { config, fetchImpl, instanceName }) {
+    const endpoint = String(config?.boothVerifyEndpoint || "").trim();
+    if (!/^https:\/\/[^\s]+$/i.test(endpoint)) {
+      return { ok: false, message: "BOOTH 認証エンドポイント（HTTPS）が正しく設定されていません。" };
+    }
+    const response = await fetchImpl(endpoint, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ key, instanceName: instanceName || "k-smappyon-chrome" })
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.valid) {
+      return { ok: false, message: String(data?.message || "ライセンスキーが確認できませんでした。") };
+    }
+    return {
+      ok: true,
+      record: {
+        status: "active",
+        key,
+        keyMasked: maskLicenseKey(key),
+        provider: "booth_worker",
+        plan: String(data.plan || "Pro"),
+        instanceId: String(data.instanceId || ""),
+        verifiedAt: new Date().toISOString(),
+        expiresAt: data.expiresAt ? String(data.expiresAt) : ""
+      }
+    };
+  }
+
+  async function verifyLicenseRemote(rawKey, options = {}) {
+    const config = { ...DEFAULT_CONFIG, ...(options.config || {}) };
+    const fetchImpl = options.fetchImpl || globalThis.fetch;
+    const key = normalizeLicenseKey(rawKey);
+    if (!isValidKeyFormat(key)) {
+      return { ok: false, message: "ライセンスキーの形式が正しくありません。" };
+    }
+    if (config.provider === "unconfigured") {
+      return {
+        ok: false,
+        unconfigured: true,
+        message: "ライセンス認証サーバーは現在未接続です（全機能を無料でご利用いただけます）。"
+      };
+    }
+    if (typeof fetchImpl !== "function") {
+      return { ok: false, message: "通信機能が利用できません。" };
+    }
+    try {
+      if (config.provider === "lemonsqueezy") {
+        return await verifyViaLemonSqueezy(key, { ...options, config, fetchImpl });
+      }
+      if (config.provider === "booth_worker") {
+        return await verifyViaBoothWorker(key, { ...options, config, fetchImpl });
+      }
+      return { ok: false, message: "未対応のライセンスプロバイダ設定です。" };
+    } catch (_error) {
+      return { ok: false, networkError: true, message: "認証サーバーへ接続できませんでした。通信状態をご確認ください。" };
+    }
+  }
+
+  async function deactivateLicenseRemote(record, options = {}) {
+    const config = { ...DEFAULT_CONFIG, ...(options.config || {}) };
+    const fetchImpl = options.fetchImpl || globalThis.fetch;
+    if (config.provider === "lemonsqueezy" && record?.key && record?.instanceId && typeof fetchImpl === "function") {
+      try {
+        const body = new URLSearchParams({
+          license_key: record.key,
+          instance_id: record.instanceId
+        });
+        await fetchImpl(LEMONSQUEEZY_DEACTIVATE_URL, {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/x-www-form-urlencoded"
+          },
+          body: body.toString()
+        });
+      } catch (_error) {
+        /* ネットワーク失敗時も端末側の解除は続行する */
+      }
+    }
+    return { ok: true };
+  }
+
+  namespace.license = {
+    DEFAULT_CONFIG,
+    normalizeLicenseKey,
+    isValidKeyFormat,
+    maskLicenseKey,
+    isProActive,
+    isFeatureUnlocked,
+    sanitizePublicRecord,
+    verifyLicenseRemote,
+    deactivateLicenseRemote
+  };
+  globalThis.UnipaExt = namespace;
+})();

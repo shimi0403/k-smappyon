@@ -76,6 +76,9 @@
       "js": [
         "src/shared/storage.js",
         "src/content/page_context.js",
+        "src/content/login_session_helper.js",
+        "src/content/material_bulk_dl.js",
+        "src/content/official_theme_panel.js",
         "src/content/page_enhancer.js",
         "src/content/dashboard/constants.js",
         "src/content/dashboard/date_utils.js",
@@ -115,7 +118,7 @@
       "matches": ["*://ksmapy.kokugakuin.ac.jp/*"]
     },
     {
-      "resources": ["src/popup/popup.html", "src/popup/popup.css", "src/popup/popup.js", "src/shared/constants.js", "src/shared/utils.js", "src/shared/storage.js", "src/shared/theme_utils.js"],
+      "resources": ["src/popup/popup.html", "src/popup/popup.css", "src/popup/popup.js", "src/shared/constants.js", "src/shared/utils.js", "src/shared/storage.js", "src/shared/theme_utils.js", "src/shared/license.js"],
       "matches": ["*://ksmapy.kokugakuin.ac.jp/*"]
     },
     {

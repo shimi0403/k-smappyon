@@ -1058,6 +1058,15 @@
       isListOpen: () => Boolean(document.querySelector("[id$='testList_data'], [id$='testStateList_data'], [id$='testList']")),
       isAnswerScreen: () => Boolean(document.querySelector("[id$='dispTestTime'], [id^='funcForm:que'], .answerTextInput")),
       linkSelector: "[id$='testList_data'] .colSizeTestName a, [id$='testList_data'] tr[data-ri] a, [id$='testStateList_data'] tr[data-ri] a"
+    },
+    course: {
+      kind: "course",
+      funcLabel: "",
+      validStatuses: [],
+      rollback: "profile",
+      isListOpen: () => false,
+      isAnswerScreen: () => false,
+      linkSelector: ""
     }
   };
 
@@ -1192,6 +1201,11 @@
     }
     if (state.phase === "to-course") {
       if (onTargetCourse()) {
+        if (targetKind === "course") {
+          debugPump("科目直行完了", { course: state.course });
+          await clearDirectState();
+          return;
+        }
         await bump({ phase: "to-answer", attempts: 0 });
       } else {
         if (route !== "profile") {
@@ -1382,7 +1396,37 @@
     return openCourseFeatureDirect(item, "tests");
   }
 
-  namespace.updateWizard = { start, stop, resume, openAnswerDirect, openAssignmentDirect, openTestDirect };
+  async function openCourseDirect(courseName) {
+    const clean = String(courseName || "").replace(/[\s　]+/g, " ").trim();
+    if (!clean || namespace.utils?.isGenericCourseLabel?.(clean)) return false;
+    try {
+      const running = await readState().catch(() => null);
+      if (running?.active && running.tabToken === tabToken()) return false;
+      const currentCourse = namespace.scanner?.getCourseContext?.() || "";
+      if (currentCourse && normalizeCourseName(currentCourse) === normalizeCourseName(clean)) return true;
+      await writeDirectState({
+        active: true,
+        kind: "course",
+        id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
+        tabToken: tabToken(),
+        entryId: "",
+        title: "",
+        normTitle: "",
+        course: clean,
+        phase: "to-profile",
+        attempts: 0,
+        deadline: Date.now() + DIRECT_DEADLINE_MS,
+        startedAt: new Date().toISOString()
+      });
+      directUserTouched = false;
+      await pumpDirectNav().catch(() => null);
+      return true;
+    } catch (_error) {
+      return false;
+    }
+  }
+
+  namespace.updateWizard = { start, stop, resume, openAnswerDirect, openAssignmentDirect, openTestDirect, openCourseDirect };
 
   // 資料一括DL。選択科目を巡回し、行→詳細→添付確認→ファイルDLを順次実行する。
   const DL_ID = "unipa-material-download";

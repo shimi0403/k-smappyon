@@ -3267,6 +3267,180 @@ html.unipa-ext-active #unipa-official-theme-settings .unipa-official-slider__val
   font-variant-numeric: tabular-nums !important;
 }
 
+/* ローカル下書き復元バー (autosave.js) */
+html.unipa-ext-active #unipa-local-draft-bar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 8px 12px !important;
+  margin: 0 0 10px !important;
+  padding: 9px 12px !important;
+  border: 1px solid var(--unipa-primary) !important;
+  border-radius: 0 !important;
+  background: var(--unipa-primary-soft) !important;
+  color: var(--unipa-text) !important;
+  font-size: 13px !important;
+}
+
+html.unipa-ext-active #unipa-local-draft-bar .unipa-local-draft-bar__actions {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+html.unipa-ext-active #unipa-local-draft-bar .unipa-local-draft-bar__btn {
+  padding: 4px 10px !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+  border-radius: 0 !important;
+  background: var(--unipa-surface) !important;
+  color: var(--unipa-text) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+}
+
+html.unipa-ext-active #unipa-local-draft-bar .unipa-local-draft-bar__btn.is-primary {
+  border-color: var(--unipa-primary) !important;
+  background: var(--unipa-primary) !important;
+  color: var(--unipa-on-primary) !important;
+}
+
+/* 公式「学生時間割表」のクラスプロファイル直行ボタン */
+html.unipa-ext-active .unipa-tt-cp-jump {
+  display: inline-flex !important;
+  align-items: center !important;
+  margin-top: 4px !important;
+  padding: 2px 7px !important;
+  border: 1px solid var(--unipa-primary) !important;
+  border-radius: 0 !important;
+  background: var(--unipa-surface) !important;
+  color: var(--unipa-primary) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1.4 !important;
+  cursor: pointer !important;
+}
+
+html.unipa-ext-active .unipa-tt-cp-jump:hover {
+  background: var(--unipa-primary) !important;
+  color: var(--unipa-on-primary) !important;
+}
+
+/* ノートPC 2分割画面 (狭幅ウィンドウ <= 1024px) レスポンシブ対応 */
+@media (max-width: 1024px) {
+  html.unipa-ext-active,
+  html.unipa-ext-active body {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow-x: clip !important;
+  }
+
+  html.unipa-ext-active :is(#wrap, #mainWrap, #mainWrapTop, #mainWrapBottom, #mainWrapBottomPortal, #mainMenu, #portalSupport, #portalCont) {
+    width: auto !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  html.unipa-ext-active #mainMenu {
+    height: auto !important;
+    margin: 4px 8px 0 !important;
+  }
+
+  html.unipa-ext-active #menu .ui-menubar > .ui-menu-list {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    row-gap: 4px !important;
+  }
+
+  html.unipa-ext-active #headerForm > header {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    height: auto !important;
+    min-height: 54px !important;
+    padding: 4px 8px !important;
+    gap: 6px 10px !important;
+  }
+
+  html.unipa-ext-active #headerForm > header h1,
+  html.unipa-ext-active #headerForm > header > a:first-child {
+    position: static !important;
+    width: auto !important;
+    max-width: 240px !important;
+    height: auto !important;
+    flex: 0 1 auto !important;
+  }
+
+  html.unipa-ext-active #headerForm > header .loginInfo {
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    font-size: 12px !important;
+    flex: 1 1 160px !important;
+    min-width: 0 !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  html.unipa-ext-active #headerForm > header nav {
+    position: static !important;
+    right: auto !important;
+    top: auto !important;
+    margin-left: auto !important;
+  }
+
+  html.unipa-ext-active #mainWrapBottomPortal {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    padding: 0 10px !important;
+  }
+
+  html.unipa-ext-active :is(.portalMain, .portalSub, #funcLeftContent, #funcContent) {
+    float: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  html.unipa-ext-active #mainWrapBottomPortal > .portalMain {
+    order: 1 !important;
+  }
+
+  html.unipa-ext-active #mainWrapBottomPortal > .portalSub {
+    order: 2 !important;
+  }
+
+  html.unipa-ext-active #funcLeftContent {
+    max-height: 280px !important;
+    overflow-y: auto !important;
+    margin-bottom: 10px !important;
+    border: 1px solid var(--unipa-line) !important;
+  }
+
+  html.unipa-ext-active :is(.ui-datatable-tablewrapper, .zoneTimetable, #funcContent .ui-datatable) {
+    max-width: 100% !important;
+    overflow-x: auto !important;
+  }
+
+  html.unipa-ext-active #portalSupport .ui-tabs-nav {
+    display: flex !important;
+    flex-wrap: wrap !important;
+  }
+
+  html.unipa-ext-active #unipa-official-theme-settings .unipa-official-theme-th {
+    width: 120px !important;
+    min-width: 100px !important;
+    white-space: normal !important;
+  }
+}
+
 @media (max-width: 520px) {
   html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) ul.ui-datalist-data,
   html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList):not(:has(ul.ui-datalist-data)) {

@@ -31,6 +31,8 @@
     "customBgOverlayOpacity",
     "customBgBlur",
     "customBgPanelOpacity",
+    "customBgPositionX",
+    "customBgPositionY",
     "showTopMenuContainer",
     "topMenuRefineEnabled",
     "replaceHeaderLogoEnabled",
@@ -89,6 +91,12 @@
     }
     if (typeof raw.customBgPanelOpacity === "number" && Number.isFinite(raw.customBgPanelOpacity)) {
       out.customBgPanelOpacity = Math.min(100, Math.max(65, Math.round(raw.customBgPanelOpacity)));
+    }
+    if (typeof raw.customBgPositionX === "number" && Number.isFinite(raw.customBgPositionX)) {
+      out.customBgPositionX = Math.min(100, Math.max(0, Math.round(raw.customBgPositionX)));
+    }
+    if (typeof raw.customBgPositionY === "number" && Number.isFinite(raw.customBgPositionY)) {
+      out.customBgPositionY = Math.min(100, Math.max(0, Math.round(raw.customBgPositionY)));
     }
     if (typeof raw.portalLessonColumns === "number" && Number.isInteger(raw.portalLessonColumns) && raw.portalLessonColumns >= 1 && raw.portalLessonColumns <= 10) {
       out.portalLessonColumns = raw.portalLessonColumns;

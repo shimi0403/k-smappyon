@@ -787,6 +787,23 @@ body.is-full-page .data-actions { grid-template-columns: repeat(3, minmax(0, 1fr
   body.is-full-page .shell { width: min(100% - 24px, 760px); }
 }
 
+.license-panel { display: grid; gap: 8px; padding: 10px 12px 12px; }
+.license-status { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text); }
+.license-status.is-active { color: var(--success); }
+.license-input-row { display: flex; align-items: center; gap: 6px; }
+.license-input-row input[type="text"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+.license-note { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

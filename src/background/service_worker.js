@@ -1,4 +1,4 @@
-importScripts("../shared/constants.js", "../shared/storage.js", "../shared/utils.js");
+importScripts("../shared/constants.js", "../shared/storage.js", "../shared/utils.js", "../shared/license.js");
 
 const namespace = self.UnipaExt;
 const { storageKeys, defaults, messages, unipaHostnames } = namespace.constants;
@@ -106,6 +106,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === messages.materialDlClear) {
     clearMaterialDlExpect().then(() => sendResponse({ ok: true })).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
+  if (message.type === messages.licenseStatus) {
+    handleLicenseStatus().then(sendResponse).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+
+  if (message.type === messages.licenseVerify) {
+    handleLicenseVerify(message.key).then(sendResponse).catch(() => sendResponse({ ok: false, message: "認証処理でエラーが発生しました。" }));
+    return true;
+  }
+
+  if (message.type === messages.licenseDeactivate) {
+    handleLicenseDeactivate().then(sendResponse).catch(() => sendResponse({ ok: false }));
     return true;
   }
 
@@ -442,11 +457,59 @@ async function runKeepalive() {
   }
 }
 
+async function handleLicenseStatus() {
+  const license = namespace.license;
+  const key = storageKeys.licenseState || "ksmappyon.license.state";
+  const bag = await read(key);
+  const record = bag?.[key] || null;
+  return {
+    ok: true,
+    active: Boolean(license?.isProActive?.(record)),
+    provider: license?.DEFAULT_CONFIG?.provider || "unconfigured",
+    purchaseUrl: license?.DEFAULT_CONFIG?.purchaseUrl || "",
+    record: license?.sanitizePublicRecord?.(record) || { status: "inactive" }
+  };
+}
+
+async function handleLicenseVerify(rawKey) {
+  const license = namespace.license;
+  const keyName = storageKeys.licenseState || "ksmappyon.license.state";
+  if (!license) return { ok: false, message: "ライセンスモジュールが読み込まれていません。" };
+  const result = await license.verifyLicenseRemote(rawKey);
+  if (result.ok && result.record) {
+    await write({ [keyName]: result.record });
+    return {
+      ok: true,
+      active: true,
+      record: license.sanitizePublicRecord(result.record),
+      message: "ライセンスを認証しました。"
+    };
+  }
+  return {
+    ok: false,
+    unconfigured: Boolean(result.unconfigured),
+    message: result.message || "ライセンス認証に失敗しました。"
+  };
+}
+
+async function handleLicenseDeactivate() {
+  const license = namespace.license;
+  const keyName = storageKeys.licenseState || "ksmappyon.license.state";
+  const bag = await read(keyName);
+  const record = bag?.[keyName] || null;
+  await license?.deactivateLicenseRemote?.(record);
+  await remove(keyName);
+  return { ok: true, active: false, record: license?.sanitizePublicRecord?.(null) };
+}
+
 namespace.serviceWorkerHelpers = {
   isLoginEntryUrl,
   isKnownLoggedInUrl,
   isLoginUrl,
   closeStaleLoginTabs,
   decideAutomaticUpdateGuide,
-  handlePageSeen
+  handlePageSeen,
+  handleLicenseStatus,
+  handleLicenseVerify,
+  handleLicenseDeactivate
 };

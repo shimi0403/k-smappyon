@@ -900,8 +900,9 @@
   }
 
   function observeDocument() {
-    if (!observer || !document.documentElement) return;
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    const watchRoot = namespace.utils?.getObserveBodyRoot?.() || document.documentElement;
+    if (!observer || !watchRoot) return;
+    observer.observe(watchRoot, { childList: true, subtree: true });
   }
 
   function withPausedObserver(fn) {

@@ -290,6 +290,8 @@ function loadPageEnhancerHelpers() {
     }
   });
   sandbox.globalThis = sandbox;
+  const loginHelperPath = path.join(root, "src/content/login_session_helper.js");
+  vm.runInContext(fs.readFileSync(loginHelperPath, "utf8"), sandbox, { filename: loginHelperPath });
   const enhancerPath = path.join(root, "src/content/page_enhancer.js");
   vm.runInContext(fs.readFileSync(enhancerPath, "utf8"), sandbox, { filename: enhancerPath });
   return sandbox.UnipaExt.pageEnhancer;

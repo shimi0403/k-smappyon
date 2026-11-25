@@ -58,9 +58,10 @@
 
   function scheduleScan(mutations) {
     if (Array.isArray(mutations)) {
+      if (namespace.utils?.isExtensionMutationOnly?.(mutations)) return;
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes || []) {
-          if (node.nodeType === 1) pendingRoots.add(node);
+          if (node.nodeType === 1 && !namespace.utils?.isExtensionNode?.(node)) pendingRoots.add(node);
         }
       }
       if (!pendingRoots.size) return;
@@ -76,8 +77,10 @@
     enabled = true;
     scanAndApplyBlank();
     if (observer) return;
+    const watchRoot = namespace.utils?.getObserveBodyRoot?.() || document.documentElement;
+    if (!watchRoot) return;
     observer = new MutationObserver(scheduleScan);
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    observer.observe(watchRoot, { childList: true, subtree: true });
   }
 
   function stop() {

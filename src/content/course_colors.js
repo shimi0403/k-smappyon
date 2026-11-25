@@ -76,11 +76,13 @@
     if (element.dataset) delete element.dataset.courseName;
   }
 
-  function applyCourseColor(element, name) {
+  function applyCourseColor(element, name, options = {}) {
     if (!element || !name) return false;
     const palette = colorForCourse(name);
-    const row = element.tagName === "TR";
-    element.classList.add(row ? "unipa-course-colored--row" : "unipa-course-colored");
+    const cls = options?.variant === "cell" || element.tagName === "TD"
+      ? "unipa-course-colored--cell"
+      : (element.tagName === "TR" ? "unipa-course-colored--row" : "unipa-course-colored");
+    element.classList.add(cls);
     element.style.setProperty("--unipa-course-border", palette.border);
     element.style.setProperty("--unipa-course-soft", palette.soft);
     element.style.setProperty("--unipa-course-text", palette.text);

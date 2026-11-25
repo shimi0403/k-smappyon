@@ -1167,3 +1167,52 @@ html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-them
   background-color: var(--unipa-surface-soft) !important;
   color: var(--unipa-text) !important;
 }
+
+/* ---- 35. 全サブ画面横断補完 (Datepicker / Autocomplete / テスト受験 / 成績・シラバス・ダイアログ) ---- */
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) :is(
+  .ui-datepicker,
+  .ui-autocomplete-panel,
+  .ui-selectcheckboxmenu-panel,
+  .quePanel,
+  .queContentPanel,
+  .queSelPanel,
+  .sskTable,
+  .spf00701Table,
+  .dialogAlt,
+  .rx-dialog
+) {
+  background-color: var(--unipa-surface-raised) !important;
+  border-color: var(--unipa-line) !important;
+  color: var(--unipa-text) !important;
+}
+
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) :is(
+  .ui-datepicker-header,
+  .ui-datepicker-buttonpane,
+  .ui-selectcheckboxmenu-header,
+  .singleTableTitle,
+  .queKbnPanel,
+  .testTimeDisp
+) {
+  background-color: var(--unipa-surface-soft) !important;
+  border-color: var(--unipa-line) !important;
+  color: var(--unipa-text) !important;
+}
+
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) :is(
+  .ui-datepicker-calendar td a,
+  .ui-autocomplete-item,
+  .dialogMessageMain,
+  .dialogMessageSub,
+  .quePanel label,
+  .queContentPanel,
+  .queSelPanel
+) {
+  color: var(--unipa-text) !important;
+}
+
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-datepicker-calendar td a.ui-state-active,
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-autocomplete-item.ui-state-highlight {
+  background-color: var(--unipa-primary) !important;
+  color: var(--unipa-on-primary) !important;
+}
