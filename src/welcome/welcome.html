@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>k-smappyonへようこそ！</title>
+  <link rel="stylesheet" href="welcome.css">
+</head>
+<body>
+  <main class="welcome-shell">
+    <header class="welcome-header">
+      <img src="../../icons/active/icon-128.png" alt="" width="88" height="88">
+      <div>
+        <p class="eyebrow" id="welcomeEyebrow">はじめまして</p>
+        <h1 id="welcomeTitle">k-smappyonへようこそ</h1>
+        <p id="welcomeLead">K-SMAPYⅡを読みやすく整え、学習情報を確認しやすくする非公式拡張機能です。</p>
+      </div>
+    </header>
+
+    <section id="setupContent" class="welcome-card setup-card" hidden>
+      <nav aria-label="初期設定のステップ" class="setup-steps" id="setupStepIndicators">
+        <span class="setup-step-pill is-active" data-step-indicator="1">1. 使い方をえらぶ</span>
+        <span class="setup-step-pill" data-step-indicator="2">2. 見た目と自動動作</span>
+        <span class="setup-step-pill" data-step-indicator="3">3. はじめる</span>
+      </nav>
+
+      <div class="setup-step" id="setupStep1">
+        <div class="preset-list" id="presetCardList" role="radiogroup" aria-label="使い方プリセット"></div>
+        <div class="final-actions">
+          <button id="setupNextToStep2Button" class="primary-button" type="button">次へ：見た目と自動動作を確認</button>
+          <button id="setupQuickCompleteButton" class="secondary-button" type="button">この内容で始める</button>
+        </div>
+      </div>
+
+      <div class="setup-step" id="setupStep2" hidden>
+        <h2>テーマの色と自動動作の確認</h2>
+        <p class="setup-note">自動ログインや回答タイマー停止などの自動操作は標準ではOFFです（クラスプロファイル自動展開は標準ON）。必要なものだけ切り替えられます。</p>
+        <div class="setup-options">
+          <label class="setup-field">
+            <span><strong>テーマの色</strong><small>拡張機能とK-SMAPYⅡ全体の配色（ライト／ダーク）を選べます</small></span>
+            <select id="setupThemeMode">
+              <option value="system">OSの設定に合わせる（推奨）</option>
+              <option value="light">ライト</option>
+              <option value="dark">ダーク</option>
+            </select>
+          </label>
+          <label class="setup-toggle">
+            <span><strong>クラスプロファイル自動展開</strong><small>科目画面で当日・全曜日のパネルを自動で開きます</small></span>
+            <input id="setupAutoExpand" type="checkbox">
+          </label>
+          <label class="setup-toggle">
+            <span><strong>自動ログインボタン押下</strong><small>ログイン画面で自動的にサインインボタンへ進みます</small></span>
+            <input id="setupAutoLogin" type="checkbox">
+          </label>
+          <label class="setup-toggle">
+            <span><strong>回答タイマーの停止</strong><small>アンケートやテストの自動提出タイマーを止めます</small></span>
+            <input id="setupStopTimer" type="checkbox">
+          </label>
+        </div>
+        <div class="final-actions">
+          <button id="setupBackToStep1Button" class="secondary-button" type="button">戻る</button>
+          <button id="setupSaveAndNextButton" class="primary-button" type="button">保存して完了へ</button>
+        </div>
+      </div>
+
+      <div class="setup-step" id="setupStep3" hidden>
+        <h2>準備ができました！</h2>
+        <p class="setup-summary" id="setupSavedSummary"></p>
+        <div class="setup-done-hints">
+          <p>実際のK-SMAPYⅡを開くと、ポータル画面上で<strong>1画面1ポイントの初回ツアー</strong>も確認できます。</p>
+          <p>設定はいつでも画面右上の設定アイコン（pyon）または拡張機能アイコンから変更できます。</p>
+        </div>
+        <div class="final-actions">
+          <button id="setupOpenPortalTourButton" class="primary-button" type="button">K-SMAPYⅡを開いてツアーを始める</button>
+          <button id="setupOpenFullSettingsButton" class="secondary-button" type="button">全画面設定を開く</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="updateContent" class="welcome-card update-card" hidden>
+      <p class="version-line"><span id="previousVersion"></span><span aria-hidden="true">→</span><strong id="currentVersion"></strong></p>
+      <h2>今回の主な変更</h2>
+      <p class="release-message">k-smappyon 2.4 を公開しました！<br>ポータル重要タブ・学習ダッシュボードの大幅刷新、カスタム配色・背景画像カスタマイズ、設定画面の全面整理に加え、収集精度・安定性の不具合を多数修正しました。</p>
+      <h3>新機能</h3>
+      <ul id="releaseFeatures" class="release-notes">
+        <li><strong>重要タブの直行ショートカット</strong>：ポータル重要タブ列の右側に「掲示」「クラスプロファイル」「アンケート」へ直接移動できるボタンを追加</li>
+        <li><strong>重要タブへの未対応集約と拡張タブ</strong>：未提出課題・未回答アンケート・未受験テストを重要タブ最上部へ統合表示し、専用アイコン付きの「テスト」「提出・回答済み」「非表示」タブを追加（未提出への戻し・個別復元対応）</li>
+        <li><strong>日表示・掲示の個別非表示と元に戻すトースト</strong>：重要タブの掲示行に加え、日表示の終日予定（リンク有無とも）や授業カード内掲示にも非表示ボタンを追加し、右下の「元に戻す」トーストで即時復元可能に</li>
+        <li><strong>時間別授業のボックス表示と補助機能</strong>：時間割のマルチカラム表示（1〜10列・列数に応じた自動密度調整）、曜日見出しの件数バッジ、授業名・教員名コピー補助ボタン、授業カード内ボタンのアイコン化を追加</li>
+        <li><strong>ホーム日付横の件数バッジと月表示タブ切替</strong>：ホーム日付の凹凸影を除去して右横に未提出・未回答・未受験の件数バッジを配置し、スケジュールの「月」表示タブの表示切替を追加</li>
+        <li><strong>学習ダッシュボードの刷新と未受験テスト統合</strong>：2カラム均等グリッド・角丸なしのフラット枠へ刷新し、未受験テストの自動収集・統合表示、緊急フィルタ（48時間以内等）、セクション開閉記憶、カード上の直行・完了・非表示操作を追加</li>
+        <li><strong>複数ページの自動巡回走査</strong>：課題・テスト・アンケート一覧が複数ページにわたる場合、次ページを自動巡回して全ページ分の項目を統合保持する機能を追加</li>
+        <li><strong>クラスプロファイル強化とWeb Learningカード化</strong>：左パネルの曜日一括即時展開・選択中科目の即時ハイライト・文字サイズ調整（12〜22px）・空曜日自動非表示・時限／VODバッジ整形と、Web Learningボタン群の3カラムカード化を追加</li>
+        <li><strong>課題詳細コピーと授業資料の自動整理DL</strong>：課題提出画面の課題名・期限・本文・添付ファイル名・文字数制限のワンクリックコピーと、授業資料一括DL時のフォルダ自動振り分け（科目別リネーム保存）・DL済み履歴バッジを追加</li>
+        <li><strong>上部メニューの改善とクイック直行ボタン</strong>：上部メニューの重複見出しを省いた縦リスト整形・ホバー展開改善と、時間割・成績・出欠・シラバスへのクイック直行ボタンを追加</li>
+        <li><strong>カスタムカラーテーマ（5プリセット＋4色設定）</strong>：抹茶・桜・ネイビー・モノクロ・ミッドナイトの5プリセットと背景・パネル・文字・アクセントの4色自由配色を追加</li>
+        <li><strong>カスタム背景画像・パネル半透明化・自動配色</strong>：端末内保存の背景画像設定、暗さ・ぼかし・パネル不透明度調整、画像の色味からの自動テーマ配色生成を追加（課題提出・アンケート回答画面含む）</li>
+        <li><strong>公式「テーマ設定」タブへの統合と等幅フォント独立化</strong>：K-SMAPY公式設定の「テーマ設定」タブ内にテーマ・カスタムカラー・背景画像・科目色分け設定を統合し、等幅フォントを独立トグル化</li>
+        <li><strong>キーボードショートカット</strong>：g h（ホーム）、g p（クラスプロファイル）、/（検索・フィルタへフォーカス）を追加（入力欄フォーカス中は誤動作を防止）</li>
+        <li><strong>ログイン救済とタイムアウト自動復帰</strong>：ログイン直後の真っ白画面フリーズ救済、別タブでログイン完了時の古いログインタブ自動閉鎖、タイムアウト画面からの自動ログイン画面復帰を追加</li>
+        <li><strong>停止画面の起案メモと回答タイマー・文字数カウンター強化</strong>：深夜メンテナンス画面で保存済み課題内容・添付情報・文字数を確認しながら下書きできるUIへ強化し、回答タイマーの自動提出処理中和と文字数カウンターの制限警告表示を追加</li>
+        <li><strong>初回3ステップ設定・初回ツアー・設定画面の操作性向上</strong>：3つの使い方（「見た目だけ」「課題・締切をまとめる」「全部使う」）から選ぶ初回3ステップ設定、ポータル上の1画面1ポイント初回ツアー、既存ユーザー向け移行案内、設定検索・ON件数表示・下部保存バー＆元に戻す（Undo）・ストレージ使用量メーターを追加</li>
+        <li><strong>バックアップ対象の拡充</strong>：設定・データのバックアップ／復元に非表示項目やカスタム背景画像を含めるよう拡充</li>
+      </ul>
+      <h3>修正・改善</h3>
+      <ul id="releaseFixes" class="release-notes">
+        <li><strong>設定画面の3タブ再編・テーマ統合・表示トグル統一</strong>：設定を3タブ（基本／授業・入力／公式UI・管理）へ整理し、テーマの色（ダークモード）・科目色分け・カスタムカラー・背景画像を1セクションへ統合。表示・非表示トグルの表記と向きをすべて「〜を表示（ON=表示）」に統一</li>
+        <li><strong>不要機能の撤去とフラットUI一本化による軽量化</strong>：ポータル整理モード、常時表示のメンテナンス予告バナー、提出前チェックパネル、旧時間割・成績出力ツール、ダッシュボード内の旧お知らせ・学内リンク・学習状況セクション、UI倍率ズーム、曜日別自動展開トグル、重複スクリプトや未使用スタイルを撤去しフラットUIへ一本化</li>
+        <li><strong>課題・アンケート・テストの収集・完了判定バグを修正</strong>：「回答中」アンケートの回答済み誤判定、タイトル内語句や「一時保存／下書き」メッセージによる提出済み誤判定、受付開始前課題の未提出混入、別科目の同名アンケート消失、表記揺れ重複や古い期限未定ゴースト課題の残存、提出済みから「未提出に戻す」際のデータ消失、回次ハイフンや点数表記の日付誤認を修正</li>
+        <li><strong>課題提出・アンケート回答画面の背景半透明化と公式アイコン保護</strong>：課題提出・アンケート回答画面の二重塗りを解消して均一に半透明化し、画面内の部分更新（Ajax遷移）後も背景レイヤーが消えず即時復元されるよう修正。カスタム背景使用時の公式アイコンや等幅フォント有効時のアイコン文字化けも保護</li>
+        <li><strong>拡張機能OFF時の完全復元と誤動作防止</strong>：拡張機能をOFFにした際、追加したタブ・直行ボタン・背景レイヤー・科目カラー・属性が残らずエラーなしで元の公式画面へ戻るよう修正（古いログインタブ自動閉鎖等の動作抑止も含む）</li>
+        <li><strong>回答タイマー・自動保存・シラバス検索・復元検証の安定化</strong>：回答タイマー再開時の停止不具合や画面遷移後の残存チップ、下書き自動保存のダイアログ競合、シラバス検索の先頭列判定・連続展開時の競合、エラー画面の誤検知・ログイン遷移誤判定、フォーム送信時のViewState同期やバックアップ復元時の安全検証（サイズ上限・空データ拒否等）を改善</li>
+      </ul>
+      <div class="final-actions">
+        <button id="openSettingsAfterUpdateButton" class="primary-button" type="button">全画面設定を確認</button>
+        <button id="closeUpdateButton" class="secondary-button" type="button">閉じる</button>
+      </div>
+    </section>
+
+    <p class="disclaimer">k-smappyonは國學院大學およびK-SMAPYⅡの公式・公認拡張機能ではありません。</p>
+  </main>
+  <script src="../shared/constants.js"></script>
+  <script src="../shared/utils.js"></script>
+  <script src="../shared/storage.js"></script>
+  <script src="../shared/theme_utils.js"></script>
+<script src="welcome.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+# K-SMAPYII source reference (large + private data, do not commit)
+資料/
+*.har
+
+# abolished userscript bundle / local archives
+k-smappyon-userscript.zip
+k-smappyon.zip
+
+# logs / secrets / local env
+*.log
+*.pem
+*.key
+.env
+.env.*
+
+# local workspace scratch / duplicate root images
+/upLogo.png
+/k-smappyonlogo.png
+/k-smappyonlogo_off.png
+
+# local AI agent settings & third-party skills
+.claude/
+.opencode/
+
+# OS / editor
+Thumbs.db
+.DS_Store
+
+# playwright e2e ( local deps + automation profile session )
+node_modules/
+.pw-profile/
+
+# distribution package (build artifact)
+dist/
+
+# recon 記録 (機能機密を含むため生データはコミットしない。README/サマリのみ追跡)
+docs/recon/*
+!docs/recon/README.md
+!docs/recon/summary.md
+
+# superpowers scratch workspace
+.superpowers/

@@ -1,0 +1,3284 @@
+/* k-smappyon: original site appearance + hide features + extension components.
+   Visual restyling of native elements was removed; only hiding, layout guards
+   for hidden states, and extension-owned UI remain. */
+:root {
+  --unipa-surface: #f2f5fa;
+  --unipa-surface-soft: #e6ebf4;
+  --unipa-surface-raised: #fdfbff;
+  --unipa-text: #181b20;
+  --unipa-text-muted: #434854;
+  --unipa-line: #bec6d6;
+  --unipa-line-strong: #646b79;
+  --unipa-primary: #29537e;
+  --unipa-on-primary: #fdfbff;
+  --unipa-primary-soft: #d3e4ff;
+  --unipa-on-primary-soft: #001c38;
+  --unipa-success: #166e34;
+  --unipa-success-soft: #c6eed1;
+  --unipa-on-success-soft: #0a3818;
+  --unipa-warning: #7a5717;
+  --unipa-warning-soft: #fff0c7;
+  --unipa-on-warning-soft: #4a3204;
+  --unipa-danger: #b3261e;
+  --unipa-danger-soft: #f9dedc;
+  --unipa-on-danger-soft: #410e0b;
+  --unipa-info: #29537e;
+  --unipa-info-soft: #d3e4ff;
+  --unipa-state-hover: rgba(41, 83, 126, 0.08);
+  --unipa-accent: #c0a27c;
+  --unipa-on-accent: #1a1c1e;
+  --unipa-inverse-bg: #333333;
+  --unipa-inverse-text: #fdfbff;
+  --unipa-shadow-sm: none;
+  --unipa-shadow-md: none;
+  --unipa-content-width: 1440px;
+  color-scheme: light;
+}
+/* 自動更新中はUI倍率のzoomを無効化する (適用中のグワつき防止)。!importantでinline指定に勝つ。 */
+html[data-unipa-wizard-active="true"] {
+  zoom: 1 !important;
+}
+
+html.unipa-ext-active :focus-visible {
+  outline: 3px solid var(--unipa-focus-ring, var(--unipa-primary)) !important;
+  outline-offset: 2px !important;
+}
+
+html.unipa-ext-active input[type="hidden"] {
+  display: none !important;
+}
+
+/* Keep the top menu above extension content (dashboard) so its dropdowns stay clickable. */
+html.unipa-ext-active #mainMenu {
+  position: relative !important;
+  z-index: 950 !important;
+}
+html.unipa-ext-active nav#mainMenu.isFixed {
+  position: static !important;
+  left: auto !important;
+  top: auto !important;
+}
+
+html.unipa-ext-active #mainWrapBottom {
+  min-height: 0 !important;
+}
+/* Squared UI: extension components use square corners. */
+html.unipa-ext-active .unipa-dashboard,
+html.unipa-ext-active .unipa-dashboard *,
+html.unipa-ext-active .unipa-update-wizard,
+html.unipa-ext-active .unipa-update-wizard *,
+html.unipa-ext-active .unipa-questionnaire-counter,
+html.unipa-ext-active .unipa-questionnaire-counter-summary,
+html.unipa-ext-active .unipa-navigation-status,
+html.unipa-ext-active [data-unipa-extension="true"],
+html.unipa-ext-active [data-unipa-extension="true"] *,
+html.unipa-ext-active .unipa-course-colored::before {
+  border-radius: 0 !important;
+}
+
+html.unipa-ext-active .unipa-dashboard {
+  position: relative;
+  width: min(100%, var(--unipa-content-width));
+  margin: 10px auto 16px;
+  margin-inline: auto !important;
+  justify-self: center !important;
+  align-self: start !important;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "header" "nav" "content";
+  overflow: hidden;
+  border: 1px solid var(--unipa-line);
+  background: var(--unipa-surface);
+  box-shadow: var(--unipa-shadow-md);
+  box-sizing: border-box;
+}
+
+html.unipa-ext-active .unipa-portal-main-flattened {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+html.unipa-ext-active .unipa-dashboard__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--unipa-line);
+  background: var(--unipa-surface-soft);
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active .unipa-dashboard__header .unipa-dashboard__title h2 {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  text-decoration: none !important;
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active .unipa-dashboard__header .unipa-dashboard__title p {
+  color: var(--unipa-text-muted);
+}
+
+html.unipa-ext-active .unipa-dashboard__title {
+  min-width: 0;
+}
+
+html.unipa-ext-active .unipa-dashboard__title h2 {
+  margin-top: 0;
+  font-size: clamp(16px, 1.6vw, 18px);
+}
+
+html.unipa-ext-active .unipa-dashboard__title p {
+  margin: 2px 0 0;
+  color: var(--unipa-text-muted);
+  font-size: 12px;
+}
+
+html.unipa-ext-active .unipa-dashboard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+html.unipa-ext-active .unipa-button,
+html.unipa-ext-active .unipa-text-button,
+html.unipa-ext-active .unipa-tab {
+  appearance: none;
+  min-height: 30px;
+  border: 1px solid var(--unipa-line) !important;
+  background: var(--unipa-surface-soft) !important;
+  color: var(--unipa-text) !important;
+  box-shadow: none !important;
+  font-weight: bold !important;
+}
+
+html.unipa-ext-active .unipa-button:hover {
+  background: var(--unipa-state-hover) !important;
+}
+
+html.unipa-ext-active .unipa-button.is-primary {
+  border-color: var(--unipa-primary) !important;
+  background: var(--unipa-primary) !important;
+  color: var(--unipa-on-primary) !important;
+}
+
+html.unipa-ext-active .unipa-button.is-primary:hover {
+  background: color-mix(in srgb, var(--unipa-primary) 88%, var(--unipa-on-primary)) !important;
+}
+
+html.unipa-ext-active .unipa-button.is-task-search-cta {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  min-height: 36px !important;
+  padding: 6px 16px !important;
+  font-size: 13.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.02em;
+}
+
+html.unipa-ext-active .unipa-button.is-task-search-cta svg {
+  flex: 0 0 auto;
+}
+
+html.unipa-ext-active .unipa-text-button {
+  min-height: 32px;
+  padding: 5px 8px !important;
+  border-color: transparent !important;
+  background: transparent !important;
+  color: var(--unipa-primary) !important;
+}
+
+html.unipa-ext-active .unipa-text-button:hover {
+  background: var(--unipa-primary-soft) !important;
+}
+
+html.unipa-ext-active .unipa-dashboard__header { grid-area: header; min-width: 0; }
+html.unipa-ext-active .unipa-dashboard__tabs { grid-area: nav; min-width: 0; }
+html.unipa-ext-active .unipa-dashboard__content { grid-area: content; min-width: 0; }
+
+html.unipa-ext-active .unipa-dashboard__tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  overflow-x: auto;
+  overflow-y: visible;
+  border-top: 0;
+  border-bottom: 1px solid var(--unipa-line);
+  background: var(--unipa-surface);
+}
+
+html.unipa-ext-active .unipa-tab {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 5px 12px !important;
+  border: 1px solid var(--unipa-line) !important;
+  background: var(--unipa-surface-soft) !important;
+  color: var(--unipa-text) !important;
+}
+
+html.unipa-ext-active .unipa-tab:hover {
+  background: var(--unipa-state-hover) !important;
+}
+
+html.unipa-ext-active .unipa-tab.is-active {
+  background: var(--unipa-primary-soft) !important;
+  color: var(--unipa-on-primary-soft) !important;
+  box-shadow: inset 0 -2px 0 var(--unipa-primary) !important;
+}
+
+html.unipa-ext-active .unipa-dashboard__content {
+  padding: 8px 10px;
+}
+
+html.unipa-ext-active .unipa-dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px;
+}
+
+/* 概要欄は2x2均等配置のため結合しない */
+
+html.unipa-ext-active .unipa-dashboard-section {
+  min-width: 0;
+  padding: 0;
+  border: 0 !important;
+  background: transparent;
+}
+
+html.unipa-ext-active .unipa-dashboard-section.is-full {
+  width: 100%;
+}
+
+html.unipa-ext-active .unipa-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+html.unipa-ext-active .unipa-section-heading h3 {
+  font-size: 13px;
+}
+
+html.unipa-ext-active .unipa-card-list {
+  display: grid;
+  gap: 6px;
+}
+
+html.unipa-ext-active .unipa-task-card,
+html.unipa-ext-active .unipa-row-card {
+  position: relative;
+  min-width: 0;
+  padding: 10px 12px;
+  overflow: hidden;
+  border: 1px solid var(--unipa-line);
+  border-radius: 0;
+  background: var(--unipa-surface-raised);
+}
+
+html.unipa-ext-active .unipa-task-card[role="button"],
+html.unipa-ext-active .unipa-row-card[role="button"] {
+  cursor: pointer;
+}
+
+html.unipa-ext-active .unipa-task-card[role="button"]:hover,
+html.unipa-ext-active .unipa-row-card[role="button"]:hover {
+  border-color: var(--unipa-primary);
+  background: var(--unipa-state-hover);
+}
+
+html.unipa-ext-active .unipa-task-card.tone-success,
+html.unipa-ext-active .unipa-row-card.tone-success {
+  border-color: color-mix(in srgb, var(--unipa-success) 42%, var(--unipa-line));
+  background: var(--unipa-success-soft);
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active .unipa-task-card.tone-danger,
+html.unipa-ext-active .unipa-row-card.tone-danger {
+  border-color: color-mix(in srgb, var(--unipa-danger) 40%, var(--unipa-line));
+  background: color-mix(in srgb, var(--unipa-danger-soft) 32%, var(--unipa-surface-raised));
+}
+
+html.unipa-ext-active .unipa-task-card.tone-warning,
+html.unipa-ext-active .unipa-row-card.tone-warning {
+  border-color: color-mix(in srgb, var(--unipa-warning) 36%, var(--unipa-line));
+  background: var(--unipa-surface-raised);
+}
+
+html.unipa-ext-active .unipa-task-card.tone-info,
+html.unipa-ext-active .unipa-row-card.tone-info {
+  border-color: color-mix(in srgb, var(--unipa-primary) 34%, var(--unipa-line));
+  background: var(--unipa-surface-raised);
+}
+
+html.unipa-ext-active .unipa-task-card.tone-neutral,
+html.unipa-ext-active .unipa-row-card.tone-neutral { border-color: var(--unipa-line-strong); }
+
+html.unipa-ext-active .unipa-task-card__lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+html.unipa-ext-active .unipa-row-card__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+html.unipa-ext-active .unipa-row-card__course {
+  margin: 2px 0;
+  color: var(--unipa-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+html.unipa-ext-active .unipa-navigation-status.is-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+html.unipa-ext-active .unipa-task-card__top,
+html.unipa-ext-active .unipa-row-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+html.unipa-ext-active .unipa-task-card__title,
+html.unipa-ext-active .unipa-row-card h4 {
+  margin-top: 4px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+html.unipa-ext-active .unipa-task-card__meta,
+html.unipa-ext-active .unipa-row-card p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 4px 0 0;
+  color: var(--unipa-text-muted);
+  font-size: 12px;
+}
+
+html.unipa-ext-active .unipa-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+html.unipa-ext-active .unipa-badge,
+html.unipa-ext-active .unipa-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 8px;
+  border: 1px solid var(--unipa-line);
+  border-radius: 0;
+  background: var(--unipa-surface-soft);
+  color: var(--unipa-text);
+  font-size: 11px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+html.unipa-ext-active .unipa-badge.is-danger,
+html.unipa-ext-active .unipa-status.is-danger {
+  background: var(--unipa-danger-soft);
+  color: var(--unipa-on-danger-soft, var(--unipa-danger));
+  border-color: color-mix(in srgb, currentColor 28%, var(--unipa-line));
+}
+
+html.unipa-ext-active .unipa-badge.is-warning,
+html.unipa-ext-active .unipa-status.is-warning {
+  background: var(--unipa-warning-soft);
+  color: var(--unipa-on-warning-soft, var(--unipa-warning));
+  border-color: color-mix(in srgb, currentColor 28%, var(--unipa-line));
+}
+
+html.unipa-ext-active .unipa-badge.is-info,
+html.unipa-ext-active .unipa-status.is-info {
+  background: var(--unipa-info-soft);
+  color: var(--unipa-on-primary-soft, var(--unipa-info));
+  border-color: color-mix(in srgb, currentColor 28%, var(--unipa-line));
+}
+
+html.unipa-ext-active .unipa-status.is-success {
+  background: var(--unipa-success-soft);
+  color: var(--unipa-on-success-soft, var(--unipa-success));
+  border-color: color-mix(in srgb, currentColor 28%, var(--unipa-line));
+}
+
+html.unipa-ext-active .unipa-status.is-neutral { background: var(--unipa-surface-soft); color: var(--unipa-text-muted); }
+
+html.unipa-ext-active .unipa-accordion-section.is-alert > .unipa-accordion-summary .unipa-accordion-count {
+  background: var(--unipa-danger-soft);
+  color: var(--unipa-on-danger-soft, var(--unipa-danger));
+}
+
+html.unipa-ext-active .unipa-accordion-section.is-warning > .unipa-accordion-summary .unipa-accordion-count {
+  background: var(--unipa-warning-soft);
+  color: var(--unipa-on-warning-soft, var(--unipa-warning));
+}
+
+html.unipa-ext-active .unipa-accordion-section.is-info > .unipa-accordion-summary .unipa-accordion-count {
+  background: var(--unipa-primary-soft);
+  color: var(--unipa-on-primary-soft, var(--unipa-primary));
+}
+
+html.unipa-ext-active .unipa-dashboard,
+html.unipa-ext-active .unipa-dashboard__tabs,
+html.unipa-ext-active .unipa-dashboard__content {
+  background: var(--unipa-surface);
+}
+
+html.unipa-ext-active .unipa-row-card__body {
+  min-width: 0;
+}
+
+html.unipa-ext-active .unipa-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 10px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0;
+  background: var(--unipa-surface-soft);
+  color: var(--unipa-text-muted);
+  text-align: center;
+}
+
+html.unipa-ext-active .unipa-empty strong {
+  color: var(--unipa-text);
+  font-size: 13px;
+}
+
+html.unipa-ext-active .unipa-empty p {
+  margin: 0;
+  font-size: 12px;
+}
+
+@media (max-width: 1080px) {
+html.unipa-ext-active .unipa-dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+html.unipa-ext-active .unipa-dashboard-grid > .unipa-dashboard-section:first-child {
+    grid-row: auto;
+  }
+}
+
+@media (max-width: 760px) {
+html.unipa-ext-active #menu,
+  html.unipa-ext-active #mainWrapTop,
+  html.unipa-ext-active #mainWrapBottom,
+  html.unipa-ext-active .footerArea,
+  html.unipa-ext-active .unipa-dashboard {
+    width: min(calc(100% - 20px), var(--unipa-content-width)) !important;
+  }
+html.unipa-ext-active .unipa-dashboard__header {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 12px;
+  }
+html.unipa-ext-active .unipa-dashboard__actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+html.unipa-ext-active .unipa-dashboard__actions .unipa-button {
+    flex: 1 1 140px;
+  }
+  html.unipa-ext-active .unipa-dashboard__content {
+    padding: 8px;
+  }
+html.unipa-ext-active .unipa-row-card {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 460px) {
+  html.unipa-ext-active .unipa-dashboard-section {
+    padding: 8px;
+  }
+html.unipa-ext-active .unipa-task-card__top {
+    align-items: flex-start;
+  }
+}
+
+html.unipa-ext-active .unipa-navigation-status {
+  position: absolute;
+  z-index: 5;
+  top: 14px;
+  left: 50%;
+  max-width: min(520px, calc(100% - 28px));
+  padding: 9px 13px;
+  border: 1px solid var(--unipa-line);
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-text);
+  box-shadow: var(--unipa-shadow-md);
+  font-size: 12px;
+  font-weight: 750;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+html.unipa-ext-active .unipa-navigation-status.is-success {
+  border-color: color-mix(in srgb, var(--unipa-success) 38%, var(--unipa-line));
+  background: var(--unipa-success-soft);
+  color: var(--unipa-success);
+}
+
+html.unipa-ext-active .unipa-navigation-status.is-error {
+  border-color: color-mix(in srgb, var(--unipa-danger) 38%, var(--unipa-line));
+  background: var(--unipa-danger-soft);
+  color: var(--unipa-danger);
+}
+
+html.unipa-ext-active button.dispNone,
+html.unipa-ext-active input.dispNone,
+html.unipa-ext-active a.dispNone,
+html.unipa-ext-active .ui-button.dispNone,
+html.unipa-ext-active .ui-menu-child.ui-helper-hidden {
+  display: none;
+}
+
+html.unipa-ext-active .ui-tabs .ui-tabs-panels {
+  padding: 0 !important;
+}
+
+html.unipa-ext-active #portalCont .ui-tabs .ui-tabs-panel {
+  padding: 0 !important;
+}
+
+/* ホーム画面の日付: 公式の凹凸文字 (text-shadow) を落としてフラットに */
+html.unipa-ext-active #portalDate .dateDisp {
+  text-shadow: none !important;
+}
+
+html.unipa-ext-active .unipa-user-hidden {
+  display: none !important;
+}
+
+html.unipa-ext-active .unipa-action-group,
+html.unipa-ext-active .unipa-filter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+html.unipa-ext-active .unipa-filter-controls {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+html.unipa-ext-active .unipa-filter-button {
+  min-height: 32px !important;
+  padding: 5px 9px !important;
+  border: 1px solid var(--unipa-line) !important;
+  background: var(--unipa-surface-soft) !important;
+  box-shadow: none !important;
+  color: var(--unipa-text) !important;
+  font-size: 12px !important;
+  font-weight: bold !important;
+}
+
+html.unipa-ext-active .unipa-filter-button.is-active {
+  background: var(--unipa-primary-soft) !important;
+  color: var(--unipa-on-primary-soft) !important;
+  border-color: var(--unipa-primary) !important;
+  box-shadow: none !important;
+}
+
+html.unipa-ext-active body .unipa-user-hidden {
+  display: none !important;
+  visibility: hidden !important;
+}
+
+html.unipa-ext-active .unipa-accordion-section {
+  overflow: hidden !important;
+}
+
+html.unipa-ext-active .unipa-accordion-summary {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+  border: 0;
+  background: var(--unipa-surface-soft);
+  color: var(--unipa-text);
+  font-weight: bold;
+}
+
+html.unipa-ext-active .unipa-accordion-summary::-webkit-details-marker { display: none; }
+
+html.unipa-ext-active .unipa-accordion-title { display: inline-flex; align-items: center; gap: 8px; }
+
+html.unipa-ext-active .unipa-accordion-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--unipa-line);
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-text);
+  font-size: 12px;
+}
+
+html.unipa-ext-active .unipa-accordion-chevron { transition: transform 150ms ease; }
+
+html.unipa-ext-active details[open] > .unipa-accordion-summary .unipa-accordion-chevron { transform: rotate(180deg); }
+
+html.unipa-ext-active .unipa-accordion-body { padding: 8px 10px 10px !important; }
+
+html.unipa-ext-active .unipa-dashboard-section.unipa-accordion-section {
+  padding: 0;
+  border: 1px solid var(--unipa-line) !important;
+  background: var(--unipa-surface) !important;
+}
+
+html.unipa-ext-active .unipa-accordion-section > .unipa-accordion-summary {
+  border: 0 !important;
+  border-bottom: 1px solid var(--unipa-line) !important;
+  background: var(--unipa-surface-soft);
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active .unipa-accordion-body > .unipa-section-heading:has(h3:empty) { justify-content: flex-end; }
+
+html.unipa-ext-active .unipa-accordion-body > .unipa-section-heading h3:empty { display: none; }
+
+html.unipa-ext-active .unipa-row-card.is-read { opacity: .68; }
+
+html.unipa-ext-active .unipa-row-card.is-unread { border-color: color-mix(in srgb, var(--unipa-warning) 55%, var(--unipa-line)); }
+
+html.unipa-ext-active .unipa-attendance-status { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+@media (max-width: 720px) {
+html.unipa-ext-active .unipa-dashboard__actions { width: 100%; }
+html.unipa-ext-active .unipa-dashboard__actions .unipa-button { flex: 1 1 100px; }
+}
+
+html.unipa-ext-active details.unipa-accordion-section:not([open]) > .unipa-accordion-body {
+  display: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  min-height: 0 !important;
+}
+
+html.unipa-ext-active .unipa-accordion-chevron {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transform-origin: 60% 60%;
+  transition: transform 150ms ease;
+}
+
+html.unipa-ext-active details[open] > .unipa-accordion-summary .unipa-accordion-chevron {
+  transform: rotate(225deg);
+}
+
+html.unipa-ext-active .unipa-questionnaire-counter,
+html.unipa-ext-active #unipa-character-counter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  width: 100%;
+  margin: 5px 0 12px !important;
+  color: var(--unipa-text-muted) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+html.unipa-ext-active .unipa-questionnaire-counter.is-warning,
+html.unipa-ext-active #unipa-character-counter[data-state="under"] {
+  color: var(--unipa-warning) !important;
+}
+
+html.unipa-ext-active .unipa-questionnaire-counter.is-error,
+html.unipa-ext-active #unipa-character-counter[data-state="over"] {
+  color: var(--unipa-danger) !important;
+}
+
+html.unipa-ext-active .unipa-questionnaire-counter-summary {
+  display: inline-block !important;
+  margin: 0 10px 0 0 !important;
+  vertical-align: middle !important;
+  color: var(--unipa-text-muted) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+html.unipa-ext-active .unipa-questionnaire-counter-summary.is-warning {
+  color: var(--unipa-warning) !important;
+}
+
+html.unipa-ext-active .unipa-questionnaire-counter-summary.is-error {
+  color: var(--unipa-danger) !important;
+}
+
+html.unipa-ext-active .unipa-course-colored {
+  position: relative;
+  overflow: clip;
+}
+
+html.unipa-ext-active .unipa-course-colored::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--unipa-course-border);
+  pointer-events: none;
+}
+
+html.unipa-ext-active tr.unipa-course-colored--row {
+  box-shadow: inset 0 3px 0 var(--unipa-course-border);
+}
+
+html.unipa-ext-active .unipa-course-colored--row:not(tr) {
+  border-top: 3px solid var(--unipa-course-border);
+}
+
+html.unipa-ext-active .unipa-clear-flag {
+  display: inline-block !important;
+  margin-right: 6px !important;
+  padding: 1px 6px !important;
+  background: var(--unipa-success-soft) !important;
+  color: var(--unipa-on-success-soft, var(--unipa-success)) !important;
+  font-size: 11px !important;
+  font-weight: bold !important;
+}
+
+html.unipa-ext-active .unipa-count-flag {
+  display: inline-block !important;
+  margin-right: 6px !important;
+  padding: 1px 6px !important;
+  background: var(--unipa-danger-soft) !important;
+  color: var(--unipa-on-danger-soft, var(--unipa-danger)) !important;
+  font-size: 11px !important;
+  font-weight: bold !important;
+}
+
+html.unipa-ext-active .unipa-count-sub-flag {
+  display: inline-block !important;
+  margin-right: 6px !important;
+  padding: 1px 6px !important;
+  background: var(--unipa-warning-soft) !important;
+  color: var(--unipa-on-warning-soft, var(--unipa-warning)) !important;
+  font-size: 11px !important;
+  font-weight: bold !important;
+}
+
+html.unipa-ext-active .unipa-course-colored--cell {
+  background: var(--unipa-course-soft) !important;
+  box-shadow: inset 0 3px 0 var(--unipa-course-border), inset 0 -3px 0 var(--unipa-weekday-shade, transparent);
+}
+
+html.unipa-ext-active .unipa-weekday-colored {
+  color: var(--unipa-weekday-color) !important;
+  font-weight: 800 !important;
+}
+
+html.unipa-ext-active body .unipa-user-hidden,
+html.unipa-ext-active body .unipa-user-hidden *,
+html.unipa-ext-active body [data-unipa-hidden-reason] {
+  display: none !important;
+  visibility: hidden !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+}
+
+html.unipa-ext-active.unipa-header-actions-hidden #headerForm > header {
+  justify-content: flex-start !important;
+}
+
+html.unipa-ext-active.unipa-header-actions-hidden #headerForm > header > nav,
+html.unipa-ext-active.unipa-header-actions-hidden #headerForm > header .headerBtn,
+html.unipa-ext-active.unipa-top-menu-hidden #mainMenu {
+  display: none !important;
+  visibility: hidden !important;
+}
+
+html.unipa-ext-active.unipa-top-menu-hidden #mainWrapTop {
+  margin-top: 10px !important;
+}
+
+html.unipa-ext-active body .dispPunelSearchArea.unipa-user-hidden,
+html.unipa-ext-active body .closeSearchArea.unipa-user-hidden,
+html.unipa-ext-active body .searchArea.unipa-user-hidden {
+  display: none !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+html.unipa-ext-active #unipa-syllabus-refine,
+html.unipa-ext-active #unipa-syllabus-deep {
+  display: flex !important;
+  gap: 8px !important;
+  align-items: center !important;
+  margin: 0 0 8px !important;
+}
+html.unipa-ext-active #unipa-syllabus-refine input[type="search"],
+html.unipa-ext-active #unipa-syllabus-deep input[type="search"] {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  min-height: 32px !important;
+  padding: 5px 10px !important;
+  border: 1px solid var(--unipa-line) !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+  box-sizing: border-box !important;
+}
+html.unipa-ext-active #unipa-syllabus-refine-count,
+html.unipa-ext-active #unipa-syllabus-deep-status {
+  white-space: nowrap !important;
+}
+html.unipa-ext-active .unipa-syllabus-hit-badge {
+  display: inline-block !important;
+  margin-right: 6px !important;
+  padding: 1px 8px !important;
+  border-radius: 999px !important;
+  background: var(--unipa-primary-soft) !important;
+  color: var(--unipa-primary) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  white-space: nowrap !important;
+}
+html.unipa-ext-active tr.unipa-syllabus-hit > td {
+  background: var(--unipa-primary-soft) !important;
+}
+
+html.unipa-ext-active.unipa-function-header-hidden #funcHeader {
+  display: none !important;
+  visibility: hidden !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+}
+
+html.unipa-ext-active .unipa-update-wizard {
+  position: fixed;
+  z-index: 2147483000;
+  right: 18px;
+  bottom: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  width: min(620px, calc(100vw - 36px));
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--unipa-primary) 45%, var(--unipa-line)) !important;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--unipa-surface) 96%, transparent) !important;
+  color: var(--unipa-text) !important;
+  box-shadow: 0 20px 55px rgba(15, 23, 42, .25);
+  backdrop-filter: blur(14px);
+}
+
+html.unipa-ext-active .unipa-update-wizard.is-error {
+  border-color: var(--unipa-danger) !important;
+}
+
+html.unipa-ext-active .unipa-update-wizard__body,
+html.unipa-ext-active .unipa-update-wizard__actions {
+  min-width: 0;
+}
+
+html.unipa-ext-active .unipa-update-wizard__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+html.unipa-ext-active .unipa-update-wizard__heading span {
+  color: var(--unipa-text-muted) !important;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+html.unipa-ext-active .unipa-update-wizard p {
+  margin: 4px 0 0 !important;
+  color: var(--unipa-text-muted) !important;
+  line-height: 1.5 !important;
+}
+
+html.unipa-ext-active .unipa-update-wizard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+html.unipa-ext-active .unipa-update-wizard__button {
+  min-height: 38px;
+  padding: 8px 13px !important;
+  border: 1px solid var(--unipa-line) !important;
+  border-radius: 6px !important;
+  background: var(--unipa-surface-soft) !important;
+  color: var(--unipa-text) !important;
+  font: inherit !important;
+  font-weight: 800 !important;
+  cursor: pointer;
+}
+
+html.unipa-ext-active .unipa-update-wizard__button.is-primary {
+  border-color: var(--unipa-line-strong) !important;
+  background: var(--unipa-surface) !important;
+  color: var(--unipa-text) !important;
+}
+
+@media (max-width: 720px) {
+html.unipa-ext-active .unipa-update-wizard {
+    right: 10px;
+    bottom: 10px;
+    grid-template-columns: 1fr;
+    width: calc(100vw - 20px);
+  }
+html.unipa-ext-active .unipa-update-wizard__actions {
+    justify-content: stretch;
+  }
+html.unipa-ext-active .unipa-update-wizard__button {
+    flex: 1 1 140px;
+  }
+}
+
+#unipa-auto-login-banner,
+#unipa-session-timeout-banner {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 1300 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 12px !important;
+  padding: 8px 12px !important;
+  background: var(--unipa-surface-high) !important;
+  color: var(--unipa-text) !important;
+  border-bottom: 1px solid var(--unipa-line-strong) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+
+#unipa-auto-login-banner .unipa-auto-login-cancel,
+#unipa-session-timeout-banner button {
+  padding: 3px 10px !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+  font: inherit !important;
+  font-size: 12px !important;
+  cursor: pointer !important;
+}
+
+#unipa-session-timeout-banner .unipa-session-timeout-now {
+  border-color: var(--unipa-primary) !important;
+  background: var(--unipa-primary) !important;
+  color: var(--unipa-on-primary) !important;
+}
+
+/* ページ内で設定を開く重ね表示 */
+/* ヘッダーロゴの置換画像をわずかに下寄りに配置（サイズは変更しない） */
+html.unipa-ext-active img[data-unipa-logo-replaced='true'] {
+  transform: translateY(5px) !important;
+}
+html.unipa-ext-active #unipa-settings-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+}
+html.unipa-ext-active #unipa-settings-overlay .unipa-settings-backdrop {
+  position: absolute !important;
+  inset: 0 !important;
+  background: rgba(0, 0, 0, .35) !important;
+}
+html.unipa-ext-active #unipa-settings-overlay .unipa-settings-dialog {
+  position: absolute !important;
+  top: 24px !important;
+  right: 24px !important;
+  display: grid !important;
+  grid-template-rows: auto 1fr !important;
+  gap: 8px !important;
+  width: min(448px, calc(100vw - 24px)) !important;
+  height: min(680px, calc(100vh - 48px)) !important;
+  padding: 12px !important;
+  border-radius: 12px !important;
+  background: var(--unipa-surface-raised, #fff) !important;
+  box-sizing: border-box !important;
+}
+html.unipa-ext-active #unipa-settings-overlay .unipa-settings-close {
+  justify-self: end !important;
+  padding: 5px 14px !important;
+  border: 1px solid var(--unipa-line-strong, #74777f) !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--unipa-primary, #29537e) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  line-height: 1.4 !important;
+  cursor: pointer !important;
+}
+html.unipa-ext-active #unipa-settings-overlay .unipa-settings-close:hover {
+  background: var(--unipa-state-hover, rgba(41, 83, 126, 0.08)) !important;
+}
+html.unipa-ext-active #unipa-settings-overlay .unipa-settings-frame {
+  width: 100% !important;
+  height: 100% !important;
+  border: 0 !important;
+  background: var(--unipa-surface-raised, #fff) !important;
+}
+/* 更新履歴は画面中央に大きく表示する (設定オーバーレイは右上・小さめ) */
+html.unipa-ext-active #unipa-settings-overlay .unipa-settings-dialog--center {
+  top: 50% !important;
+  right: auto !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  width: min(900px, calc(100vw - 48px)) !important;
+  height: min(84vh, calc(100vh - 48px)) !important;
+}
+
+/* 回答タイマー停止中チップ (Dark Reader 追従可のため !important は付けない) */
+.unipa-timer-chip {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2147483645;
+  padding: 6px 10px;
+  border: 1px solid var(--unipa-line-strong, #74777f);
+  border-radius: 999px;
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-text, #1a1c1e);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+html.unipa-ext-active .unipa-assignment-copy-bar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+html.unipa-ext-active #unipa-copy-assignment-btn[data-copied="true"] {
+  border-color: var(--unipa-success) !important;
+  background: var(--unipa-success-soft) !important;
+  color: var(--unipa-on-success-soft) !important;
+}
+
+html.unipa-ext-active[data-unipa-page="login"] #login .information.unipa-user-hidden,
+html.unipa-ext-active[data-unipa-page="login"] #login .universityLogo.unipa-user-hidden,
+html.unipa-ext-active[data-unipa-page="login"] #login .loginLogoArea.unipa-user-hidden {
+  display: none !important;
+}
+
+html.unipa-ext-active details.unipa-accordion-section {
+  padding: 0 !important;
+  border: 1px solid var(--unipa-line) !important;
+  background: var(--unipa-surface) !important;
+}
+
+html.unipa-ext-active details.unipa-accordion-section:not([open]) {
+  border: 1px solid var(--unipa-line) !important;
+  background: var(--unipa-surface-soft) !important;
+  box-shadow: none !important;
+}
+
+html.unipa-ext-active details.unipa-accordion-section:not([open]) > .unipa-accordion-summary {
+  border: 0 !important;
+  border-bottom: 0 !important;
+  background: var(--unipa-surface-soft);
+}
+
+html.unipa-ext-active details.unipa-accordion-section[open] > .unipa-accordion-summary {
+  border: 0 !important;
+  border-bottom: 1px solid var(--unipa-line) !important;
+}
+
+html.unipa-ext-active #unipa-material-group-dialog {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1300;
+  max-width: min(420px, calc(100vw - 32px));
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-text);
+  border: 1px solid var(--unipa-line-strong);
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+html.unipa-ext-active .unipa-material-group-dialog__body {
+  padding: 14px 16px;
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+
+html.unipa-ext-active .unipa-material-group-dialog__list {
+  display: grid;
+  gap: 4px;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+html.unipa-ext-active .unipa-material-group-dialog__item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+html.unipa-ext-active .unipa-material-group-dialog__actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* ===== 停止中の起案メモ (メンテナンスの課題入力) — Material 3 自前UI =====
+   停止画面・操作無効画面は公式の外装が無いため、legacy/modern を問わず
+   Material 3 仕様で描く。配色はトークンに従う (現行テーマが持つ色を使う)。
+   「形」(radius) 方だけ app.css の全体 square 規定に !important で勝つ。
+   「色」は重要マークを付けない → Dark Reader 有効時は DR の配色に譲る。 */
+
+/* --- 起案パネル --- */
+html.unipa-ext-active #unipa-maintenance-draft-panel {
+  width: min(720px, calc(100% - 32px));
+  margin: 16px auto;
+  padding: 20px;
+  border: 1px solid color-mix(in srgb, var(--unipa-primary) 24%, var(--unipa-line));
+  border-radius: 20px !important;
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-text);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-heading {
+  margin: 0 0 6px !important;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-intro,
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-meta,
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-note,
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-empty {
+  margin: 0 !important;
+  color: var(--unipa-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-intro { margin: 0 0 14px !important; }
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-item {
+  margin: 0 0 12px !important;
+  padding: 14px;
+  border: 1px solid var(--unipa-line);
+  border-radius: 12px !important;
+  background: var(--unipa-surface-soft);
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-item-title {
+  margin: 0 0 2px !important;
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-question {
+  margin: 10px 0 4px !important;
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-memo { margin: 8px 0 0 !important; }
+
+html.unipa-ext-active #unipa-maintenance-draft-panel textarea.unipa-outage-area {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 10px 12px !important;
+  border: 1px solid var(--unipa-line);
+  border-radius: 12px !important;
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-text);
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel textarea.unipa-outage-area:focus {
+  border-color: var(--unipa-primary);
+  outline: none;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-status {
+  margin: 4px 0 0 !important;
+  font-size: 11px;
+  color: var(--unipa-success);
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-status.is-pending { color: var(--unipa-text-muted); }
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-status.is-failed { color: var(--unipa-danger); font-weight: 700; }
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-remove {
+  margin-top: 8px;
+  padding: 6px 14px;
+  border: 1px solid var(--unipa-line-strong);
+  border-radius: 999px !important;
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-danger);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-recover-btn {
+  padding: 6px 14px;
+  border: 1px solid var(--unipa-primary);
+  border-radius: 999px !important;
+  background: var(--unipa-primary-soft);
+  color: var(--unipa-on-primary-soft);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-grid {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 4px;
+  font-size: 12px;
+  background: var(--unipa-surface-raised);
+  border: 1px solid var(--unipa-line);
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-grid th,
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-grid td {
+  padding: 7px 10px;
+  border: 1px solid var(--unipa-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-grid th {
+  width: 120px;
+  background: var(--unipa-surface-high);
+  color: var(--unipa-text);
+  font-weight: 700;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-attach-chip {
+  display: inline-block;
+  margin: 2px 6px 2px 0;
+  padding: 2px 8px;
+  border: 1px solid var(--unipa-line-strong);
+  border-radius: 999px !important;
+  background: var(--unipa-surface-soft);
+  font-size: 11px;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-memo-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-memo-footer .unipa-outage-status {
+  margin: 0 !important;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-memo-footer .unipa-outage-remove {
+  margin-top: 0;
+  margin-left: auto;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-charcount {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--unipa-text-muted);
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-charcount.is-ok,
+html.unipa-ext-active .unipa-questionnaire-counter.is-ok {
+  color: var(--unipa-success);
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-charcount.is-warning {
+  color: var(--unipa-warning);
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-charcount.is-error {
+  color: var(--unipa-danger);
+}
+
+html.unipa-ext-active .unipa-accordion-inline-action {
+  margin-left: auto;
+  margin-right: 8px;
+}
+
+html.unipa-ext-active .unipa-material-group-dialog__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+html.unipa-ext-active .unipa-material-group-dialog__item.is-downloaded span {
+  color: var(--unipa-text-muted);
+}
+
+html.unipa-ext-active .unipa-lesson-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 4px;
+  padding: 2px 6px;
+  min-height: 20px;
+  border: 1px solid var(--unipa-line-strong);
+  border-radius: 999px !important;
+  background: var(--unipa-surface-soft);
+  color: var(--unipa-text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+html.unipa-ext-active #portalLessonList .unipa-lesson-weekday-header {
+  cursor: pointer;
+}
+
+html.unipa-ext-active #portalLessonList .unipa-lesson-weekday-header.is-collapsed {
+  opacity: 0.72;
+}
+
+html.unipa-ext-active #portalLessonList ul.ui-datalist-data > li.ui-datalist-item.unipa-lesson-day-collapsed,
+html.unipa-ext-active #portalLessonList li.unipa-lesson-day-collapsed {
+  display: none !important;
+}
+
+html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-remove:hover {
+  background: var(--unipa-danger-soft);
+}
+
+/* --- 貼り付けボタン (回答画面の欄の横) --- */
+html.unipa-ext-active [data-unipa-paste] {
+  margin-top: 4px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px !important;
+  background: var(--unipa-primary-soft);
+  color: var(--unipa-on-primary-soft);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* --- 確認ダイアログ (自動提出 / 貼り付け) --- */
+html.unipa-ext-active .unipa-outage-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+html.unipa-ext-active .unipa-outage-dialog {
+  box-sizing: border-box;
+  width: min(440px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 24px !important;
+  border: 1px solid var(--unipa-line);
+  border-radius: 24px !important;
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-text);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+html.unipa-ext-active #unipa-outage-paste-confirm .unipa-outage-dialog {
+  width: min(520px, 100%);
+}
+
+html.unipa-ext-active .unipa-outage-dialog-title {
+  margin: 0 0 8px !important;
+  font-weight: 800;
+  font-size: 15px;
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active .unipa-outage-dialog-body {
+  margin: 0 0 12px !important;
+  color: var(--unipa-text-muted);
+}
+
+html.unipa-ext-active .unipa-outage-dialog-field {
+  display: block;
+  width: 100%;
+  min-height: 120px;
+  box-sizing: border-box;
+  padding: 10px 12px !important;
+  border: 1px solid var(--unipa-line);
+  border-radius: 12px !important;
+  background: var(--unipa-surface-soft);
+  color: var(--unipa-text);
+  font-size: 13px;
+  resize: vertical;
+}
+
+html.unipa-ext-active .unipa-outage-dialog-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+html.unipa-ext-active .unipa-outage-button {
+  padding: 9px 18px;
+  border: 1px solid color-mix(in srgb, var(--unipa-line-strong) 72%, transparent);
+  border-radius: 999px !important;
+  background: transparent;
+  color: var(--unipa-primary);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+html.unipa-ext-active .unipa-outage-button:hover { background: var(--unipa-state-hover); }
+
+html.unipa-ext-active .unipa-outage-button.is-primary {
+  border-color: var(--unipa-primary);
+  background: var(--unipa-primary);
+  color: var(--unipa-on-primary);
+}
+
+/* --- 下書き保存バナー / トースト --- */
+html.unipa-ext-active #unipa-outage-draft-banner,
+html.unipa-ext-active #unipa-outage-draft-toast,
+html.unipa-ext-active #unipa-cleanup-toast {
+  position: fixed !important;
+  left: 50% !important;
+  bottom: 24px !important;
+  transform: translateX(-50%) !important;
+  z-index: 2147483647;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 12px 20px;
+  border-radius: 999px !important;
+  background: var(--unipa-inverse-bg, #333333);
+  color: var(--unipa-inverse-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+html.unipa-ext-active #unipa-hidden-undo-toast {
+  position: fixed !important;
+  right: 20px !important;
+  bottom: 20px !important;
+  z-index: 2147483647 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  max-width: min(460px, calc(100vw - 32px)) !important;
+  padding: 10px 14px 10px 16px !important;
+  border: 1px solid #3c4352 !important;
+  border-radius: 0 !important;
+  background: #1e2430 !important;
+  color: #f4f6fa !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 1.4 !important;
+  box-shadow: none !important;
+  animation: unipa-toast-slide-up 180ms ease-out;
+}
+
+html.unipa-ext-active #unipa-hidden-undo-toast .unipa-hidden-undo-toast__text {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+html.unipa-ext-active #unipa-hidden-undo-toast .unipa-hidden-undo-toast__undo {
+  margin: 0 !important;
+  padding: 4px 12px !important;
+  border: 1px solid var(--unipa-primary) !important;
+  border-radius: 0 !important;
+  background: var(--unipa-primary) !important;
+  color: var(--unipa-on-primary) !important;
+  font: inherit !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  flex: 0 0 auto !important;
+}
+
+html.unipa-ext-active #portalSchedule1 .unipa-allday-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+html.unipa-ext-active #portalSchedule1 .unipa-allday-row.unipa-user-hidden,
+html.unipa-ext-active #portalSchedule1 .ourscheduleArea.unipa-allday-empty {
+  display: none !important;
+}
+
+html.unipa-ext-active #unipa-hidden-undo-toast .unipa-hidden-undo-toast__undo:hover {
+  filter: brightness(1.08);
+}
+
+@keyframes unipa-toast-slide-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* --- 初回案内 / 移行カード / 1画面1ポイントツアー --- */
+html.unipa-ext-active #unipa-onboarding-guide {
+  margin: 0 0 12px;
+  font-family: "unipa_pc", "Yu Gothic", "Yu Gothic UI", Meiryo, sans-serif;
+}
+
+html.unipa-ext-active .unipa-onboarding-guide__card {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--unipa-line, #cbd5e1);
+  border-radius: 12px;
+  background: var(--unipa-surface);
+  color: var(--unipa-text, #182033);
+}
+
+html.unipa-ext-active .unipa-onboarding-guide__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+html.unipa-ext-active .unipa-onboarding-guide__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--unipa-primary);
+  color: var(--unipa-on-primary);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+html.unipa-ext-active .unipa-onboarding-guide__title {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+html.unipa-ext-active .unipa-onboarding-guide__body {
+  margin: 0;
+  color: var(--unipa-text-muted, #526075);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+html.unipa-ext-active .unipa-onboarding-guide__presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+html.unipa-ext-active .unipa-onboarding-guide__pill {
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid var(--unipa-line, #cbd5e1);
+  border-radius: 10px;
+  background: var(--unipa-surface-soft, #f8fafc);
+  color: var(--unipa-text, #182033);
+  text-align: left;
+  cursor: pointer;
+}
+
+html.unipa-ext-active .unipa-onboarding-guide__pill:hover {
+  border-color: var(--unipa-primary, #29537e);
+}
+
+html.unipa-ext-active .unipa-onboarding-guide__pill.is-active {
+  border-color: var(--unipa-primary, #29537e);
+  background: color-mix(in srgb, var(--unipa-primary, #29537e) 12%, var(--unipa-surface));
+}
+
+html.unipa-ext-active .unipa-onboarding-guide__pill-title {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+html.unipa-ext-active .unipa-onboarding-guide__pill-badge {
+  color: var(--unipa-text-muted, #526075);
+  font-size: 11px;
+}
+
+html.unipa-ext-active .unipa-onboarding-guide__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+html.unipa-ext-active .unipa-tour-highlight {
+  outline: 3px solid var(--unipa-focus-ring, var(--unipa-primary)) !important;
+  outline-offset: 4px !important;
+  border-radius: 12px;
+}
+
+html.unipa-ext-active #unipa-onboarding-tour {
+  position: fixed !important;
+  right: 20px !important;
+  bottom: 20px !important;
+  z-index: 2147483646 !important;
+  width: min(380px, calc(100vw - 32px));
+}
+
+html.unipa-ext-active .unipa-onboarding-tour__card {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 2px solid var(--unipa-primary, #29537e);
+  border-radius: 16px;
+  background: var(--unipa-surface);
+  color: var(--unipa-text, #182033);
+}
+
+html.unipa-ext-active .unipa-onboarding-tour__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+html.unipa-ext-active .unipa-onboarding-tour__counter {
+  color: var(--unipa-primary, #29537e);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+html.unipa-ext-active .unipa-onboarding-tour__close {
+  border: none;
+  background: transparent;
+  color: var(--unipa-text-muted, #526075);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+html.unipa-ext-active .unipa-onboarding-tour__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+html.unipa-ext-active .unipa-onboarding-tour__body {
+  margin: 0;
+  color: var(--unipa-text-muted, #526075);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+html.unipa-ext-active .unipa-onboarding-tour__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ---- 公式UI・ダッシュボード連携: 非表示ゴミ箱ボタン / 提出・回答済み色 / 日付横バッジ / 非表示タブ ---- */
+html.unipa-ext-active .unipa-trash-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+  margin: 0 5px 0 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--unipa-text-muted);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+html.unipa-ext-active .unipa-trash-btn:hover {
+  background: var(--unipa-danger-soft);
+  color: var(--unipa-danger);
+  border-color: color-mix(in srgb, var(--unipa-danger) 35%, transparent);
+}
+
+html.unipa-ext-active .unipa-trash-btn.is-restore:hover {
+  background: var(--unipa-primary-soft);
+  color: var(--unipa-on-primary-soft);
+  border-color: color-mix(in srgb, var(--unipa-primary) 35%, transparent);
+}
+
+html.unipa-ext-active .unipa-item-completed {
+  background-color: var(--unipa-success-soft) !important;
+  color: var(--unipa-on-success-soft) !important;
+  border: 1px solid color-mix(in srgb, var(--unipa-success) 52%, var(--unipa-line)) !important;
+  border-radius: 6px;
+}
+
+html.unipa-ext-active tr.unipa-item-completed > td,
+html.unipa-ext-active .enqHeaderGrid.unipa-item-completed td {
+  background-color: var(--unipa-success-soft) !important;
+  color: var(--unipa-on-success-soft) !important;
+}
+
+html.unipa-ext-active .unipa-item-completed .textTitle,
+html.unipa-ext-active .unipa-item-completed .textDate,
+html.unipa-ext-active .unipa-item-completed .textFrom,
+html.unipa-ext-active .unipa-item-completed .enqName a {
+  color: var(--unipa-on-success-soft) !important;
+}
+
+html.unipa-ext-active .unipa-item-completed .signPortal,
+html.unipa-ext-active .unipa-item-completed .signAlreadyAns {
+  background-color: var(--unipa-success) !important;
+  color: var(--unipa-on-primary) !important;
+  border-color: var(--unipa-success) !important;
+}
+
+html.unipa-ext-active #portalDate .unipa-portal-date-row {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 8px 10px !important;
+}
+
+html.unipa-ext-active #portalDate .unipa-portal-date-row > .dateDisp {
+  float: none !important;
+  flex: 0 0 auto;
+}
+
+html.unipa-ext-active .unipa-portal-date-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+html.unipa-ext-active .unipa-completed-hidden {
+  display: none !important;
+}
+
+html.unipa-ext-active .unipa-portal-date-badges > .unipa-portal-date-badge {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  width: auto !important;
+  min-width: 0 !important;
+  min-height: 36px !important;
+  margin: 0 !important;
+  padding: 4px 12px !important;
+  border-width: 2px !important;
+  border-style: solid !important;
+  border-radius: 5px !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  letter-spacing: normal !important;
+  text-indent: 0 !important;
+  white-space: nowrap !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+html.unipa-ext-active .unipa-portal-date-badges > .unipa-portal-date-badge.signPortalKadai {
+  border-color: var(--unipa-primary) !important;
+}
+
+html.unipa-ext-active .unipa-portal-date-badges > .unipa-portal-date-badge.signPortalKeiji {
+  border-color: var(--unipa-danger) !important;
+}
+
+html.unipa-ext-active .unipa-portal-date-badges > .unipa-portal-date-badge.signPortalJugyohyoka {
+  border-color: var(--unipa-success) !important;
+}
+
+html.unipa-ext-active .unipa-portal-date-badges > .unipa-portal-date-badge > strong {
+  font-size: 20px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+}
+
+html.unipa-ext-active .unipa-portal-date-badges > .unipa-portal-date-badge > span {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+}
+
+html.unipa-ext-active .unipa-portal-date-badges > .unipa-portal-date-badge:hover {
+  background: var(--unipa-state-hover) !important;
+}
+
+html.unipa-ext-active .unipa-hidden-official-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px 8px;
+  display: grid;
+  gap: 4px;
+}
+
+html.unipa-ext-active .unipa-hidden-official-row {
+  margin: 0 !important;
+  padding: 4px 8px !important;
+  border: 1px solid var(--unipa-line) !important;
+  border-radius: 6px;
+  background: var(--unipa-surface-raised);
+}
+
+html.unipa-ext-active .unipa-hidden-official-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 6px;
+  width: 100%;
+}
+
+html.unipa-ext-active .unipa-hidden-official-row.is-submitted-entry {
+  background: var(--unipa-success-soft);
+  border-color: color-mix(in srgb, var(--unipa-success) 52%, var(--unipa-line)) !important;
+}
+
+html.unipa-ext-active .unipa-hidden-official-row .unipa-ext-official-status {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--unipa-text-muted);
+}
+
+html.unipa-ext-active .unipa-hidden-official-row .unipa-trash-btn {
+  margin: 0 !important;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+}
+
+html.unipa-ext-active .unipa-hidden-official-row .signPortal {
+  min-width: 0 !important;
+  letter-spacing: 0.08em !important;
+  text-indent: 0 !important;
+  margin: 0 !important;
+  padding: 1px 6px !important;
+  font-size: 11px !important;
+  line-height: 1.3 !important;
+  border-radius: 4px !important;
+  background-color: var(--unipa-surface-soft);
+  color: var(--unipa-text);
+  border: 1px solid var(--unipa-line-strong);
+}
+
+html.unipa-ext-active .unipa-hidden-official-row .signPortal.unipa-kind-task {
+  background-color: var(--unipa-primary-soft);
+  color: var(--unipa-on-primary-soft);
+  border-color: var(--unipa-primary);
+}
+
+html.unipa-ext-active .unipa-hidden-official-row .signPortal.unipa-kind-test {
+  background-color: #e0f2fe;
+  color: #0c4a6e;
+  border-color: #0e7490;
+}
+
+html.unipa-ext-active .unipa-hidden-official-row .signPortal.unipa-kind-questionnaire {
+  background-color: var(--unipa-warning-soft);
+  color: var(--unipa-on-warning-soft);
+  border-color: var(--unipa-warning);
+}
+
+html.unipa-ext-active .unipa-hidden-title {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--unipa-text);
+  overflow-wrap: anywhere;
+}
+
+html.unipa-ext-active .unipa-hidden-date,
+html.unipa-ext-active .unipa-hidden-from {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--unipa-text-muted);
+}
+
+html.unipa-ext-active .unipa-hidden-official-empty {
+  padding: 10px 12px;
+  color: var(--unipa-text-muted);
+  font-size: 12.5px;
+}
+
+html.unipa-ext-active .unipa-restore-btn {
+  margin-left: auto;
+  min-height: 24px !important;
+  padding: 2px 8px !important;
+  font-size: 11.5px !important;
+  line-height: 1.25 !important;
+  border: 1px solid var(--unipa-line) !important;
+  background: var(--unipa-surface-soft) !important;
+  color: var(--unipa-primary) !important;
+}
+
+html.unipa-ext-active .unipa-restore-btn:hover {
+  background: var(--unipa-primary-soft) !important;
+  color: var(--unipa-on-primary-soft) !important;
+  border-color: var(--unipa-primary) !important;
+}
+
+/* ---- 時間別の授業表示: パネル -> ボックスグリッド (1〜10列、機能・科目色上辺を維持し崩れ防止) ---- */
+html.unipa-ext-active[data-unipa-lesson-box="true"] #portalSchedule2 .ui-datalist,
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .ui-datalist-content {
+  min-width: 0 !important;
+  border: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] .portalSub.unipa-user-hidden + .portalMain:has(#portalLessonList),
+html.unipa-ext-active[data-unipa-lesson-box="true"] :not(:has(> .portalSub:not(.unipa-user-hidden))) > .portalMain:has(#portalLessonList) {
+  float: none !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin-left: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) ul.ui-datalist-data,
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList):not(:has(ul.ui-datalist-data)) {
+  display: grid !important;
+  grid-template-columns: repeat(var(--unipa-lesson-cols, 3), minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  align-items: stretch !important;
+  list-style: none !important;
+  margin: 6px 0 0 !important;
+  padding: 0 !important;
+  min-width: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList):not(:has(ul.ui-datalist-data)) > h3 {
+  grid-column: 1 / -1 !important;
+  margin: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) ul.ui-datalist-data > li.ui-datalist-item:not(.unipa-user-hidden):not(.unipa-lesson-day-collapsed) {
+  display: flex !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonArea:not(.unipa-user-hidden) {
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 10px 12px !important;
+  box-sizing: border-box !important;
+  border: 1px solid var(--unipa-line) !important;
+  border-radius: 0 !important;
+  background: var(--unipa-surface-raised) !important;
+  overflow: clip !important;
+  overflow-wrap: anywhere;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonArea.unipa-course-colored:not(.unipa-user-hidden) {
+  padding-top: 13px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonArea > .ui-panel-content {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonHead {
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 0 6px !important;
+  border-bottom: 1px solid var(--unipa-line) !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonHead p {
+  margin: 0 !important;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonHead .period {
+  font-size: 1em !important;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonMain {
+  position: static !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonTitle {
+  width: auto !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  font-size: 14px !important;
+  line-height: 1.35 !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonDetail {
+  margin: 0 !important;
+  min-width: 0 !important;
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonDetail p {
+  margin: 0 0 2px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonBtnArea {
+  position: static !important;
+  top: auto !important;
+  right: auto !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 4px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  margin: 2px 0 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonBtnArea .ui-button {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: auto !important;
+  margin: 0 !important;
+  white-space: normal !important;
+  line-height: 1.25 !important;
+  box-sizing: border-box !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonBtnArea .ui-button .ui-button-text {
+  display: block !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  padding: 4px 8px !important;
+  font-size: 11.5px !important;
+  line-height: 1.25 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonKeijiArea {
+  margin: 0 !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonKeijiArea > .ui-panel-content {
+  padding: 4px 0 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonKeijiArea p {
+  margin: 4px 0 0 !important;
+  overflow-wrap: anywhere !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonKeijiArea .signPortal {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  letter-spacing: 0.1em !important;
+  text-indent: 0 !important;
+  padding: 1px 6px !important;
+  margin: 0 4px 2px 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .dispJugyoMemo {
+  margin: 2px 0 0 !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonMain > img.spaceHalfEm {
+  width: 2px;
+  height: 1px;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonMain > button,
+html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) .lessonMain > .ui-button {
+  max-width: 100% !important;
+  min-width: 0 !important;
+  align-self: flex-start;
+}
+
+/* 5〜7列 (dense) と 8〜10列 (ultra) の文字・余白圧縮で横詰まりやはみ出しを防止 */
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="dense"] :is(#portalSchedule2, #portalLessonList) ul.ui-datalist-data,
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="dense"] :is(#portalSchedule2, #portalLessonList):not(:has(ul.ui-datalist-data)) {
+  gap: 8px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="dense"] :is(#portalSchedule2, #portalLessonList) .lessonArea:not(.unipa-user-hidden) {
+  padding: 8px 9px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="dense"] :is(#portalSchedule2, #portalLessonList) .lessonArea.unipa-course-colored:not(.unipa-user-hidden) {
+  padding-top: 11px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="dense"] :is(#portalSchedule2, #portalLessonList) .lessonTitle {
+  font-size: 13px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="dense"] :is(#portalSchedule2, #portalLessonList) .lessonDetail {
+  font-size: 11.5px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="dense"] :is(#portalSchedule2, #portalLessonList) .lessonKeijiArea p,
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="dense"] :is(#portalSchedule2, #portalLessonList) .lessonKeijiArea .textTitle,
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="dense"] :is(#portalSchedule2, #portalLessonList) .lessonKeijiArea .textDate {
+  font-size: 13px !important;
+  line-height: 1.4 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="dense"] :is(#portalSchedule2, #portalLessonList) .lessonBtnArea .ui-button .ui-button-text {
+  padding: 3px 6px !important;
+  font-size: 11px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="ultra"] :is(#portalSchedule2, #portalLessonList) ul.ui-datalist-data,
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="ultra"] :is(#portalSchedule2, #portalLessonList):not(:has(ul.ui-datalist-data)) {
+  gap: 6px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="ultra"] :is(#portalSchedule2, #portalLessonList) .lessonArea:not(.unipa-user-hidden) {
+  padding: 6px 7px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="ultra"] :is(#portalSchedule2, #portalLessonList) .lessonArea.unipa-course-colored:not(.unipa-user-hidden) {
+  padding-top: 10px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="ultra"] :is(#portalSchedule2, #portalLessonList) .lessonHead .period {
+  font-size: 11px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="ultra"] :is(#portalSchedule2, #portalLessonList) .lessonTitle {
+  font-size: 11.5px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="ultra"] :is(#portalSchedule2, #portalLessonList) .lessonTitle::before {
+  font-size: 1em !important;
+  margin-right: 2px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="ultra"] :is(#portalSchedule2, #portalLessonList) .lessonDetail {
+  font-size: 10.5px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="ultra"] :is(#portalSchedule2, #portalLessonList) .lessonKeijiArea p,
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="ultra"] :is(#portalSchedule2, #portalLessonList) .lessonKeijiArea .textTitle,
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="ultra"] :is(#portalSchedule2, #portalLessonList) .lessonKeijiArea .textDate {
+  font-size: 12px !important;
+  line-height: 1.35 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="ultra"] :is(#portalSchedule2, #portalLessonList) .lessonBtnArea .ui-button .ui-button-text {
+  padding: 3px 4px !important;
+  font-size: 10px !important;
+}
+
+/* 時間別・履修授業パネル内の掲示文字を拡大（従来パネル表示・ボックス表示共通） */
+html.unipa-ext-active :is(#portalSchedule2, #portalLessonList) .lessonKeijiArea p,
+html.unipa-ext-active :is(#portalSchedule2, #portalLessonList) .lessonKeijiArea .textTitle,
+html.unipa-ext-active :is(#portalSchedule2, #portalLessonList) .lessonKeijiArea .textDate {
+  font-size: 14px !important;
+  line-height: 1.45 !important;
+}
+
+html.unipa-ext-active :is(#portalSchedule2, #portalLessonList) .lessonKeijiArea .textTitle {
+  font-weight: 600 !important;
+}
+
+/* 時間別・履修授業パネル: シラバス照会 / クラスプロファイルをスッキリしたアイコンボタン化 */
+html.unipa-ext-active[data-unipa-lesson-icon-buttons="true"] :is(#portalSchedule2, #portalLessonList) .lessonBtnArea.unipa-lesson-btn-area-iconized {
+  display: inline-flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 4px !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-icon-buttons="true"]:is([data-unipa-lesson-cols-tier="dense"], [data-unipa-lesson-cols-tier="ultra"]) :is(#portalSchedule2, #portalLessonList) .lessonBtnArea.unipa-lesson-btn-area-iconized {
+  display: flex !important;
+  justify-content: flex-start !important;
+  width: 100% !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-icon-buttons="true"] :is(#portalSchedule2, #portalLessonList) .lessonBtnArea .unipa-lesson-iconized {
+  position: relative !important;
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 28px !important;
+  min-width: 28px !important;
+  max-width: 28px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+  background-color: var(--unipa-surface) !important;
+  color: var(--unipa-text) !important;
+  box-sizing: border-box !important;
+  vertical-align: middle !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-icon-buttons="true"] :is(#portalSchedule2, #portalLessonList) .lessonBtnArea .unipa-lesson-iconized:hover {
+  background-color: var(--unipa-state-hover) !important;
+  border-color: var(--unipa-primary) !important;
+  color: var(--unipa-primary) !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-icon-buttons="true"] :is(#portalSchedule2, #portalLessonList) .lessonBtnArea .unipa-lesson-btn-svg {
+  width: 16px !important;
+  height: 16px !important;
+  display: block !important;
+  flex: 0 0 auto !important;
+  pointer-events: none !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-icon-buttons="true"] :is(#portalSchedule2, #portalLessonList) .lessonBtnArea .unipa-lesson-iconized .unipa-lesson-btn-label {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="ultra"][data-unipa-lesson-icon-buttons="true"] :is(#portalSchedule2, #portalLessonList) .lessonBtnArea .unipa-lesson-iconized {
+  width: 28px !important;
+  min-width: 28px !important;
+  max-width: 28px !important;
+  height: 25px !important;
+  min-height: 25px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-lesson-cols-tier="ultra"][data-unipa-lesson-icon-buttons="true"] :is(#portalSchedule2, #portalLessonList) .lessonBtnArea .unipa-lesson-btn-svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+/* 公式「重要」タブ一覧: 非表示タブ横の直行ジャンプボタン (legacy時は公式タブそのまま、modern時はtheme.cssで丸チップ統一) */
+html.unipa-ext-active .unipa-portal-nav-shortcut__icon {
+  flex: 0 0 auto !important;
+}
+
+/* 資料一括DLボタン (授業資料グループ見出しの上・左側へ配置) */
+html.unipa-ext-active .ui-paginator-top:has(.unipa-material-bulk-left) {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  text-align: left !important;
+}
+
+html.unipa-ext-active .unipa-material-bulk-left {
+  order: -10 !important;
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  margin-right: auto !important;
+  float: none !important;
+}
+
+html.unipa-ext-active .ui-paginator-top:has(.unipa-material-bulk-left) > .btnSelectColLocation {
+  order: 10 !important;
+  margin-left: auto !important;
+  float: none !important;
+}
+
+html.unipa-ext-active button.unipa-material-bulk-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 5px 12px !important;
+  border: 1px solid var(--unipa-primary) !important;
+  border-radius: 0 !important;
+  background: var(--unipa-primary-soft) !important;
+  color: var(--unipa-on-primary-soft) !important;
+  font-weight: 700 !important;
+  font-size: 12.5px !important;
+  cursor: pointer;
+}
+
+html.unipa-ext-active button.unipa-material-bulk-btn:hover {
+  background: var(--unipa-primary) !important;
+  color: var(--unipa-on-primary) !important;
+}
+
+html.unipa-ext-active button.unipa-material-bulk-btn .ui-button-text {
+  padding: 0 !important;
+}
+
+/* クラスプロファイル: 左アコーディオンのアニメーション無効化と文字サイズ調整 */
+html.unipa-ext-active #funcLeftContent,
+html.unipa-ext-active #funcLeftContent .yobiContArea,
+html.unipa-ext-active #funcLeftContent .ui-panel-content,
+html.unipa-ext-active #funcLeftContent .ui-accordion,
+html.unipa-ext-active #funcLeftContent .ui-accordion-content {
+  transition: none !important;
+  animation: none !important;
+}
+
+html.unipa-ext-active[data-unipa-cp-sidebar-font-size] #funcLeftContent :is(.ui-panel-title, .ui-panel-titlebar, .ui-accordion-header, .ui-accordion-header a, .ui-accordion-content, .ui-accordion-content a, .ui-accordion-content li, a.ctrl-globalFixed, a.cpLink, .yobiContArea a, .yobiContArea li, .unipa-cp-title-text, .jugyoListArea a, .jugyoListArea td, .jugyoListArea th) {
+  font-size: var(--unipa-cp-sidebar-font-size, 14px) !important;
+  line-height: 1.45 !important;
+  white-space: normal !important;
+  word-break: break-word !important;
+}
+
+/* クラスプロファイル: Web Learning モダンカード・SVGアイコン刷新 (legacyではdata属性・クラスを付与せず公式そのまま) */
+html.unipa-ext-active :is(.jgMenuArea, .otherMenuArea).unipa-weblearning-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)) !important;
+  gap: 12px !important;
+  padding: 6px 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  align-items: stretch !important;
+}
+
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"] {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  width: auto !important;
+  min-width: 0 !important;
+  min-height: 132px !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 34px 10px 14px !important;
+  box-sizing: border-box !important;
+  background-image: none !important;
+  background-color: var(--unipa-surface-raised) !important;
+  border: 1px solid var(--unipa-line) !important;
+  border-radius: 0 !important;
+  color: var(--unipa-text) !important;
+  text-decoration: none !important;
+  transition: border-color 140ms ease, background-color 140ms ease !important;
+}
+
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"]:hover,
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"]:focus-visible {
+  background-color: var(--unipa-primary-soft) !important;
+  border-color: var(--unipa-primary) !important;
+  color: var(--unipa-on-primary-soft) !important;
+}
+
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"] .menuEng,
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"] br {
+  display: none !important;
+}
+
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"] .unipa-weblearning-icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 46px !important;
+  height: 46px !important;
+  border-radius: 0 !important;
+  background-color: var(--unipa-primary-soft) !important;
+  color: var(--unipa-primary) !important;
+}
+
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"][data-unipa-wl-kind="tests"] .unipa-weblearning-icon {
+  background-color: #cffafe !important;
+  color: #0e7490 !important;
+}
+
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"][data-unipa-wl-kind="questionnaire"] .unipa-weblearning-icon,
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"][data-unipa-wl-kind^="eval"] .unipa-weblearning-icon {
+  background-color: var(--unipa-warning-soft) !important;
+  color: var(--unipa-warning) !important;
+}
+
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"][data-unipa-wl-kind="status"] .unipa-weblearning-icon {
+  background-color: var(--unipa-success-soft) !important;
+  color: var(--unipa-success) !important;
+}
+
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"][data-unipa-wl-kind="qa"] .unipa-weblearning-icon,
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"][data-unipa-wl-kind="clicker"] .unipa-weblearning-icon,
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"][data-unipa-wl-kind="project"] .unipa-weblearning-icon {
+  background-color: #f3e8ff !important;
+  color: #6b21a8 !important;
+}
+
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"] .unipa-weblearning-label {
+  display: block !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  line-height: 1.3 !important;
+  text-align: center !important;
+  color: inherit !important;
+}
+
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"] .unipa-weblearning-new {
+  position: absolute !important;
+  top: 8px !important;
+  right: 8px !important;
+  padding: 2px 7px !important;
+  border-radius: 0 !important;
+  background-color: var(--unipa-badge-danger-bg, var(--unipa-danger)) !important;
+  color: var(--unipa-badge-danger-fg, var(--unipa-on-primary)) !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  line-height: 1.2 !important;
+}
+
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"] .remainCount {
+  position: absolute !important;
+  top: 8px !important;
+  left: 8px !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 2px 7px !important;
+  border-radius: 0 !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0 !important;
+  pointer-events: none;
+  z-index: 2;
+}
+
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"] .remainCount.remainCountOn {
+  background-color: var(--unipa-badge-danger-bg, var(--unipa-danger)) !important;
+  color: var(--unipa-badge-danger-fg, var(--unipa-on-primary)) !important;
+}
+
+html.unipa-ext-active a.cpFuncPanel[data-unipa-wl-done="1"] .remainCount.remainCountOff {
+  background-color: var(--unipa-surface-soft) !important;
+  border: 1px solid var(--unipa-line) !important;
+  color: var(--unipa-text-muted) !important;
+}
+
+/* 日表示・履修授業: アイコンボタンを科目名横に配置し、その右横に教授名・教室名を並べる (5列超の狭小カード時は縦積みにフォールバック) */
+html.unipa-ext-active[data-unipa-lesson-icon-buttons="true"]:not([data-unipa-lesson-cols-tier="dense"]):not([data-unipa-lesson-cols-tier="ultra"]) :is(#portalSchedule2, #portalLessonList) .lessonMain {
+  display: grid !important;
+  grid-template-columns: minmax(0, auto) auto minmax(76px, 1fr) !important;
+  align-items: center !important;
+  gap: 5px 6px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-icon-buttons="true"]:not([data-unipa-lesson-cols-tier="dense"]):not([data-unipa-lesson-cols-tier="ultra"]) :is(#portalSchedule2, #portalLessonList) .lessonMain > .lessonTitle {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+  min-width: 0 !important;
+  width: auto !important;
+  margin: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-icon-buttons="true"]:not([data-unipa-lesson-cols-tier="dense"]):not([data-unipa-lesson-cols-tier="ultra"]) :is(#portalSchedule2, #portalLessonList) .lessonMain > .lessonBtnArea.unipa-lesson-btn-area-iconized {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  display: inline-flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 4px !important;
+  width: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-icon-buttons="true"]:not([data-unipa-lesson-cols-tier="dense"]):not([data-unipa-lesson-cols-tier="ultra"]) :is(#portalSchedule2, #portalLessonList) .lessonMain > .lessonDetail {
+  grid-column: 3 !important;
+  grid-row: 1 !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 1px 6px !important;
+  margin: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-icon-buttons="true"]:not([data-unipa-lesson-cols-tier="dense"]):not([data-unipa-lesson-cols-tier="ultra"]) :is(#portalSchedule2, #portalLessonList) .lessonMain > .lessonDetail > p,
+html.unipa-ext-active[data-unipa-lesson-icon-buttons="true"]:not([data-unipa-lesson-cols-tier="dense"]):not([data-unipa-lesson-cols-tier="ultra"]) :is(#portalSchedule2, #portalLessonList) .lessonMain > .lessonDetail > div {
+  display: inline-flex !important;
+  align-items: center !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-icon-buttons="true"]:not([data-unipa-lesson-cols-tier="dense"]):not([data-unipa-lesson-cols-tier="ultra"]) :is(#portalSchedule2, #portalLessonList) .lessonMain > :not(.lessonTitle):not(.lessonBtnArea):not(.lessonDetail) {
+  grid-column: 1 / -1 !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-icon-buttons="true"]:not([data-unipa-lesson-cols-tier="dense"]):not([data-unipa-lesson-cols-tier="ultra"]) :is(#portalSchedule2, #portalLessonList) .lessonMain > .lessonKeijiArea {
+  width: 100% !important;
+  margin-top: 2px !important;
+}
+
+/* 履修授業: ボックス表示OFF時もCSS orderで曜日順に並べる */
+html.unipa-ext-active:not([data-unipa-lesson-box="true"]) #portalLessonList ul.ui-datalist-data {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+}
+
+/* 履修授業: 曜日グループ見出し */
+html.unipa-ext-active #portalLessonList li.unipa-lesson-weekday-header {
+  grid-column: 1 / -1 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+  margin: 8px 0 2px !important;
+  padding: 5px 10px !important;
+  border: 1px solid var(--unipa-line) !important;
+  border-bottom: 2px solid var(--unipa-primary) !important;
+  border-radius: 0 !important;
+  background: var(--unipa-surface-soft) !important;
+  color: var(--unipa-text) !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  box-sizing: border-box !important;
+}
+
+html.unipa-ext-active #portalLessonList li.unipa-lesson-weekday-header.is-first-group {
+  margin-top: 2px !important;
+}
+
+html.unipa-ext-active #portalLessonList .unipa-lesson-weekday-count {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 20px !important;
+  height: 18px !important;
+  padding: 0 6px !important;
+  border-radius: 0 !important;
+  background: var(--unipa-primary-soft) !important;
+  color: var(--unipa-on-primary-soft) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+}
+
+/* クラスプロファイル: 左科目パネル視認性改善 (整形ON時のみ) */
+html.unipa-ext-active[data-unipa-cp-refine="true"] #funcLeftContent .yobiContArea {
+  margin-bottom: 8px !important;
+  border: 1px solid var(--unipa-line) !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+}
+
+html.unipa-ext-active[data-unipa-cp-refine="true"] #funcLeftContent .yobiContArea > .ui-panel-titlebar {
+  padding: 6px 10px !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--unipa-line) !important;
+  font-weight: 700 !important;
+}
+
+html.unipa-ext-active[data-unipa-cp-refine="true"] #funcLeftContent .yobiContArea .ui-panel-content {
+  padding: 6px 8px !important;
+  border: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-cp-refine="true"] #funcLeftContent .yobiContArea a {
+  text-decoration: none !important;
+  font-weight: 600 !important;
+}
+
+html.unipa-ext-active[data-unipa-cp-refine="true"] #funcLeftContent .yobiContArea a:hover {
+  text-decoration: underline !important;
+}
+
+html.unipa-ext-active[data-unipa-cp-refine="true"] #funcLeftContent .yobiContArea li,
+html.unipa-ext-active[data-unipa-cp-refine="true"] #funcLeftContent .yobiContArea .ui-datalist-item {
+  padding: 3px 4px !important;
+  border-radius: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-cp-auto-expand="true"] #funcLeftContent .yobiContArea:not([data-unipa-user-collapsed="true"]):has(a) > .ui-panel-content {
+  display: block !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea :is(.targetClass, .selectedCourse, .unipa-cp-course-row.targetClass, .unipa-cp-course-row.selectedCourse, .unipa-cp-course-row.unipa-cp-current-course, .unipa-cp-current-course):not(.unipa-cp-prev-target) {
+  background: var(--unipa-primary-soft) !important;
+  border: 1.5px solid var(--unipa-primary) !important;
+  color: var(--unipa-on-primary-soft) !important;
+  font-weight: 700 !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea :is(.targetClass, .selectedCourse, .unipa-cp-current-course):not(.unipa-cp-prev-target) :is(a.ctrl-globalFixed, a.cpLink) {
+  color: var(--unipa-on-primary-soft) !important;
+  font-weight: 700 !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-prev-target {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  font-weight: 400 !important;
+}
+
+/* クラスプロファイル: 左ペイン幅・時限統合・行整理・オンデマンド短縮ピル (整形ON時のみ) */
+@media (min-width: 960px) {
+  html.unipa-ext-active[data-unipa-cp-refine="true"] #mainWrapBottom:has(> #funcLeftContent:not(.closeSearchArea) .yobiContArea) > #funcLeftContent {
+    width: clamp(330px, 28vw, 380px) !important;
+  }
+
+  html.unipa-ext-active[data-unipa-cp-refine="true"] #mainWrapBottom:has(> #funcLeftContent:not(.closeSearchArea) .yobiContArea) > #funcContent {
+    margin-left: calc(clamp(330px, 28vw, 380px) + 14px) !important;
+  }
+}
+
+/* クラスプロファイル: 遷移時の空曜日一瞬表示・開閉アニメーションを0msで抑止 */
+html.unipa-ext-active #funcLeftContent .yobiContArea:not(:has(a)):not(:has(.ui-panel-titlebar-icon)) {
+  display: none !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea > .ui-panel-content {
+  transition: none !important;
+  animation: none !important;
+}
+
+html.unipa-ext-active .unipa-sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* 時限と科目リストの横並び2カラム統合 (整形ON時のみ。閉じたパネルには当てない、ただし自動展開ON時は即grid表示) */
+html.unipa-ext-active[data-unipa-cp-refine="true"] #funcLeftContent .yobiContArea > .ui-panel-content:has(> .classJigen):not(.ui-helper-hidden):not([style*="display: none"]):not([style*="display:none"]),
+html.unipa-ext-active[data-unipa-cp-refine="true"][data-unipa-cp-auto-expand="true"] #funcLeftContent .yobiContArea:not([data-unipa-user-collapsed="true"]):has(a) > .ui-panel-content:has(> .classJigen) {
+  display: grid !important;
+  grid-template-columns: 38px minmax(0, 1fr) !important;
+  align-items: start !important;
+  gap: 5px 6px !important;
+}
+
+html.unipa-ext-active[data-unipa-cp-refine="true"] #funcLeftContent .yobiContArea > .ui-panel-content:has(> .classJigen) > .classJigen {
+  grid-column: 1 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 2px 0 0 !important;
+  padding: 3px 4px !important;
+  border: 1px solid var(--unipa-line) !important;
+  border-radius: 0 !important;
+  background: var(--unipa-surface-soft) !important;
+  color: var(--unipa-text-muted) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 1.2 !important;
+  text-align: center !important;
+  box-sizing: border-box !important;
+}
+
+html.unipa-ext-active[data-unipa-cp-refine="true"] #funcLeftContent .yobiContArea > .ui-panel-content:has(> .classJigen) > .classList {
+  grid-column: 2 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+}
+
+/* オンデマンド等の時限なしリストは CSS order を効かせる Flex 列にする (整形ON時のみ) */
+html.unipa-ext-active[data-unipa-cp-refine="true"] #funcLeftContent .yobiContArea > .ui-panel-content:not(:has(> .classJigen)):not(.ui-helper-hidden):not([style*="display: none"]):not([style*="display:none"]),
+html.unipa-ext-active[data-unipa-cp-refine="true"][data-unipa-cp-auto-expand="true"] #funcLeftContent .yobiContArea:not([data-unipa-user-collapsed="true"]):has(a) > .ui-panel-content:not(:has(> .classJigen)) {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+}
+
+/* 科目行内の整形・改行崩れ解消 (document_start 直後の未クラス状態でも同一レイアウトで描画し遷移チラつきを防ぐ) */
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row,
+html.unipa-ext-active[data-unipa-cp-refine="true"] #funcLeftContent .yobiContArea > .ui-panel-content :is(.classList > .ui-outputpanel, :scope > .ui-outputpanel:not(.classJigen)):not(.unipa-cp-course-row):has(a.ctrl-globalFixed, a.cpLink) {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 5px !important;
+  padding: 5px 7px !important;
+  margin: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 0 !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+/* 複数授業がある曜日・オンデマンド一覧では各授業行に明瞭なボーダーを引き境目を見やすくする */
+html.unipa-ext-active #funcLeftContent .yobiContArea:has(.unipa-cp-course-row:nth-of-type(2)) .unipa-cp-course-row:not([data-unipa-cp-pending="assignment"]):not([data-unipa-cp-pending="questionnaire"]):not(.selectedCourse):not(.ui-state-highlight):not(.targetClass):not(.unipa-cp-current-course),
+html.unipa-ext-active #funcLeftContent .yobiContArea:has(> .ui-panel-content > .classJigen ~ .classJigen) .unipa-cp-course-row:not([data-unipa-cp-pending="assignment"]):not([data-unipa-cp-pending="questionnaire"]):not(.selectedCourse):not(.ui-state-highlight):not(.targetClass):not(.unipa-cp-current-course) {
+  border-color: var(--unipa-line) !important;
+  background: var(--unipa-surface-raised) !important;
+}
+
+html.unipa-ext-active:not([data-unipa-cp-refine="true"]) #funcLeftContent .yobiContArea .classList > .ui-outputpanel + .ui-outputpanel,
+html.unipa-ext-active:not([data-unipa-cp-refine="true"]) #funcLeftContent .yobiContArea > .ui-panel-content > .ui-outputpanel:not(.classJigen) + .ui-outputpanel:not(.classJigen) {
+  border-top: 1px solid var(--unipa-line) !important;
+  margin-top: 4px !important;
+  padding-top: 4px !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row > button.dispNone {
+  display: none !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row a.ctrl-globalFixed,
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row a.cpLink {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 6px !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row .unipa-cp-title-text {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row :is(.unipa-clear-flag, .unipa-count-flag, .unipa-count-sub-flag) {
+  flex: 0 0 auto !important;
+  margin-right: 0 !important;
+  white-space: nowrap !important;
+  font-size: 10.5px !important;
+  line-height: 1.35 !important;
+  padding: 0 5px !important;
+  border-radius: 0 !important;
+}
+
+/* 0件バッジも明瞭に読み取れる控えめトーンへ統一し、要対応科目を強調 */
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row .unipa-clear-flag {
+  background: var(--unipa-surface-high, var(--unipa-surface-soft)) !important;
+  color: var(--unipa-text) !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+  opacity: 1 !important;
+  font-weight: 700 !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row[data-unipa-cp-pending="clear"]:not(.selectedCourse):not(.ui-state-highlight) a {
+  opacity: 1 !important;
+  font-weight: 500 !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row[data-unipa-cp-pending="assignment"] {
+  border-color: color-mix(in srgb, var(--unipa-danger) 55%, var(--unipa-line)) !important;
+  background: color-mix(in srgb, var(--unipa-danger-soft) 52%, var(--unipa-surface-raised)) !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row[data-unipa-cp-pending="questionnaire"] {
+  border-color: color-mix(in srgb, var(--unipa-warning) 55%, var(--unipa-line)) !important;
+  background: color-mix(in srgb, var(--unipa-warning-soft) 45%, var(--unipa-surface-raised)) !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row[data-unipa-cp-pending="assignment"] a,
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row[data-unipa-cp-pending="questionnaire"] a {
+  font-weight: 800 !important;
+}
+
+/* オンデマンド長い末尾を統一感のある落ち着いたピルへ置換 */
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-vod-pill {
+  display: inline-flex !important;
+  align-items: center !important;
+  vertical-align: middle !important;
+  margin-left: 5px !important;
+  padding: 0 5px !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+  border-radius: 0 !important;
+  background: var(--unipa-surface-high, var(--unipa-surface-soft)) !important;
+  color: var(--unipa-text-muted) !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  line-height: 1.4 !important;
+  white-space: nowrap !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-vod-pill::before {
+  content: attr(data-unipa-vod-label) !important;
+}
+
+/* 科目コードとシラバス本アイコンを右端へスマートに揃える */
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-row-meta {
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  margin-left: auto !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-code {
+  font-size: 11px !important;
+  color: var(--unipa-text-muted) !important;
+  opacity: 1 !important;
+  white-space: nowrap !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-row-meta button.ui-button-icon-only {
+  width: 22px !important;
+  min-width: 22px !important;
+  height: 22px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+
+/* NEWの有無でシラバス本アイコン・コード列が左右にズレないよう同一幅スロットを確保 */
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row.newInfo::after {
+  content: "NEW" !important;
+  flex: 0 0 34px !important;
+  width: 34px !important;
+  align-self: center !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 1px 0 !important;
+  border-radius: 0 !important;
+  background: var(--unipa-danger-soft) !important;
+  color: var(--unipa-on-danger-soft) !important;
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
+  line-height: 1.3 !important;
+  box-sizing: border-box !important;
+}
+
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row:has(.unipa-cp-row-meta):not(.newInfo)::after {
+  content: "" !important;
+  flex: 0 0 34px !important;
+  width: 34px !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* クリック直後の遷移中フィードバックは NEW / プレースホルダより優先表示する */
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row.is-navigating::after,
+html.unipa-ext-active #funcLeftContent .yobiContArea .unipa-cp-course-row:has(.unipa-cp-row-meta).is-navigating::after {
+  content: "移動中…" !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  visibility: visible !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 0 4px !important;
+  margin-left: auto !important;
+  background: transparent !important;
+  color: var(--unipa-primary) !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+
+/* 設定の非表示トグル (.unipa-user-hidden) がカードの個別 display 指定に負けないよう最優先保証 */
+html.unipa-ext-active a.cpFuncPanel.unipa-user-hidden,
+html.unipa-ext-active .lessonBtnArea .unipa-lesson-iconized.unipa-user-hidden,
+html.unipa-ext-active #funcLeftContent .unipa-user-hidden,
+html.unipa-ext-active #portalCont .unipa-user-hidden {
+  display: none !important;
+}
+
+/* 公式設定「テーマ設定」タブ統合パネル (公式 .framePanel / .smallSingleTable / .ui-inputswitch 準拠) */
+html.unipa-ext-active #unipa-official-theme-settings {
+  margin-top: 12px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings :is(.unipa-official-theme-head, .unipa-official-inline, .unipa-official-presets, .unipa-official-pickers, .unipa-official-bg-row, .unipa-official-btn-group) {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-theme-head {
+  justify-content: space-between !important;
+  gap: 8px 16px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-theme-title {
+  font-weight: 700 !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings :is(.unipa-official-theme-status, .unipa-official-note, .unipa-official-picker__code, .unipa-official-bg-placeholder, .unipa-official-slider__val) {
+  color: var(--unipa-text-muted) !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings :is(.unipa-official-theme-status, .unipa-official-note) {
+  font-size: 12px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-theme-status[data-tone="saved"] {
+  color: var(--unipa-primary) !important;
+  font-weight: 700 !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-theme-status[data-tone="error"] {
+  color: var(--unipa-danger) !important;
+  font-weight: 700 !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-theme-table {
+  width: 100% !important;
+  border-collapse: collapse !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-theme-th {
+  width: 170px !important;
+  min-width: 140px !important;
+  vertical-align: middle !important;
+  padding: 10px 12px !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-theme-td {
+  padding: 10px 14px !important;
+  vertical-align: middle !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-inline {
+  gap: 10px 12px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-seg {
+  display: inline-flex !important;
+  align-items: stretch !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-seg .ui-button {
+  margin: 0 !important;
+  padding: 4px 12px !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+  cursor: pointer !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-seg .ui-button + .ui-button {
+  border-left-width: 0 !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings :is(.unipa-official-seg .ui-button, .unipa-official-preset).ui-state-active {
+  background: var(--unipa-primary) !important;
+  border-color: var(--unipa-primary) !important;
+  color: var(--unipa-on-primary) !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings :is(.unipa-official-seg .ui-button, .unipa-official-preset).ui-state-active .ui-button-text {
+  color: var(--unipa-on-primary) !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-switch {
+  position: relative !important;
+  display: inline-block !important;
+  width: 100px !important;
+  height: 24px !important;
+  overflow: hidden !important;
+  cursor: pointer !important;
+  vertical-align: middle !important;
+  user-select: none !important;
+  box-sizing: border-box !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-switch :is(.ui-inputswitch-off, .ui-inputswitch-on) {
+  position: absolute !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  overflow: hidden !important;
+  transition: width 140ms ease !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-switch .ui-inputswitch-off {
+  right: 0 !important;
+  width: 52px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-switch .ui-inputswitch-on {
+  left: 0 !important;
+  width: 0 !important;
+  background: var(--unipa-primary-soft) !important;
+  color: var(--unipa-on-primary-soft) !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-switch.is-on .ui-inputswitch-on {
+  width: 52px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-switch.is-on .ui-inputswitch-off {
+  width: 0 !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-switch .ui-inputswitch-handle {
+  position: absolute !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  width: 47px !important;
+  transition: left 140ms ease !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-switch.is-on .ui-inputswitch-handle {
+  left: 51px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-presets {
+  gap: 6px !important;
+  margin-top: 8px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-preset {
+  padding: 3px 10px !important;
+  cursor: pointer !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-preset__inner,
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-preset__dots,
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-picker {
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-preset__inner {
+  gap: 6px !important;
+  padding: 0 !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-preset__dots {
+  gap: 2px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-preset__dots i {
+  display: inline-block !important;
+  width: 9px !important;
+  height: 9px !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-pickers {
+  gap: 8px 12px !important;
+  margin-top: 8px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-pickers.is-dimmed {
+  opacity: 0.55 !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-picker {
+  gap: 6px !important;
+  padding: 4px 8px !important;
+  border: 1px solid var(--unipa-line) !important;
+  background: var(--unipa-surface-soft) !important;
+  font-size: 12px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-picker input[type="color"] {
+  width: 24px !important;
+  height: 22px !important;
+  padding: 0 !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+  background: transparent !important;
+  cursor: pointer !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings :is(.unipa-official-picker__code, .unipa-official-bg-placeholder) {
+  font-size: 11px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-bg-row {
+  gap: 10px 14px !important;
+  margin-top: 8px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-bg-preview {
+  position: relative !important;
+  width: 140px !important;
+  height: 78px !important;
+  border: 1px dashed var(--unipa-line-strong) !important;
+  background: var(--unipa-surface-soft) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-bg-preview img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-btn-group {
+  gap: 8px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-sliders {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)) !important;
+  gap: 8px 16px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-slider {
+  display: grid !important;
+  grid-template-columns: 112px 1fr 42px !important;
+  align-items: center !important;
+  gap: 8px !important;
+  font-size: 12px !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-slider__val {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+@media (max-width: 520px) {
+  html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList) ul.ui-datalist-data,
+  html.unipa-ext-active[data-unipa-lesson-box="true"] :is(#portalSchedule2, #portalLessonList):not(:has(ul.ui-datalist-data)) {
+    grid-template-columns: repeat(min(var(--unipa-lesson-cols, 3), 2), minmax(0, 1fr)) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.unipa-ext-active *,
+  html.unipa-ext-active *::before,
+  html.unipa-ext-active *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

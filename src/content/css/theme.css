@@ -1,0 +1,1781 @@
+/* k-smappyon theme.css — フラット／マット配色テーマ (影・発光・ガラス効果・モダン角丸を使わない)。
+   拡張有効 (html.unipa-ext-active) で常時適用し、ダーク配色は [data-unipa-theme-mode="dark"] で上書きする。
+   自部品の「色」宣言 (background/color/border-color) には原則 !important を使わず、
+   Dark Reader 検出時は [data-unipa-darkreader="true"] で自前の pin 色を解放して外部拡張に譲る。
+   等幅フォントは独立設定 [data-unipa-monospace="true"] のときのみ適用する。 */
+html.unipa-ext-active {
+  --unipa-surface: #f2f5fa;
+  --unipa-surface-soft: #e6ebf4;
+  --unipa-surface-raised: #ffffff;
+  --unipa-surface-high: #dbe2ef;
+  --unipa-text: #181b20;
+  --unipa-text-muted: #434854;
+  --unipa-line: #bec6d6;
+  --unipa-line-strong: #646b79;
+  --unipa-primary: #29537e;
+  --unipa-on-primary: #ffffff;
+  --unipa-primary-soft: #d3e4ff;
+  --unipa-on-primary-soft: #001c38;
+  --unipa-success: #166e34;
+  --unipa-success-soft: #c6eed1;
+  --unipa-on-success-soft: #0a3818;
+  --unipa-warning: #7a5717;
+  --unipa-warning-soft: #fff0c7;
+  --unipa-on-warning-soft: #4a3204;
+  --unipa-danger: #b3261e;
+  --unipa-danger-soft: #f9dedc;
+  --unipa-on-danger-soft: #410e0b;
+  --unipa-badge-danger-bg: #b3261e;
+  --unipa-badge-danger-fg: #ffffff;
+  --unipa-info: #29537e;
+  --unipa-info-soft: #d3e4ff;
+  --unipa-state-hover: rgba(41, 83, 126, 0.08);
+  /* 公式の茶アクセント (明モードは元の色) */
+  --unipa-accent: #c0a27c;
+  --unipa-on-accent: #1a1c1e;
+  --unipa-accent-soft: rgba(210, 180, 140, 0.22);
+  /* 反転面 (トースト等) */
+  --unipa-inverse-bg: #333333;
+  --unipa-inverse-text: #ffffff;
+  /* DADS準拠 高視認フォーカスリング */
+  --unipa-focus-ring: #0017c1;
+  --unipa-focus-gap: var(--unipa-surface);
+  --unipa-font: Consolas, "Cascadia Mono", "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", "Noto Sans Mono CJK JP", ui-monospace, monospace;
+}
+
+/* ダーク配色 (自前)。4段階階調＋DADS 4.5:1/3:1コントラスト基準で黒・灰混在を排除。
+   Dark Reader 等が有効なときは :not([data-unipa-darkreader="true"]) で外部拡張に譲る (DR優先)。 */
+html.unipa-ext-active[data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]) {
+  --unipa-surface: #12141a;
+  --unipa-surface-soft: #181b22;
+  --unipa-surface-raised: #20242d;
+  --unipa-surface-high: #282d38;
+  --unipa-text: #e4e2e9;
+  --unipa-text-muted: #c2c8d6;
+  --unipa-line: #343946;
+  --unipa-line-strong: #6d7382;
+  --unipa-primary: #5aa9ff;
+  --unipa-on-primary: #06233f;
+  --unipa-primary-soft: #1d395c;
+  --unipa-on-primary-soft: #d6e3ff;
+  --unipa-success: #7fd894;
+  --unipa-success-soft: #16351f;
+  --unipa-on-success-soft: #c6eed1;
+  --unipa-warning: #e2b96a;
+  --unipa-warning-soft: #3a2f12;
+  --unipa-on-warning-soft: #ffdf9a;
+  --unipa-danger: #ffb4ab;
+  --unipa-danger-soft: #3d1a17;
+  --unipa-on-danger-soft: #ffd9d4;
+  --unipa-badge-danger-bg: #ffb4ab;
+  --unipa-badge-danger-fg: #410e0b;
+  --unipa-info: #a6c8ff;
+  --unipa-info-soft: #1d395c;
+  --unipa-state-hover: rgba(166, 200, 255, 0.11);
+  /* 見出しアクセントをサーフェスの青系トーンと統一 */
+  --unipa-accent: #1d395c;
+  --unipa-on-accent: #d6e3ff;
+  --unipa-accent-soft: rgba(29, 57, 92, 0.34);
+  --unipa-inverse-bg: #e4e2e9;
+  --unipa-inverse-text: #12141a;
+  --unipa-focus-ring: #ffd43d;
+  --unipa-focus-gap: var(--unipa-surface);
+  /* ネイティブUI (スクロールバー・select・日付入力) も暗色へ */
+  color-scheme: dark;
+}
+
+html.unipa-ext-active[data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]) .unipa-course-colored--cell {
+  background: color-mix(in srgb, var(--unipa-course-border) 22%, var(--unipa-surface-raised)) !important;
+  color: var(--unipa-text) !important;
+}
+
+html.unipa-ext-active[data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]) .unipa-weekday-colored {
+  color: color-mix(in srgb, var(--unipa-weekday-color) 68%, var(--unipa-text)) !important;
+}
+
+/* 等幅フォント (独立設定: monospaceFontEnabled=true のときのみ適用)。
+   公式 font.css の * { font-family: ... } および a, label, input, textarea !important を確実に上書きする。
+   アイコン要素 (.fa / [class*="fa-"] / .ui-icon) は除外し、疑似要素 ::before の unipa_pc アイコンは壊さない。 */
+html.unipa-ext-active[data-unipa-monospace="true"],
+html.unipa-ext-active[data-unipa-monospace="true"] body,
+html.unipa-ext-active[data-unipa-monospace="true"] body *:not(.fa):not([class*="fa-"]):not(.ui-icon) {
+  font-family: var(--unipa-font) !important;
+}
+
+html.unipa-ext-active :is(.unipa-dashboard, .unipa-update-notice, .unipa-update-wizard, .unipa-row-card, .unipa-task-card, #unipa-material-group-dialog) {
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ダッシュボード: 外枠1重＋左右均等セクション・十分な下余白 (角丸なし) */
+html.unipa-ext-active .unipa-dashboard {
+  width: min(100%, var(--unipa-content-width));
+  margin: 10px auto 16px !important;
+  border-width: 1px !important;
+  border-style: solid !important;
+  border-color: var(--unipa-line) !important;
+}
+
+html.unipa-ext-active .unipa-dashboard__header {
+  padding: 10px 14px;
+  gap: 10px 14px;
+}
+
+html.unipa-ext-active .unipa-dashboard__tabs {
+  padding: 8px 14px;
+  gap: 6px;
+}
+
+html.unipa-ext-active .unipa-dashboard__content {
+  padding: 12px 14px;
+}
+
+html.unipa-ext-active .unipa-dashboard .unipa-dashboard-grid {
+  gap: 12px;
+}
+
+html.unipa-ext-active .unipa-dashboard__actions {
+  gap: 8px;
+}
+
+/* ---- 拡張部品の配色をトークンへ統一。!important なし (Dark Reader が上書き可)。
+    :where() で詳細度を app.css と揃え、tone-* / is-* などの警告色を生かす ---- */
+html.unipa-ext-active :where(.unipa-dashboard, .unipa-dashboard__tabs, .unipa-dashboard__content, .unipa-row-card, .unipa-task-card, .unipa-accordion-count) {
+  border-color: var(--unipa-line);
+  background: var(--unipa-surface);
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active :where(.unipa-row-card, .unipa-task-card) {
+  background: var(--unipa-surface-raised);
+}
+
+html.unipa-ext-active .unipa-empty {
+  border: 1px solid var(--unipa-line);
+  background: var(--unipa-surface-soft);
+}
+
+html.unipa-ext-active :where(.unipa-dashboard__header, .unipa-accordion-summary, .unipa-badge, .unipa-status) {
+  border-color: var(--unipa-line);
+  background: var(--unipa-surface-soft);
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active .unipa-dashboard__title h2 {
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active .unipa-dashboard__title p {
+  color: var(--unipa-text-muted);
+}
+
+html.unipa-ext-active details.unipa-dashboard-section.unipa-accordion-section,
+html.unipa-ext-active details.unipa-dashboard-section.unipa-accordion-section:not([open]) {
+  border-width: 1px !important;
+  border-style: solid !important;
+  border-color: color-mix(in srgb, var(--unipa-line-strong) 35%, var(--unipa-line)) !important;
+  background: var(--unipa-surface-soft) !important;
+  overflow: hidden !important;
+  background-clip: padding-box !important;
+}
+
+html.unipa-ext-active details.unipa-dashboard-section.unipa-accordion-section > .unipa-accordion-summary {
+  border: 0 !important;
+  border-bottom: 1px solid var(--unipa-line) !important;
+  background: transparent !important;
+  color: var(--unipa-text);
+  padding: 10px 14px !important;
+}
+
+html.unipa-ext-active details.unipa-dashboard-section.unipa-accordion-section:not([open]) > .unipa-accordion-summary {
+  border: 0 !important;
+  border-bottom: 0 !important;
+  background: transparent !important;
+  color: var(--unipa-text);
+}
+
+html.unipa-ext-active details.unipa-dashboard-section.unipa-accordion-section > .unipa-accordion-body {
+  padding: 8px 10px 10px !important;
+}
+
+html.unipa-ext-active .unipa-accordion-body > .unipa-section-heading {
+  margin: 0 0 8px !important;
+}
+
+html.unipa-ext-active .unipa-dashboard-section.is-full > .unipa-section-heading {
+  margin-bottom: 10px;
+}
+
+html.unipa-ext-active :where(.unipa-row-card, .unipa-task-card) {
+  border-color: color-mix(in srgb, var(--unipa-line-strong) 32%, var(--unipa-line));
+}
+
+html.unipa-ext-active :is(.unipa-row-card, .unipa-task-card) {
+  border-width: 1px !important;
+  border-style: solid !important;
+  overflow: hidden !important;
+  background-clip: padding-box !important;
+}
+
+/* 課題・アンケートカード: 科目カラーの左内側アクセント */
+html.unipa-ext-active :is(.unipa-row-card, .unipa-task-card).unipa-course-colored {
+  padding-left: 16px !important;
+}
+
+html.unipa-ext-active :is(.unipa-row-card, .unipa-task-card).unipa-course-colored::before {
+  top: 8px !important;
+  bottom: 8px !important;
+  left: 5px !important;
+  right: auto !important;
+  width: 3px !important;
+  height: auto !important;
+}
+
+html.unipa-ext-active :is(.unipa-row-card, .unipa-task-card)[role="button"]:hover {
+  border-color: var(--unipa-primary);
+  background: color-mix(in srgb, var(--unipa-primary) 8%, var(--unipa-surface-raised));
+}
+
+/* ダーク時の提出・回答済みカードは蛍光感を抑えた落ち着いた暗緑トーンへ調整 */
+html.unipa-ext-active[data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="true"]) :is(.unipa-task-card, .unipa-row-card).tone-success {
+  border-color: color-mix(in srgb, var(--unipa-success) 30%, var(--unipa-line));
+  background: color-mix(in srgb, var(--unipa-success-soft) 52%, var(--unipa-surface-raised));
+}
+
+/* ---- マット: 影・発光・ガラス効果を常時消す ---- */
+html.unipa-ext-active .unipa-update-wizard,
+html.unipa-ext-active :where(#unipa-material-group-dialog) {
+  border-color: var(--unipa-line) !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+/* ---- ボタン: フラット outlined / filled ---- */
+html.unipa-ext-active :is(.unipa-button, .unipa-filter-button, .unipa-update-wizard__button) {
+  border-width: 1px !important;
+  border-style: solid !important;
+  border-color: var(--unipa-line-strong) !important;
+  background: transparent !important;
+  color: var(--unipa-primary) !important;
+  font-weight: 500 !important;
+}
+
+html.unipa-ext-active :is(.unipa-button, .unipa-text-button, .unipa-tab, .unipa-filter-button, .unipa-update-wizard__button):hover {
+  background: var(--unipa-state-hover) !important;
+}
+
+html.unipa-ext-active :is(.unipa-button.is-primary, .unipa-update-wizard__button.is-primary) {
+  border-color: var(--unipa-primary) !important;
+  background: var(--unipa-primary) !important;
+  color: var(--unipa-on-primary) !important;
+}
+
+html.unipa-ext-active :is(.unipa-button.is-primary, .unipa-update-wizard__button.is-primary):hover {
+  background: color-mix(in srgb, var(--unipa-primary) 90%, var(--unipa-on-primary)) !important;
+}
+
+/* ---- タブ・フィルタ (選択は面の塗り、影なし) ---- */
+html.unipa-ext-active .unipa-tab {
+  border-color: transparent !important;
+  background: transparent !important;
+  color: var(--unipa-text-muted) !important;
+  font-weight: 500 !important;
+}
+
+html.unipa-ext-active :is(.unipa-tab.is-active, .unipa-filter-button.is-active) {
+  border-color: color-mix(in srgb, var(--unipa-primary) 42%, var(--unipa-line)) !important;
+  background: var(--unipa-primary-soft) !important;
+  color: var(--unipa-on-primary-soft) !important;
+  box-shadow: none !important;
+}
+
+html.unipa-ext-active .unipa-status.is-neutral {
+  background: var(--unipa-surface-soft);
+  color: var(--unipa-text-muted);
+}
+
+/* ---- Dark Reader 下: 自前のpin色を解放 (外部ダーク拡張の配色に譲る) ---- */
+html.unipa-ext-active[data-unipa-darkreader="true"] :is(
+  .unipa-button:hover, .unipa-button.is-primary, .unipa-button.is-primary:hover,
+  .unipa-text-button, .unipa-restore-btn,
+  .unipa-filter-button, .unipa-filter-button.is-active, .unipa-filter-button:hover,
+  .unipa-update-wizard__button, .unipa-tab, .unipa-tab.is-active) {
+  background: unset !important;
+  color: unset !important;
+  border-color: unset !important;
+}
+
+html.unipa-ext-active[data-unipa-darkreader="true"] .unipa-button {
+  background: unset !important;
+  color: unset !important;
+  border-color: unset !important;
+}
+
+html.unipa-ext-active[data-unipa-darkreader="true"] .unipa-update-wizard,
+html.unipa-ext-active[data-unipa-darkreader="true"] :where(#unipa-material-group-dialog, .unipa-dashboard, .unipa-empty, .unipa-onboarding-guide__card, .unipa-onboarding-guide__pill, .unipa-onboarding-tour__card) {
+  background: unset !important;
+  color: unset !important;
+  border-color: unset !important;
+}
+
+html.unipa-ext-active[data-unipa-darkreader="true"] :is(.unipa-update-wizard :is(p, span), .unipa-weekday-colored) {
+  color: unset !important;
+}
+
+html.unipa-ext-active[data-unipa-darkreader="true"] .unipa-course-colored--cell {
+  background: unset !important;
+  color: unset !important;
+}
+
+html.unipa-ext-active[data-unipa-darkreader="true"] details.unipa-dashboard-section.unipa-accordion-section,
+html.unipa-ext-active[data-unipa-darkreader="true"] details.unipa-dashboard-section.unipa-accordion-section:not([open]),
+html.unipa-ext-active[data-unipa-darkreader="true"] details.unipa-dashboard-section.unipa-accordion-section > .unipa-accordion-summary,
+html.unipa-ext-active[data-unipa-darkreader="true"] details.unipa-dashboard-section.unipa-accordion-section:not([open]) > .unipa-accordion-summary,
+html.unipa-ext-active[data-unipa-darkreader="true"] #portalSupport li.ui-datalist-item[data-unipa-extension="true"]:not(.unipa-hidden-official-row) .signPortal {
+  background: unset !important;
+  color: unset !important;
+  border-color: unset !important;
+}
+
+html.unipa-ext-active[data-unipa-darkreader="true"] .ui-tabs .ui-tabs-nav > li:not(.ui-tabs-selected):not(.ui-state-active),
+html.unipa-ext-active[data-unipa-darkreader="true"] #portalSupport .ui-tabs-nav > li.unipa-portal-nav-shortcut {
+  background: unset !important;
+  color: unset !important;
+  border-color: unset !important;
+}
+
+/* ---- 更新通知 (全画面モーダル案内・角丸なし) ---- */
+.unipa-update-notice {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  display: grid;
+  place-items: center;
+  padding: clamp(16px, 4vw, 48px);
+  background: color-mix(in srgb, var(--unipa-surface) 78%, transparent);
+  color: var(--unipa-text);
+  animation: unipa-notice-in 220ms cubic-bezier(0.2, 0, 0, 1);
+  box-sizing: border-box;
+}
+
+.unipa-update-notice__card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  gap: 18px;
+  width: min(760px, 100%);
+  min-height: min(340px, calc(100vh - 96px));
+  padding: clamp(28px, 4.5vw, 48px);
+  background: var(--unipa-surface-raised);
+  border: 1px solid var(--unipa-line);
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
+.unipa-update-notice__title {
+  font-size: clamp(20px, 2.4vw, 26px);
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.unipa-update-notice__text {
+  display: block;
+  max-width: 56ch;
+  font-size: 15px;
+  color: var(--unipa-text-muted);
+  line-height: 1.65;
+}
+
+.unipa-update-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.unipa-update-notice__button {
+  min-height: 44px;
+  padding: 10px 26px;
+  border: none;
+  border-radius: 0;
+  background: var(--unipa-primary);
+  color: var(--unipa-on-primary);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.unipa-update-notice__button--ghost {
+  border: 1px solid var(--unipa-line-strong);
+  background: transparent;
+  color: var(--unipa-text);
+}
+
+.unipa-update-notice__button:hover {
+  background: color-mix(in srgb, var(--unipa-primary) 90%, var(--unipa-on-primary));
+}
+
+.unipa-update-notice__button--ghost:hover {
+  background: color-mix(in srgb, var(--unipa-primary) 10%, transparent);
+}
+
+@keyframes unipa-notice-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .unipa-update-notice { animation: none; }
+}
+
+.unipa-update-notice__highlights {
+  margin: 12px 0 4px;
+  padding: 10px 14px 10px 28px;
+  border: 1px solid var(--unipa-line);
+  border-radius: 0 !important;
+  background: var(--unipa-surface-soft);
+  color: var(--unipa-text);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.unipa-update-notice__highlights li + li {
+  margin-top: 4px;
+}
+
+/* ---- 公式部品 (PrimeFaces .ui-*) のフラット化: 影削除＋直行タブ装飾 (角丸付与なし) ---- */
+html.unipa-ext-active .ui-tabs .ui-tabs-nav > li:not(.ui-tabs-selected):not(.ui-state-active) {
+  border: 1px solid var(--unipa-line) !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+}
+
+html.unipa-ext-active #portalSupport .ui-tabs-nav > li.unipa-portal-nav-shortcut {
+  border: 1px solid var(--unipa-line) !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+  margin-inline: 2px !important;
+}
+
+html.unipa-ext-active #portalSupport .ui-tabs-nav > li.unipa-portal-nav-shortcut:hover {
+  background: var(--unipa-state-hover) !important;
+  border-color: var(--unipa-primary) !important;
+}
+
+html.unipa-ext-active #portalSupport .ui-tabs-nav > li.unipa-portal-nav-shortcut > a.unipa-portal-nav-shortcut__link,
+html.unipa-ext-active #portalSupport .ui-tabs-nav > li.unipa-portal-tab-with-icon > a {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+}
+
+html.unipa-ext-active #portalSupport .ui-tabs-nav > li.unipa-portal-nav-shortcut > a.unipa-portal-nav-shortcut__link {
+  color: inherit !important;
+  font-weight: inherit !important;
+}
+
+html.unipa-ext-active #portalSupport .ui-tabs-nav .unipa-portal-tab-icon,
+html.unipa-ext-active #portalSupport .ui-tabs-nav .unipa-portal-nav-shortcut__icon {
+  flex: 0 0 auto !important;
+  display: inline-block !important;
+  vertical-align: middle !important;
+}
+
+html.unipa-ext-active #portalSupport .ui-tabs-nav > li.unipa-portal-nav-shortcut:hover > a.unipa-portal-nav-shortcut__link {
+  color: var(--unipa-primary) !important;
+}
+
+html.unipa-ext-active .ui-dialog {
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+html.unipa-ext-active .ui-widget {
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+/* 選択ハイライトのコントラスト統一 */
+html.unipa-ext-active ::selection {
+  background: var(--unipa-primary-soft);
+  color: var(--unipa-on-primary-soft);
+}
+
+/* DADS準拠 高視認2重フォーカスリング (:focus-visible のみ、通常時はフラット維持) */
+html.unipa-ext-active :is(
+  a,
+  button,
+  summary,
+  input,
+  select,
+  textarea,
+  [tabindex]:not([tabindex="-1"]),
+  .ui-button,
+  .ui-tabs-anchor,
+  .ui-menuitem-link
+):focus-visible {
+  outline: 3px solid var(--unipa-focus-ring) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 2px var(--unipa-focus-gap) !important;
+}
+
+/* ポータル日付切替・カレンダーボタンの余白と中央配置 */
+html.unipa-ext-active #portalDate {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px 12px !important;
+}
+
+html.unipa-ext-active #portalDate > p {
+  margin: 0 !important;
+}
+
+html.unipa-ext-active #portalDate .dateBtnArea {
+  position: static !important;
+  display: inline-flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+html.unipa-ext-active #portalDate .dateBtnArea .ui-button:not(.dispNone):not(.ui-helper-hidden) {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-height: 32px !important;
+  padding: 0 4px !important;
+  vertical-align: middle !important;
+}
+
+html.unipa-ext-active #portalDate .dateBtnArea .ui-button:not(.dispNone):not(.ui-helper-hidden) .ui-button-text {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  min-height: 32px !important;
+  padding: 4px 12px !important;
+  line-height: 1.25 !important;
+}
+
+html.unipa-ext-active #portalDate .dateBtnArea .ui-button:not(.dispNone):not(.ui-helper-hidden) span::before,
+html.unipa-ext-active #portalDate .dateBtnArea .ui-button:not(.dispNone):not(.ui-helper-hidden) span::after {
+  position: relative !important;
+  top: 0 !important;
+  margin: 0 !important;
+  line-height: 1 !important;
+}
+
+/* ヘッダー操作ボタン群のサイズと縦中央配置をライト/ダーク共通で均等化 */
+html.unipa-ext-active header nav li .headerBtn {
+  width: 58px !important;
+  height: 54px !important;
+}
+
+html.unipa-ext-active header nav li .headerBtn span {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  width: 58px !important;
+  height: 54px !important;
+  padding: 4px 2px !important;
+  font-size: 10.5px !important;
+  line-height: 1.15 !important;
+}
+
+html.unipa-ext-active header nav li .headerBtn br {
+  display: none !important;
+}
+
+html.unipa-ext-active :is(#funcContent, body) .ctrl-calendarArea .ui-datepicker-trigger {
+  position: relative !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 34px !important;
+  min-height: 32px !important;
+  padding: 0 !important;
+  vertical-align: middle !important;
+}
+
+html.unipa-ext-active :is(#funcContent, body) .ctrl-calendarArea .ui-datepicker-trigger::before {
+  top: 50% !important;
+  left: 50% !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%) !important;
+  line-height: 1 !important;
+}
+
+html.unipa-ext-active :is(#funcContent, body) .ctrl-calendarArea .ui-datepicker-trigger .ui-button-text {
+  width: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  text-indent: -99999px !important;
+}
+
+/* クラスプロファイル: Web Learning 見出し非表示 (整形ON時のみ) */
+html.unipa-ext-active[data-unipa-cp-refine="true"] .textWeblearning {
+  display: none !important;
+}
+
+/* 上部メニュー帯の境界色統一 */
+html.unipa-ext-active :is(.ui-menubar, .ui-megamenu) {
+  border-color: var(--unipa-line) !important;
+}
+
+/* ポータルの分類バッジ (.signPortal): 公式 (border: solid 2px / box-shadow: none) と完全同一の枠幅・高さへ統一 */
+html.unipa-ext-active .signPortal:not(.unipa-portal-date-badge) {
+  box-sizing: border-box !important;
+  vertical-align: middle !important;
+}
+
+html.unipa-ext-active #portalSupport li.ui-datalist-item[data-unipa-extension="true"]:not(.unipa-hidden-official-row) .signPortal {
+  box-shadow: none !important;
+  border-width: 2px !important;
+  border-style: solid !important;
+}
+
+html.unipa-ext-active #portalSupport li.ui-datalist-item[data-unipa-extension="true"]:not(.unipa-hidden-official-row) .signPortal.unipa-kind-task {
+  border-color: #005882 !important;
+}
+
+html.unipa-ext-active #portalSupport li.ui-datalist-item[data-unipa-extension="true"]:not(.unipa-hidden-official-row) .signPortal.unipa-kind-test {
+  border-color: #0e7490 !important;
+  letter-spacing: 0.45em !important;
+  text-indent: 0.45em !important;
+}
+
+html.unipa-ext-active #portalSupport li.ui-datalist-item[data-unipa-extension="true"]:not(.unipa-hidden-official-row) .signPortal.unipa-kind-questionnaire {
+  border-color: #b27246 !important;
+  letter-spacing: 0.45em !important;
+  text-indent: 0.45em !important;
+}
+
+/* スケジュール見出し帯・タイトル余白 */
+html.unipa-ext-active #portalCont h2 {
+  overflow: hidden !important;
+}
+
+html.unipa-ext-active .portalTitle {
+  padding: 2px 12px !important;
+}
+
+html.unipa-ext-active .fc .fc-view-container {
+  overflow: hidden !important;
+}
+
+html.unipa-ext-active :is(.fc-event, .fc-day-grid-event) {
+  padding: 1px 5px !important;
+}
+
+/* クラスプロファイル: 学期切替 ←/→ ボタンと年度文字のボックス崩れ・サイドバー開閉アイコンのズレを常時修正 */
+html.unipa-ext-active #funcLeftContent .changeGakki {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  height: auto !important;
+  padding: 4px 0 6px !important;
+}
+
+html.unipa-ext-active #funcLeftContent .changeGakki .currentNendo {
+  line-height: 1.25 !important;
+  white-space: nowrap !important;
+}
+
+html.unipa-ext-active #funcLeftContent .changeGakki > button.ui-button-icon-only:not(.dispNone) {
+  position: relative !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: auto !important;
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  min-height: 28px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: 0 0 auto !important;
+  box-sizing: border-box !important;
+  border: 1px solid var(--unipa-line) !important;
+  border-radius: 0 !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+  overflow: hidden !important;
+}
+
+html.unipa-ext-active #funcLeftContent .changeGakki > button.ui-button-icon-only:not(.dispNone):hover {
+  border-color: var(--unipa-primary) !important;
+  background: var(--unipa-state-hover) !important;
+  color: var(--unipa-primary) !important;
+}
+
+html.unipa-ext-active #funcLeftContent .changeGakki > button.ui-button-icon-only:not(.dispNone) .ui-button-icon-left,
+html.unipa-ext-active #funcLeftContent .changeGakki > button.ui-button-icon-only:not(.dispNone) .ui-icon {
+  position: static !important;
+  inset: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-indent: 0 !important;
+  overflow: visible !important;
+  background-image: none !important;
+  color: inherit !important;
+}
+
+html.unipa-ext-active #funcLeftContent .changeGakki > button.ui-button-icon-only .ui-button-text {
+  display: none !important;
+}
+
+html.unipa-ext-active #funcLeftContent .openshutBtn {
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  min-height: 30px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  border: 1px solid var(--unipa-line) !important;
+  border-radius: 0 !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-primary) !important;
+  overflow: hidden !important;
+}
+
+html.unipa-ext-active #funcLeftContent .openshutBtn:hover {
+  border-color: var(--unipa-primary) !important;
+  background: var(--unipa-state-hover) !important;
+}
+
+html.unipa-ext-active #funcLeftContent .openshutBtn .ui-icon {
+  position: static !important;
+  inset: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  font-size: 18px !important;
+  line-height: 1 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-indent: 0 !important;
+  overflow: visible !important;
+  background-image: none !important;
+  color: inherit !important;
+}
+
+html.unipa-ext-active #funcLeftContent .openshutBtn .ui-button-text {
+  display: none !important;
+}
+
+html.unipa-ext-active[data-unipa-cp-refine="true"] button.ui-button.newBtnInfo {
+  width: auto !important;
+  min-width: 112px !important;
+}
+
+html.unipa-ext-active[data-unipa-cp-refine="true"] button.ui-button.newBtnInfo .ui-button-text {
+  padding-right: 36px !important;
+}
+
+html.unipa-ext-active[data-unipa-cp-refine="true"] .cpTgtName {
+  padding: 5px 12px !important;
+}
+
+html.unipa-ext-active[data-unipa-lesson-box="true"][data-unipa-darkreader="true"] :is(#portalSchedule2, #portalLessonList) .lessonArea,
+html.unipa-ext-active[data-unipa-darkreader="true"] .unipa-hidden-official-row {
+  background: unset !important;
+  border-color: unset !important;
+}
+
+/* ---- 明背景カスタムテーマ／背景画像時の白地公式ロゴ馴染ませ ---- */
+html.unipa-ext-active:is([data-unipa-custom-theme="true"], [data-unipa-custom-bg="true"])[data-unipa-theme-mode="light"]:not([data-unipa-darkreader="true"]) img[src*="upLogo" i]:not([data-unipa-logo-replaced="true"]) {
+  mix-blend-mode: multiply;
+}
+
+/* ---- 案1: 上部メニュー (共通・教務・履修関連・成績・出欠・就職) 視認性改善＋クイック直行チップ ---- */
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-menubar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: 6px 12px !important;
+  padding: 4px 10px !important;
+  background-color: var(--unipa-surface-soft) !important;
+  border: 1px solid var(--unipa-line) !important;
+  box-shadow: none !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-menubar > ul.ui-menu-list {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 2px !important;
+  float: none !important;
+  width: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-menubar > ul.ui-menu-list > li.ui-menuitem {
+  position: relative !important;
+  float: none !important;
+  margin: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-menubar > ul.ui-menu-list > li.ui-menuitem > a.ui-menuitem-link {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 6px 11px !important;
+  border: 1px solid transparent !important;
+  background-color: transparent !important;
+  color: var(--unipa-text) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 1.3 !important;
+  text-decoration: none !important;
+  transition: background-color 110ms ease, color 110ms ease, border-color 110ms ease;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-menubar > ul.ui-menu-list > li.ui-menuitem > a.ui-menuitem-link:hover,
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-menubar > ul.ui-menu-list > li.ui-menuitem > a.ui-menuitem-link.ui-state-hover,
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-menubar > ul.ui-menu-list > li.ui-menuitem.ui-menuitem-active > a.ui-menuitem-link {
+  background-color: var(--unipa-primary-soft) !important;
+  border-color: color-mix(in srgb, var(--unipa-primary) 40%, var(--unipa-line)) !important;
+  color: var(--unipa-on-primary-soft) !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-menubar > ul.ui-menu-list > li.ui-menuitem > a.ui-menuitem-link .ui-icon-triangle-1-s {
+  float: none !important;
+  position: static !important;
+  margin: 0 !important;
+  opacity: 0.72;
+}
+
+/* ドロップダウンを縦1列リストへ整理し、重複見出しを除去 */
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child {
+  min-width: 224px !important;
+  max-width: 340px !important;
+  padding: 6px !important;
+  margin-top: 2px !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+  border-radius: 0 !important;
+  background-color: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+  box-shadow: none !important;
+  z-index: 1200 !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child > table,
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child > table > tbody,
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child > table > tbody > tr,
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child > table > tbody > tr > td {
+  display: block !important;
+  width: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-collapse: separate !important;
+  background: transparent !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child > table > tbody > tr > td + td:not(.unipa-menu-single-col),
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child > table > tbody > tr > td:not(.unipa-menu-single-col) + td.unipa-menu-single-col {
+  margin-top: 6px !important;
+  padding-top: 6px !important;
+  border-top: 1px solid var(--unipa-line) !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child td > ul.ui-menu-list {
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  float: none !important;
+  background: transparent !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child li.ui-widget-header.unipa-menu-redundant-header {
+  display: none !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child li.ui-widget-header:not(.unipa-menu-redundant-header) {
+  display: block !important;
+  float: none !important;
+  clear: both !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  margin: 0 0 2px !important;
+  padding: 4px 10px 2px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--unipa-text-muted) !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child li.ui-widget-header:not(.unipa-menu-redundant-header) h3 {
+  margin: 0 !important;
+  padding: 0 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.03em !important;
+  color: var(--unipa-text-muted) !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child li.ui-menuitem {
+  display: block !important;
+  float: none !important;
+  clear: both !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child li.ui-menuitem > a.ui-menuitem-link {
+  display: flex !important;
+  align-items: center !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  padding: 7px 10px !important;
+  border: 1px solid transparent !important;
+  background-color: transparent !important;
+  color: var(--unipa-text) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 1.4 !important;
+  text-decoration: none !important;
+  white-space: normal !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child li.ui-menuitem > a.ui-menuitem-link:hover,
+html.unipa-ext-active[data-unipa-top-menu-refine="true"]:not(#unipa-menu-force):not(#unipa-menu-force2) #menu .ui-megamenu .ui-menu-child li.ui-menuitem > a.ui-menuitem-link.ui-state-hover {
+  background-color: var(--unipa-primary-soft) !important;
+  border-color: color-mix(in srgb, var(--unipa-primary) 35%, var(--unipa-line)) !important;
+  color: var(--unipa-on-primary-soft) !important;
+}
+
+/* 右端クイックショートカットチップ */
+html.unipa-ext-active[data-unipa-top-menu-refine="true"] .unipa-top-menu-shortcuts {
+  display: inline-flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 5px !important;
+  margin-left: auto !important;
+  padding-left: 10px !important;
+  border-left: 1px solid var(--unipa-line) !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"] .unipa-top-menu-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  min-height: 28px !important;
+  padding: 4px 10px !important;
+  border: 1px solid var(--unipa-line) !important;
+  border-radius: 0 !important;
+  background-color: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+  font-family: inherit !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  cursor: pointer !important;
+  transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"] .unipa-top-menu-chip:hover {
+  background-color: var(--unipa-primary-soft) !important;
+  border-color: var(--unipa-primary) !important;
+  color: var(--unipa-on-primary-soft) !important;
+}
+
+html.unipa-ext-active[data-unipa-top-menu-refine="true"] .unipa-top-menu-chip__icon {
+  flex: 0 0 auto;
+  display: inline-block;
+}
+
+html.unipa-ext-active[data-unipa-darkreader="true"][data-unipa-top-menu-refine="true"] :is(
+  #menu .ui-menubar,
+  #menu .ui-menubar a.ui-menuitem-link,
+  #menu .ui-megamenu .ui-menu-child,
+  .unipa-top-menu-chip
+) {
+  background-color: unset !important;
+  color: unset !important;
+  border-color: unset !important;
+}
+
+/* ---- B: カスタム背景画像レイヤー & パネル透過 ---- */
+#unipa-custom-bg-layer {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: -1 !important;
+  pointer-events: none !important;
+  overflow: hidden !important;
+  background-color: var(--unipa-surface, #f2f5fa) !important;
+}
+
+#unipa-custom-bg-layer .unipa-custom-bg-image {
+  position: absolute !important;
+  inset: -18px !important;
+  background-size: cover !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+  filter: blur(var(--unipa-bg-blur, 0px)) !important;
+  transform: translateZ(0);
+}
+
+#unipa-custom-bg-layer .unipa-custom-bg-overlay {
+  position: absolute !important;
+  inset: 0 !important;
+  background: rgba(0, 0, 0, var(--unipa-bg-overlay, 0.35)) !important;
+}
+
+/* 背景透過時: 外枠・内部ラッパー・テーブル中間層を透明にし、二重塗りを防いで1枚パネル透過を実現する */
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec),
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  body,
+  #wrap,
+  #mainWrap,
+  #mainWrapTop,
+  #mainWrapBottom,
+  #mainWrapBottomPortal,
+  #headerForm,
+  #headerForm header h1,
+  #headerForm header h1 a,
+  #headerForm .loginInfo,
+  #headerForm nav,
+  #menu,
+  #menu .ui-menu-list,
+  #menu .ui-menubar > ul > li.ui-menuitem,
+  #menu .ui-menubar > ul > li.ui-menuitem > a.ui-menuitem-link:not(:hover):not(.ui-state-hover),
+  #menu .ui-megamenu .ui-menu-child li.ui-menuitem,
+  #menu .ui-megamenu .ui-menu-child li.ui-menuitem > a.ui-menuitem-link:not(:hover):not(.ui-state-hover),
+  #funcForm,
+  #funcContent,
+  #funcLeftContent,
+  #funcLeftContent .jugyoListArea,
+  #loginForm,
+  .loginLogoArea,
+  #portalSupport,
+  #portalCont,
+  #unipa-ext-tab-hidden,
+  #unipa-ext-tab-submitted,
+  #unipa-ext-tab-tests,
+  .portalMain,
+  .portalSub,
+  .portalSub .portalSearchArea,
+  .infoBtn,
+  .unipa-dashboard__content,
+  .unipa-dashboard__tabs,
+  details.unipa-dashboard-section.unipa-accordion-section > .unipa-accordion-summary,
+  details.unipa-dashboard-section.unipa-accordion-section:not([open]) > .unipa-accordion-summary,
+  .ui-tabs,
+  .ui-tabs-nav,
+  .ui-tabs-panel,
+  .ui-datalist,
+  .ui-datalist-content,
+  .ui-panel-content,
+  .ui-scrollpanel,
+  .ui-datatable,
+  .ui-datatable.attendanceInfo,
+  .ui-datatable-thead,
+  .ui-datatable-tbody,
+  .ui-datatable-data,
+  .ui-datatable-data > tr:not(.unipa-item-completed),
+  .ui-treetable,
+  .ui-treetable-data,
+  .ui-treetable-data > tr,
+  .ui-panelgrid tr.ui-widget-content,
+  table tr.ui-widget-content:not(.unipa-item-completed),
+  table:not(.ui-selectmanycheckbox):not(.ui-selectoneradio),
+  .ui-selectonebutton,
+  .ui-selectonemenu-items,
+  .ui-selectonemenu-list,
+  .ui-selectonemenu-item,
+  .ui-spinner,
+  .ui-breadcrumb .ui-menuitem-link,
+  .ui-dialog-content,
+  .ui-dialog-footer,
+  .ui-dialog-buttonpane,
+  .ui-fieldset-content,
+  .ui-fileupload-files,
+  .ui-fileupload-files tr,
+  .ui-fileupload-files td,
+  .fileListArea,
+  .fileList,
+  .tableDownloadRow,
+  .fr-box.fr-basic,
+  .fr-toolbar .fr-command.fr-btn:not(:hover):not(.fr-active),
+  .fr-popup .fr-command.fr-btn:not(:hover):not(.fr-active),
+  #questArea .ui-datatable-resizable th.ui-resizable-column,
+  .framePanel .ui-widget-content,
+  .ui-tabs .ui-panelgrid .ui-panelgrid-cell.avoidance .ui-widget-content,
+  .mkjitemList tbody tr,
+  #portalSchedule2 .lessonArea > .ui-panel-content,
+  #portalLessonList .lessonArea > .ui-panel-content,
+  .myscheduleArea > .ui-panel-content,
+  .ourscheduleArea > .ui-panel-content,
+  .jugyo-info div,
+  .jugyo-info span:not(.signPortal):not(.sign),
+  .fc-view-container,
+  .fc-view,
+  .fc .fc-row,
+  .fc .fc-day-grid,
+  .fc .fc-bg,
+  .fc .fc-content-skeleton,
+  .fc td.ui-widget-content:not(.fc-day),
+  .fc tbody,
+  input[type="range"],
+  footer .footerInfo,
+  footer .copyright,
+  footer .sitemap,
+  #footerForm,
+  p.copyright,
+  p.sitemap,
+  address.footerInfo
+) {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  #headerForm header,
+  #menu .ui-menubar,
+  #menu .ui-menu,
+  #funcHeader,
+  #slideR,
+  .ui-breadcrumb,
+  #portalSupport .ui-tabs-panels,
+  #portalCont .ui-tabs-panels,
+  #portalCont h2,
+  .portalTitle,
+  .portalSubDetail,
+  .portalSub .portalSubDetail .portalSearchResult h4,
+  #portalLessonList .unipa-lesson-weekday-header,
+  #funcLeftContent .yobiContArea .classJigen,
+  #funcLeftContent .yobiContArea .unipa-cp-vod-pill,
+  #funcContent .jgMenuArea:not(.unipa-weblearning-grid),
+  #funcContent .otherMenuArea:not(.unipa-weblearning-grid),
+  .searchArea,
+  .searchArea dt,
+  .searchItem dt,
+  .searchItemCell,
+  .dtWidth,
+  .targetSelectTitle,
+  .advancedSearchArea .searchItem dt,
+  .advancedSearchArea .ui-datatable th,
+  .advSaveConditions h3.ui-state-default,
+  .scheduleRepeatInputArea,
+  .cBox,
+  .itemArea,
+  .mkjProgress,
+  .totProgress,
+  .queKbnListDiv .queKbnPanel,
+  .allQueDispDiv .queTitle,
+  .anaImg_view_span,
+  .teacherImage,
+  .noImagePortal p,
+  .noImage,
+  .topHeader span,
+  .mainHeader span,
+  .kobetsuTitle,
+  #login .loginForm,
+  .ui-panel-titlebar,
+  .ui-accordion-header,
+  .ui-fieldset-legend,
+  .ui-dialog-titlebar,
+  .ui-selectonemenu,
+  .ui-selectonemenu-trigger,
+  .ui-selectcheckboxmenu,
+  .ui-selectcheckboxmenu-trigger,
+  .ui-selectcheckboxmenu-header,
+  .ui-fileupload-buttonbar,
+  .fr-toolbar,
+  .fr-toolbar.fr-top,
+  .fr-toolbar.fr-bottom,
+  .fr-view table th,
+  .fr-view table.fr-alternate-rows tbody tr:nth-child(2n),
+  div.sceditor-toolbar,
+  div.sceditor-group,
+  .ui-progressbar,
+  .ui-widget-header:not(.ui-tabs-nav):not(.ui-progressbar-value):not(.ui-menuitem):not(li),
+  .ui-widget-header.keijiCategory,
+  .ui-widget-footer,
+  .ui-panelgrid .ui-panelgrid-cell.ui-widget-header,
+  td.ui-widget-header,
+  th.ui-widget-header,
+  table th,
+  .ui-datatable-thead > tr > th,
+  .ui-datatable .ui-datatable-scrollable-header,
+  .ui-treetable-thead > tr > th,
+  .ui-paginator,
+  .portalSchedule .fc-toolbar .fc-center h2,
+  .fc-unthemed .fc-popover .fc-header,
+  .unipa-outage-item,
+  .unipa-outage-grid th,
+  .unipa-outage-attach-chip,
+  .unipa-outage-dialog-field,
+  .unipa-official-picker,
+  .unipa-official-bg-preview,
+  .unipa-lesson-copy-btn,
+  .unipa-badge:not(.is-info),
+  .unipa-filter-button:not(.is-active),
+  .unipa-metric,
+  .unipa-status.is-neutral,
+  .unipa-update-notice__highlights,
+  a.cpFuncPanel[data-unipa-wl-done="1"] .remainCount.remainCountOff,
+  .signPortal:not(.unipa-portal-date-badge),
+  .unipa-portal-date-badges > .unipa-portal-date-badge,
+  span.kinou.kinouNg,
+  .shinseiYet,
+  .zoneUnavailable,
+  .zoneUnavailable a,
+  .rowInvalid,
+  .cellInvalid,
+  footer,
+  .footerArea
+) {
+  background-color: color-mix(in srgb, var(--unipa-surface-soft) var(--unipa-panel-alpha, 88%), transparent) !important;
+  background-image: none !important;
+}
+
+/* 公式ライトCSSが濃いテーマ色前提で白文字指定しているヘッダー類の視認性保護 */
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  .ui-panel-titlebar,
+  .ui-panel-titlebar .ui-panel-title,
+  .ui-widget-header.keijiCategory,
+  .ui-panelgrid .ui-panelgrid-cell.ui-widget-header,
+  .ui-panelgrid .ui-panelgrid-cell.ui-widget-header label,
+  td.ui-widget-header,
+  td.ui-widget-header label,
+  th.ui-widget-header,
+  .ui-fileupload-buttonbar,
+  .fr-toolbar,
+  .fr-toolbar .fr-command.fr-btn,
+  .fr-box.fr-basic .fr-wrapper,
+  .fr-box.fr-basic .fr-element,
+  .fr-box.fr-basic .fr-element p,
+  .fr-second-toolbar,
+  .fr-second-toolbar .fr-counter,
+  textarea.fr-code,
+  .sceditor-container,
+  div.sceditor-toolbar,
+  .portalSchedule .fc-toolbar .fc-center h2,
+  .topHeader span
+) {
+  color: var(--unipa-text) !important;
+}
+
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  .unipa-dashboard,
+  .unipa-onboarding-guide__card,
+  .unipa-onboarding-tour__card,
+  #fixedArea,
+  #slideR .slide-inner,
+  #login .information,
+  .ui-panel:not(.portalMain):not(.portalSub):not(.lessonArea):not(.myscheduleArea):not(.ourscheduleArea):not(.portalSubDetail):not(.yobiContArea):not(.infoBtn),
+  .ui-accordion-content,
+  .ui-fieldset,
+  .ui-inputswitch,
+  .ui-editor,
+  .transition-step-line,
+  .ui-steps-item,
+  .rowLevel1,
+  .fc,
+  .fc-unthemed th,
+  .fc td.fc-day,
+  .fc-day-header,
+  .fc-widget-header,
+  .ui-inputswitch-off
+) {
+  background-color: color-mix(in srgb, var(--unipa-surface) var(--unipa-panel-alpha, 88%), transparent) !important;
+  background-image: none !important;
+}
+
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  .unipa-row-card:not(.tone-success),
+  .unipa-task-card:not(.tone-success),
+  .unipa-hidden-official-row:not(.is-submitted-entry),
+  .lessonArea,
+  .myscheduleArea,
+  .ourscheduleArea,
+  .linkArea,
+  .jugyo-info,
+  .textWeblearning,
+  span.kinou:not(.kinouCurrent):not(.kinouNg),
+  a.cpFuncPanel[data-unipa-wl-done="1"],
+  #login .infoMain,
+  #login .loginMain,
+  #funcContent .courseInfoArea,
+  #funcContent .cItem dl,
+  #funcContent .mkjitem dl,
+  .ui-datatable-data > tr:not(.unipa-item-completed) > td,
+  .ui-treetable-data > tr > td,
+  .ui-panelgrid .ui-panelgrid-cell:not(.ui-widget-header),
+  #unipa-maintenance-draft-panel,
+  .unipa-outage-grid,
+  .unipa-outage-dialog,
+  .unipa-update-wizard,
+  .unipa-update-notice__card,
+  #unipa-material-group-dialog,
+  #unipa-settings-overlay .unipa-settings-dialog,
+  .unipa-top-menu-chip,
+  .unipa-outage-remove,
+  .unipa-lesson-iconized,
+  .unipa-restore-btn,
+  .unipa-accordion-count,
+  .unipa-navigation-status:not(.is-success):not(.is-error),
+  .unipa-timer-chip,
+  #headerForm header nav li .headerBtn span:nth-child(2),
+  #portalSupport .ui-tabs-nav > li.unipa-portal-nav-shortcut,
+  .ui-tabs-nav > li:not(.ui-tabs-selected):not(.ui-state-active),
+  #fontSize li,
+  #fontFamily li,
+  .fc-event,
+  .fc-day-grid-event,
+  .fc-event.eventJugyo,
+  .fc-event.eventDuring,
+  .fc-event.eventMulti,
+  .fc-time-grid-event .fc-bg,
+  .ui-messages,
+  .ui-message,
+  .ui-tooltip,
+  .ui-growl-item-container,
+  .ui-autocomplete-panel,
+  .ui-blockui-content,
+  .ui-fileupload-content,
+  .fr-box.fr-basic .fr-wrapper,
+  .fr-second-toolbar,
+  .fr-popup,
+  textarea.fr-code,
+  .sceditor-container,
+  #questArea .chkBoxMenuList,
+  .infoMessageDlgAlt,
+  .warnMessageDlgAlt,
+  .errMessageDlgAlt,
+  .errMessageDlgAlt2,
+  .asyncMessageDlgAlt,
+  .rx-messageDialog,
+  .ui-confirm-dialog,
+  a.ui-panel-titlebar-icon,
+  .ui-chkbox-box,
+  .ui-radiobutton-box,
+  .ui-spinner-button,
+  .workResearchmap,
+  .rowEdit,
+  .rowOther
+) {
+  background-color: color-mix(in srgb, var(--unipa-surface-raised) var(--unipa-panel-alpha, 88%), transparent) !important;
+  background-image: none !important;
+}
+
+/* 外枠パネル内部のサブ面・入れ子テーブルは二重塗りで不透明化しないよう比率を抑えて透過する (surface-raised より後勝ち) */
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  .unipa-dashboard__header,
+  details.unipa-dashboard-section.unipa-accordion-section,
+  details.unipa-dashboard-section.unipa-accordion-section:not([open]),
+  .unipa-empty,
+  .unipa-onboarding-guide__pill,
+  .fc td.fc-other-month,
+  #funcLeftContent .yobiContArea,
+  #funcLeftContent .yobiContArea > .ui-panel-titlebar,
+  #funcLeftContent .yobiContArea .unipa-cp-course-row:not(.targetClass):not(.selectedCourse):not(.unipa-cp-current-course)
+) {
+  background-color: color-mix(in srgb, var(--unipa-surface-soft) calc(var(--unipa-panel-alpha, 88%) * 0.58), transparent) !important;
+  background-image: none !important;
+}
+
+/* プライマリソフト系 (選択タブ・対象科目・情報・受付前バッジ) */
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  .ui-tabs-nav > li.ui-tabs-selected,
+  .ui-tabs-nav > li.ui-state-active,
+  #menu a.ui-menuitem-link.ui-state-hover,
+  #menu a.ui-menuitem-link:hover,
+  .ui-inputswitch .ui-inputswitch-on.ui-state-active,
+  #portalSupport .ui-tabs-nav .ui-state-active,
+  #portalCont .ui-tabs-nav .ui-state-active,
+  #funcLeftContent .yobiContArea .targetClass,
+  #funcLeftContent .yobiContArea .unipa-cp-current-course,
+  #funcLeftContent .yobiContArea .unipa-cp-course-row.targetClass,
+  #funcLeftContent .yobiContArea .unipa-cp-course-row.unipa-cp-current-course,
+  #funcLeftContent .yobiContArea .selectedCourse,
+  #funcLeftContent .yobiContArea .ui-state-highlight,
+  #headerForm header nav li .headerBtn span:nth-child(1),
+  .cpTgtName,
+  .fc-day.fc-today,
+  .portalSchedule .ui-widget-content .ui-state-highlight,
+  .fc .ui-state-highlight,
+  .unipa-tab.is-active,
+  .unipa-filter-button.is-active,
+  .unipa-badge.is-info,
+  .unipa-status.is-info,
+  .unipa-accordion-section.is-info > .unipa-accordion-summary .unipa-accordion-count,
+  .unipa-lesson-weekday-count,
+  .unipa-outage-recover-btn,
+  .unipa-syllabus-hit-badge,
+  tr.unipa-syllabus-hit > td,
+  button.unipa-material-bulk-btn,
+  a.cpFuncPanel[data-unipa-wl-done="1"] .unipa-weblearning-icon,
+  .queKbnListDiv .queKbnPanel.nowQueKbn,
+  .ui-messages-info,
+  .ui-message-info,
+  .ui-datatable tr.ui-state-highlight > td,
+  .ui-treetable tr.ui-state-highlight > td,
+  span.kinou.kinouCurrent,
+  .zoneResOther,
+  .zonePreResOther,
+  .zonePreCancelOther,
+  span.sign.signStillAccept,
+  span.sign.signClickerBefore,
+  span.sign.signTestBefore,
+  span.sign.signPjBefore,
+  p.staBlue,
+  span.signGksuMthd1,
+  .signApply,
+  .shinseiMid,
+  .applyStMid,
+  .signSylEdit3,
+  .signSylRegistApproval2,
+  .signSylRegistApproval3,
+  .signSylApproval2
+) {
+  background-color: color-mix(in srgb, var(--unipa-primary-soft) var(--unipa-panel-alpha, 88%), transparent) !important;
+  background-image: none !important;
+  color: var(--unipa-on-primary-soft) !important;
+}
+
+/* プライマリ塗りボタン・強調バッジ・プログレスゲージ */
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  .unipa-button.is-primary,
+  .unipa-update-wizard__button.is-primary,
+  .unipa-update-notice__button,
+  .unipa-outage-button.is-primary,
+  .unipa-onboarding-guide__badge,
+  #unipa-hidden-undo-toast .unipa-hidden-undo-toast__undo,
+  .ui-progressbar .ui-progressbar-value,
+  #unipa-official-theme-settings .ui-button.ui-state-active,
+  .btnLogin,
+  .colJigenHyoKa
+) {
+  background-color: color-mix(in srgb, var(--unipa-primary) var(--unipa-panel-alpha, 88%), transparent) !important;
+  background-image: none !important;
+  color: var(--unipa-on-primary) !important;
+}
+
+/* アクセント系 (見出しアクセント・登録ボタン) */
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  #portalCont h2 span,
+  .btnAltColor,
+  .btnRegist
+) {
+  background-color: color-mix(in srgb, var(--unipa-accent) var(--unipa-panel-alpha, 88%), transparent) !important;
+  background-image: none !important;
+  color: var(--unipa-on-accent) !important;
+}
+
+/* 成功・完了・回答済系 */
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  tr.unipa-item-completed,
+  tr.unipa-item-completed > td,
+  .enqHeaderGrid.unipa-item-completed td,
+  .unipa-hidden-official-row.is-submitted-entry,
+  .unipa-row-card.tone-success,
+  .unipa-task-card.tone-success,
+  .unipa-status.is-success,
+  .unipa-navigation-status.is-success,
+  .unipa-clear-flag,
+  a.cpFuncPanel[data-unipa-wl-done="1"][data-unipa-wl-kind="status"] .unipa-weblearning-icon,
+  span.sign.signAlreadyAns,
+  span.sign.signInAns,
+  span.sign.signAccepting,
+  span.sign.signTestAccepting,
+  span.signGksuMthd2,
+  .sTest,
+  .zoneRes,
+  .zonePreRes,
+  .applyStApproval,
+  .risyukarteStSmt,
+  .signSylEdit2,
+  .signSylApproval3,
+  .keijiStShoninYet,
+  .keijiStShoninNg
+) {
+  background-color: color-mix(in srgb, var(--unipa-success-soft) var(--unipa-panel-alpha, 88%), transparent) !important;
+  background-image: none !important;
+  color: var(--unipa-on-success-soft) !important;
+}
+
+/* 警告・未回答・検索ボタン系 */
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  .btnAltColorSearch,
+  .unipa-status.is-warning,
+  .unipa-accordion-section.is-warning > .unipa-accordion-summary .unipa-accordion-count,
+  .unipa-count-sub-flag,
+  .unipa-questionnaire-flag,
+  .unipa-hidden-official-row .signPortal.unipa-kind-questionnaire,
+  .portalSub .portalSubDetail .portalSearchResult li.targetGakuinfo,
+  a.cpFuncPanel[data-unipa-wl-done="1"][data-unipa-wl-kind="questionnaire"] .unipa-weblearning-icon,
+  a.cpFuncPanel[data-unipa-wl-done="1"][data-unipa-wl-kind^="eval"] .unipa-weblearning-icon,
+  .dispSub p,
+  .shikak,
+  .cpTopArea .cpBehalf,
+  .queKbnListDiv .queKbnPanel.laterQueBtn,
+  .allQueDispDiv .queTitle.laterQueTitle,
+  .ui-messages-warn,
+  .ui-message-warn,
+  .rowWarning,
+  .rowLevel2,
+  .rowLevel3,
+  .rowLevel4,
+  .zonePreCancel,
+  .zoneAttendanceEvent,
+  .zoneSeminarInfo,
+  span.sign.signStillAns,
+  .workTemp,
+  p.staOrange,
+  span.signGksuMthd3,
+  .signLessonChangeroom,
+  .signRoomCancel,
+  .signRoomReject,
+  .signTestAbort,
+  .keijiStKokaiYet,
+  .keijiStKokaiMid,
+  .keijiStKokaiEnd
+) {
+  background-color: color-mix(in srgb, var(--unipa-warning-soft) var(--unipa-panel-alpha, 88%), transparent) !important;
+  background-image: none !important;
+  color: var(--unipa-on-warning-soft) !important;
+}
+
+/* 危険・エラー・重要掲示系 */
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  .unipa-status.is-danger,
+  .unipa-accordion-section.is-alert > .unipa-accordion-summary .unipa-accordion-count,
+  .unipa-count-flag,
+  .unipa-assignment-flag,
+  .unipa-navigation-status.is-error,
+  .fc-event.eventKeijiAd,
+  .fc-event[class*="Keiji"],
+  .ui-state-error,
+  .ui-messages-error,
+  .ui-message-error,
+  .ui-messages-fatal,
+  .ui-message-fatal,
+  .questErr,
+  .rowError,
+  .jugyoError,
+  p.staRed,
+  .noticeCount,
+  .importantKeiji,
+  .hissu,
+  .workPrivate,
+  .signLessonRest,
+  .signTestInProgress,
+  .signResubmit,
+  .signClickerMid,
+  .signTestReaccepting,
+  .signPjMid,
+  .applyStReturn,
+  .shoninNg,
+  .ui-button.cpBtnNew,
+  .infoBtn .newNumber,
+  a.cpFuncPanel[data-unipa-wl-done="1"] .unipa-weblearning-new,
+  a.cpFuncPanel[data-unipa-wl-done="1"] .remainCount.remainCountOn,
+  td.style2
+) {
+  background-color: color-mix(in srgb, var(--unipa-danger-soft) var(--unipa-panel-alpha, 88%), transparent) !important;
+  background-image: none !important;
+  color: var(--unipa-on-danger-soft) !important;
+}
+
+/* 終了・中立・その他ステータスバッジ系 */
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  span.sign.signEndSubmit,
+  span.sign.signEndAccept,
+  span.sign.signTestEnd,
+  span.sign.signTestEndaccept,
+  span.sign.signTestAvailable,
+  span.sign.signNowAvailable,
+  span.sign.signKdiEndopen,
+  span.sign.signTestEndopen,
+  span.sign.signClickerEnd,
+  span.sign.signPjEnd,
+  span.signClass,
+  span.signRegist,
+  .rTest,
+  .tTest,
+  .shoninOk,
+  .shoninYet,
+  .keijiStNew,
+  .keijiStTemp,
+  .applyStCancel,
+  .risyukarteStMid,
+  .risyukarteStOut,
+  .signLessonBiweekly,
+  .zoneJugyo,
+  .zoneHokou,
+  .zoneTest,
+  .zoneTimetable,
+  .fc-event.eventJugyoAd,
+  .fc-event.eventEventAd,
+  .fc-event.eventMyselfAd,
+  .fc-event.eventOfficeAd,
+  .fc-event.eventSeminarAd
+) {
+  background-color: color-mix(in srgb, var(--unipa-surface-high) var(--unipa-panel-alpha, 88%), transparent) !important;
+  background-image: none !important;
+  color: var(--unipa-text) !important;
+}
+
+/* トースト系 (読みやすさ重視の半透明・削除取り消しトーストはテーマ色準拠) */
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) #unipa-cleanup-toast {
+  background-color: color-mix(in srgb, var(--unipa-inverse-bg, #333333) min(100%, calc(var(--unipa-panel-alpha, 88%) + 6%)), transparent) !important;
+  background-image: none !important;
+  color: var(--unipa-inverse-text, #ffffff) !important;
+}
+
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  #unipa-hidden-undo-toast,
+  #unipa-auto-login-banner,
+  #unipa-session-timeout-banner
+) {
+  background-color: color-mix(in srgb, var(--unipa-surface-high) min(100%, calc(var(--unipa-panel-alpha, 88%) + 6%)), transparent) !important;
+  background-image: none !important;
+  border-color: var(--unipa-line-strong) !important;
+  color: var(--unipa-text) !important;
+}
+
+/* 入力欄・公式ボタン・ドロップダウン・ダイアログは操作性維持のためわずかに不透明度を高めた半透明にする */
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
+  #menu .ui-megamenu .ui-menu-child,
+  .ui-selectonemenu-panel,
+  .ui-selectcheckboxmenu-panel,
+  .ui-dialog,
+  .fc-unthemed .fc-popover,
+  .ui-selectonemenu-label,
+  .ui-selectcheckboxmenu-label,
+  .ui-selectcheckboxmenu-items-wrapper,
+  .ui-inputfield,
+  .ui-inputtextarea,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]),
+  textarea,
+  select,
+  .ui-button:not(.btnAltColor):not(.btnRegist):not(.btnAltColorSearch):not(.btnLogin):not(.cpBtnNew):not(.unipa-material-bulk-btn),
+  .cpTopArea .switchSdtArea .ui-button,
+  .cpTopArea .funcBtnArea .ui-button,
+  .cpTopArea .cpTgtName .ui-button,
+  #funcLeftContent .changeGakki > button.ui-button-icon-only:not(.dispNone),
+  #funcLeftContent .openshutBtn,
+  .informationBtn button,
+  form[id^="bsa01001"] .btnArea .ui-state-default,
+  .fc-state-default,
+  .ui-paginator .ui-paginator-rpp-options,
+  .ui-paginator .ui-paginator-first,
+  .ui-paginator .ui-paginator-prev,
+  .ui-paginator .ui-paginator-next,
+  .ui-paginator .ui-paginator-last,
+  .ui-paginator .ui-paginator-page,
+  .ui-inputswitch .ui-inputswitch-handle
+) {
+  background-color: color-mix(in srgb, var(--unipa-surface-raised) min(100%, calc(var(--unipa-panel-alpha, 88%) + 6%)), transparent) !important;
+  background-image: none !important;
+}
+
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) .cpTopArea .switchSdtArea .ui-button {
+  color: var(--unipa-text) !important;
+}
+
+/* 親パネル (アコーディオン / フィールドセット) 内のネスト面は二重・三重塗りを防ぎつつ半透明を維持する */
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec):not(#unipa-bg-nested) :is(
+  .ui-accordion-content .ui-panelgrid .ui-panelgrid-cell:not(.ui-widget-header),
+  .ui-accordion-content .ui-datatable-data > tr:not(.unipa-item-completed) > td,
+  .ui-accordion-content .ui-panel,
+  .ui-accordion-content .ui-fileupload-content,
+  .ui-fieldset .ui-datatable-data > tr:not(.unipa-item-completed) > td,
+  .ui-fieldset .ui-panelgrid .ui-panelgrid-cell:not(.ui-widget-header),
+  .ui-fieldset .ui-fileupload-content
+) {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec):not(#unipa-bg-nested) :is(
+  .ui-accordion-content .ui-panelgrid .ui-panelgrid-cell.ui-widget-header,
+  .ui-accordion-content .ui-panel > .ui-panel-titlebar,
+  .ui-accordion-content .ui-fileupload-buttonbar,
+  .ui-fieldset .ui-panelgrid .ui-panelgrid-cell.ui-widget-header,
+  .ui-fieldset .ui-panel > .ui-panel-titlebar,
+  .ui-fieldset .ui-fileupload-buttonbar,
+  :is(.ui-accordion-content, .ui-fieldset) :is(.fr-toolbar, .fr-toolbar.fr-top, .fr-toolbar.fr-bottom, div.sceditor-toolbar, div.sceditor-group)
+) {
+  background-color: color-mix(in srgb, var(--unipa-surface-high) calc(var(--unipa-panel-alpha, 88%) * 0.38), transparent) !important;
+  background-image: none !important;
+}
+
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec):not(#unipa-bg-nested) :is(.ui-accordion-content, .ui-fieldset) :is(
+  textarea,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]),
+  select,
+  .ui-inputfield,
+  .ui-inputtextarea,
+  .ui-selectonemenu,
+  .ui-selectonemenu-label,
+  .ui-selectonemenu-trigger,
+  .ui-radiobutton-box,
+  .ui-chkbox-box,
+  .chkBoxMenuList,
+  .fr-box.fr-basic .fr-wrapper,
+  .fr-second-toolbar,
+  textarea.fr-code,
+  .sceditor-container,
+  .ui-button:not(.btnAltColor):not(.btnRegist):not(.btnAltColorSearch):not(.btnLogin):not(.cpBtnNew):not(.unipa-material-bulk-btn)
+) {
+  background-color: color-mix(in srgb, var(--unipa-surface-raised) calc(var(--unipa-panel-alpha, 88%) * 0.48), transparent) !important;
+  background-image: none !important;
+}
+
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec):not(#unipa-bg-nested) .ui-accordion-content .enqHeaderGrid.unipa-item-completed td {
+  background-color: color-mix(in srgb, var(--unipa-success-soft) calc(var(--unipa-panel-alpha, 88%) * 0.52), transparent) !important;
+  background-image: none !important;
+}
+
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec):not(#unipa-bg-nested) .ui-fieldset :is(.btnAltColor, .btnAnswer) {
+  background-color: color-mix(in srgb, var(--unipa-accent) calc(var(--unipa-panel-alpha, 88%) * 0.65), transparent) !important;
+  background-image: none !important;
+}
+
+/* 公式アイコン背景画像 (url(...)) を持つ要素は background-image を消さず背景色のみ半透明化する */
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) a.cpFuncPanel:not([data-unipa-wl-done="1"]) {
+  background-color: color-mix(in srgb, var(--unipa-surface-raised) var(--unipa-panel-alpha, 88%), transparent) !important;
+}
+
+html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) .infoIcon {
+  background-color: color-mix(in srgb, var(--unipa-primary-soft) var(--unipa-panel-alpha, 88%), transparent) !important;
+}

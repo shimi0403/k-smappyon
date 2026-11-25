@@ -1,0 +1,23 @@
+{
+  "name": "k-smappyon",
+  "version": "1.0.0",
+  "description": "K-SMAPYII display improvement extension ( unofficial )",
+  "private": true,
+  "scripts": {
+    "check": "node scripts/check-syntax.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:e2e": "node --test --test-isolation=none tests/e2e/smoke.test.mjs",
+    "test:all": "npm run check && npm test && npm run test:e2e",
+    "pack": "node scripts/package.mjs",
+    "fallback": "node scripts/fallback.mjs",
+    "e2e:login": "node tests/e2e/login-once.mjs",
+    "e2e:recon": "node tests/e2e/recon-network.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "playwright": "^1.64.1"
+  }
+}

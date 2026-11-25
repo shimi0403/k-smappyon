@@ -1,0 +1,1183 @@
+(() => {
+  "use strict";
+
+  const SETTINGS_KEY = "unipa.settings";
+  const BG_IMAGE_KEY = globalThis.UnipaExt?.constants?.storageKeys?.customBgImage || "unipa.custom.bg-image";
+  const CUSTOM_THEME_PRESETS = Object.freeze([...(globalThis.UnipaExt?.constants?.customThemePresets || [])]);
+  const COLOR_SETTING_KEYS = Object.freeze(["customThemeBg", "customThemeSurface", "customThemeText", "customThemeAccent"]);
+  const defaults = Object.freeze({ ...(globalThis.UnipaExt?.constants?.defaults || {}) });
+  const BACKUP_KEYS = [
+    SETTINGS_KEY,
+    "revertedTasks", "submittedCache",
+    "unipa.hidden.portal-items", "unipa.questionnaire.course-map"
+  ];
+  const settingIds = Object.keys(defaults).filter((id) => document.getElementById(id));
+  const MIGRATION_FLAGS = {
+    autoRefreshModeOffMigrated20261021: true,
+    cpAutoExpandOnMigrated20261118: true,
+    lockResetMigrated: true
+  };
+  const ENUM_OPTIONS = Object.freeze({
+    themeMode: ["system", "light", "dark"],
+    autoQuestionnaireRefreshMode: ["off", "browser-start", "every-login"]
+  });
+  const ALLOWED_CLEANUP_DAYS = new Set([0, 1, 3, 7, 14]);
+  const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+  let saveTimer = null;
+  let rowBadgeTimer = null;
+  let statusHideTimer = null;
+  let latestSettings = { ...defaults };
+  let hasStoredBgImage = false;
+  let storedBgImageDataUrl = "";
+  let undoSnapshot = null;
+  const $ = (id) => document.getElementById(id);
+
+  // 親設定がOFFのとき無効化する従属関係テーブル。配列順に評価し、最初に一致した理由を表示する。
+  const DEPENDENCY_RULES = [
+    {
+      when: (s) => s.extensionEnabled === false,
+      ids: () => settingIds.filter((id) => id !== "extensionEnabled"),
+      skipRowReason: true,
+      reason: "k-smappyon全体がOFFのため無効です"
+    },
+    {
+      when: (s) => s.customThemeEnabled === true && !(s.customBgEnabled === true && s.customBgAutoThemeEnabled === true),
+      ids: ["themeMode"],
+      reason: "「カスタムカラーを使う」がONのため背景色から自動判定中"
+    },
+    {
+      when: (s) => s.customThemeEnabled === false,
+      ids: [...COLOR_SETTING_KEYS],
+      groupId: "group-custom-theme",
+      reason: "「カスタムカラーを使う」がOFFのため無効です"
+    },
+    {
+      when: (s) => s.customBgEnabled === false,
+      ids: ["customBgAutoThemeEnabled", "customBgOverlayOpacity", "customBgBlur", "customBgPanelOpacity"],
+      reason: "「好きな画像を背景に表示」がOFFのため無効です"
+    },
+    {
+      when: (s) => s.dashboardEnabled === false,
+      ids: [
+        "dashboardShowTasks", "dashboardShowQuestionnaires",
+        "dashboardShowTests", "dashboardShowAttendance", "dashboardShowSubmitted"
+      ],
+      groupId: "group-dashboard-contents",
+      reason: "「学習ダッシュボード」がOFFのため無効です"
+    },
+    {
+      when: (s) => s.portalLessonBoxEnabled === false,
+      ids: ["portalLessonColumns"],
+      reason: "「時間別・履修授業をボックス表示」がOFFのため無効です"
+    },
+    {
+      when: (s) => s.autosaveEnabled === false,
+      ids: ["autosaveInterval"],
+      reason: "「自動保存」がOFFのため無効です"
+    },
+    {
+      when: (s) => s.showTopMenuContainer === false,
+      ids: [
+        "topMenuRefineEnabled",
+        "showTopMenuCommon", "showTopMenuAcademic", "showTopMenuRegistration",
+        "showTopMenuAttendance", "showTopMenuCareer"
+      ],
+      groupId: "group-top-menu",
+      reason: "「上部メニュー全体」がOFFのため無効です"
+    },
+    {
+      when: (s) => s.syllabusSearchToolsEnabled === false,
+      ids: ["syllabusSearchSoundEnabled"],
+      reason: "「シラバス検索支援ボックス」がOFFのため無効です"
+    }
+  ];
+
+  function clampNumber(value, min, max, fallback) {
+    const number = Number(value);
+    return Math.min(max, Math.max(min, Number.isFinite(number) ? number : fallback));
+  }
+
+  function resolveMatchingPresetId(settings) {
+    const sanitize = globalThis.UnipaExt?.themeUtils?.sanitizeHexColor || ((v, f) => v || f);
+    const bg = sanitize(settings?.customThemeBg, defaults.customThemeBg);
+    const surface = sanitize(settings?.customThemeSurface, defaults.customThemeSurface);
+    const text = sanitize(settings?.customThemeText, defaults.customThemeText);
+    const accent = sanitize(settings?.customThemeAccent, defaults.customThemeAccent);
+    const match = CUSTOM_THEME_PRESETS.find((p) =>
+      p.bg.toLowerCase() === bg
+      && p.surface.toLowerCase() === surface
+      && p.text.toLowerCase() === text
+      && p.accent.toLowerCase() === accent
+    );
+    return match ? match.id : "custom";
+  }
+
+  function sanitizeSettingsObject(raw) {
+    const next = { ...defaults };
+    const sanitizeColor = globalThis.UnipaExt?.themeUtils?.sanitizeHexColor || ((v, f) => (/^#[0-9a-f]{6}$/i.test(String(v || "")) ? String(v).toLowerCase() : f));
+    if (raw && typeof raw === "object") {
+      Object.keys(defaults).forEach((key) => {
+        if (!(key in raw)) return;
+        const val = raw[key];
+        const def = defaults[key];
+        if (typeof def === "boolean") {
+          if (typeof val === "boolean") next[key] = val;
+        } else if (typeof def === "number") {
+          if (Number.isFinite(Number(val))) next[key] = Number(val);
+        } else if (typeof val === "string") {
+          const allowed = ENUM_OPTIONS[key];
+          if (!allowed || allowed.includes(val)) next[key] = val;
+        }
+      });
+    }
+    COLOR_SETTING_KEYS.forEach((key) => {
+      next[key] = sanitizeColor(next[key], defaults[key]);
+    });
+    const allowedPresets = new Set([...CUSTOM_THEME_PRESETS.map((p) => p.id), "custom", "auto-bg"]);
+    next.customThemePreset = allowedPresets.has(next.customThemePreset)
+      ? next.customThemePreset
+      : resolveMatchingPresetId(next);
+    next.customBgOverlayOpacity = Math.round(clampNumber(next.customBgOverlayOpacity, 0, 85, defaults.customBgOverlayOpacity));
+    next.customBgBlur = Math.round(clampNumber(next.customBgBlur, 0, 12, defaults.customBgBlur));
+    next.customBgPanelOpacity = Math.round(clampNumber(next.customBgPanelOpacity, 65, 100, defaults.customBgPanelOpacity));
+    next.autosaveInterval = clampNumber(next.autosaveInterval, 10, 600, defaults.autosaveInterval);
+    next.cleanupDays = ALLOWED_CLEANUP_DAYS.has(Number(next.cleanupDays)) ? Number(next.cleanupDays) : defaults.cleanupDays;
+    next.attendanceMinimumRate = clampNumber(next.attendanceMinimumRate, 1, 100, defaults.attendanceMinimumRate);
+    next.defaultClassSessions = clampNumber(next.defaultClassSessions, 1, 40, defaults.defaultClassSessions);
+    next.classProfileSidebarFontSize = Math.round(clampNumber(next.classProfileSidebarFontSize, 12, 22, defaults.classProfileSidebarFontSize));
+    next.portalLessonColumns = globalThis.UnipaExt?.themeUtils?.clampLessonColumns?.(next.portalLessonColumns, defaults.portalLessonColumns)
+      ?? Math.round(clampNumber(next.portalLessonColumns, 1, 10, defaults.portalLessonColumns));
+    return { ...next, ...MIGRATION_FLAGS };
+  }
+
+  function setMessage(text, tone = "info") {
+    const bar = $("saveStatusBar");
+    const element = $("message");
+    if (!element) return;
+    clearTimeout(statusHideTimer);
+    const hasText = Boolean(String(text || "").trim());
+    const isError = tone === "error" || tone === true;
+    const isSaved = tone === "saved";
+    element.textContent = text || "";
+    element.classList.toggle("is-error", isError);
+    element.classList.toggle("is-saved", isSaved);
+    if (bar) {
+      bar.classList.toggle("is-idle", !hasText && !undoSnapshot);
+      bar.classList.toggle("is-error-bar", isError);
+    }
+    if (hasText && !undoSnapshot && !isError) {
+      statusHideTimer = setTimeout(() => {
+        if (!undoSnapshot && bar) bar.classList.add("is-idle");
+      }, 3500);
+    }
+  }
+
+  function getSettingLabelText(id) {
+    const row = $(id)?.closest("label");
+    if (!row) return "";
+    const target = row.querySelector("strong") || row.querySelector(":scope > span");
+    if (!target) return "";
+    return Array.from(target.childNodes)
+      .filter((n) => n.nodeType === Node.TEXT_NODE)
+      .map((n) => n.textContent.trim())
+      .join("")
+      .trim();
+  }
+
+  function showRowSavedBadges(changedIds) {
+    clearTimeout(rowBadgeTimer);
+    document.querySelectorAll(".save-badge").forEach((node) => node.remove());
+    if (!changedIds.length) return;
+    changedIds.forEach((id) => {
+      const row = $(id)?.closest("label");
+      const target = row?.querySelector("strong") || row?.querySelector(":scope > span");
+      if (!target) return;
+      const badge = document.createElement("span");
+      badge.className = "save-badge";
+      badge.textContent = "保存済み";
+      const anchor = target.querySelector("small, .setting-reason");
+      if (anchor) target.insertBefore(badge, anchor);
+      else target.append(badge);
+    });
+    rowBadgeTimer = setTimeout(() => {
+      document.querySelectorAll(".save-badge").forEach((node) => node.remove());
+    }, 1800);
+  }
+
+  function renderExtensionState(enabled) {
+    const active = enabled !== false;
+    const status = $("extensionStatusText");
+    const input = $("extensionEnabled");
+    if (input) {
+      input.checked = active;
+      input.setAttribute("aria-checked", String(active));
+    }
+    if (status) status.textContent = active ? "ON" : "OFF";
+    document.body.classList.toggle("is-extension-disabled", !active);
+  }
+
+  // popup自身にもテーマ属性・カスタムカラー変数を付与。
+  function applyPopupTheme(settings) {
+    latestSettings = { ...defaults, ...(settings || {}) };
+    const themeUtils = globalThis.UnipaExt?.themeUtils;
+    if (!themeUtils || !document.body) return;
+    const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
+    themeUtils.applyThemeAttributes(document.body, latestSettings, prefersDark, { popup: true });
+  }
+
+  function bindPopupSchemeListener() {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    media.addEventListener?.("change", () => {
+      if (String(latestSettings?.themeMode || "system") !== "system") return;
+      if (latestSettings?.customBgAutoThemeEnabled === true && storedBgImageDataUrl) {
+        reextractAutoThemeForCurrentMode({ showMessage: false });
+        return;
+      }
+      applyPopupTheme(latestSettings);
+    });
+  }
+
+  function isFullPageView() {
+    if (window.top !== window) return false;
+    return new URLSearchParams(location.search).get("view") === "full" || window.matchMedia("(min-width: 860px)").matches;
+  }
+
+  function areAllDetailsOpen() {
+    const details = Array.from(document.querySelectorAll("details.settings-section[data-detail-group='true']"));
+    return details.length > 0 && details.every((section) => section.open);
+  }
+
+  function syncToggleDetailsButton() {
+    const btn = $("toggleDetailsButton");
+    if (!btn) return;
+    const full = isFullPageView();
+    btn.hidden = !full;
+    if (full) btn.textContent = areAllDetailsOpen() ? "詳細を閉じる" : "詳細をすべて開く";
+  }
+
+  function initializeViewMode() {
+    const full = isFullPageView();
+    document.body.classList.toggle("is-full-page", full);
+    if ($("openFullSettingsButton")) $("openFullSettingsButton").hidden = full;
+    const viaFullView = window.top === window && new URLSearchParams(location.search).get("view") === "full";
+    if ($("openPopupButton")) $("openPopupButton").hidden = !viaFullView;
+    syncToggleDetailsButton();
+  }
+
+  async function openExtensionTab(relativePath) {
+    const url = chrome.runtime.getURL(relativePath);
+    let opened = false;
+    if (chrome.tabs?.create) {
+      try {
+        await chrome.tabs.create({ url });
+        opened = true;
+      } catch (_error) {}
+    }
+    if (!opened) {
+      window.open(url, "_blank", "noopener");
+    }
+    if (window.top !== window) {
+      try { window.parent?.postMessage({ type: "UNIPA_CLOSE_SETTINGS_OVERLAY" }, "*"); } catch (_error) {}
+    } else if (!isFullPageView()) {
+      window.close();
+    }
+  }
+
+  function openFullSettings() {
+    return openExtensionTab("src/popup/popup.html?view=full");
+  }
+
+  function openUpdateInfo() {
+    return openExtensionTab("src/welcome/welcome.html?mode=update");
+  }
+
+  async function openPopupView() {
+    if (chrome.action?.openPopup) {
+      try {
+        await chrome.action.openPopup();
+        if (isFullPageView()) window.close();
+        return;
+      } catch (_error) {}
+    }
+    setMessage("ツールバーのk-smappyonアイコンを押すとポップアップを開けます。");
+  }
+
+  function isInvertedControl(input) {
+    return input?.dataset?.invert === "true";
+  }
+
+  function readControl(id) {
+    const input = $(id);
+    if (!input) return defaults[id];
+    if (typeof defaults[id] === "boolean") {
+      return isInvertedControl(input) ? !input.checked : input.checked;
+    }
+    if (typeof defaults[id] === "number") {
+      if (String(input.value ?? "").trim() === "") return defaults[id];
+      const num = Number(input.value);
+      return Number.isFinite(num) ? num : defaults[id];
+    }
+    return input.value;
+  }
+
+  function setRowReason(row, reasonText) {
+    if (!row) return;
+    const existing = row.querySelector(".setting-reason");
+    if (!reasonText) {
+      existing?.remove();
+      return;
+    }
+    const target = existing || document.createElement("span");
+    target.className = "setting-reason";
+    target.textContent = reasonText;
+    if (!existing) {
+      const wrap = row.querySelector(":scope > span");
+      if (wrap) wrap.append(target);
+    }
+  }
+
+  function setGroupReason(groupId, reasonText) {
+    const group = $(groupId);
+    if (!group) return;
+    const existing = group.querySelector(".group-reason");
+    if (!reasonText) {
+      existing?.remove();
+      group.classList.remove("is-dimmed");
+      return;
+    }
+    group.classList.add("is-dimmed");
+    const note = existing || document.createElement("p");
+    note.className = "group-reason";
+    note.textContent = reasonText;
+    if (!existing) {
+      const title = group.querySelector(".nested-settings__title");
+      if (title) title.insertAdjacentElement("afterend", note);
+      else group.prepend(note);
+    }
+  }
+
+  // 折りたたみ見出しの構造化（タイトル + ON件数ピル + シェブロン）
+  function decorateSummaries() {
+    document.querySelectorAll("details.settings-section > summary").forEach((summary) => {
+      if (summary.querySelector(".summary-title")) return;
+      const text = summary.textContent.trim();
+      summary.textContent = "";
+      const title = document.createElement("span");
+      title.className = "summary-title";
+      title.textContent = text;
+      const meta = document.createElement("span");
+      meta.className = "summary-meta";
+      if (summary.parentElement?.dataset?.detailGroup === "true") {
+        const count = document.createElement("span");
+        count.className = "summary-count";
+        meta.append(count);
+      }
+      const chevron = document.createElement("span");
+      chevron.className = "summary-chevron";
+      chevron.setAttribute("aria-hidden", "true");
+      meta.append(chevron);
+      summary.append(title, meta);
+    });
+  }
+
+  function updateSummaryCounts() {
+    document.querySelectorAll("details.settings-section[data-detail-group='true']").forEach((section) => {
+      const badge = section.querySelector(":scope > summary .summary-count");
+      if (!badge) return;
+      const checks = Array.from(section.querySelectorAll("input[type='checkbox']"));
+      if (!checks.length) {
+        badge.hidden = true;
+        return;
+      }
+      const activeCount = checks.filter((el) => el.checked && !el.disabled).length;
+      badge.hidden = false;
+      badge.textContent = `${activeCount}/${checks.length} ON`;
+      badge.classList.toggle("has-active", activeCount > 0);
+    });
+  }
+
+  async function commitSettings(next, { lockedKeys = [], forceTabRefresh = false } = {}) {
+    await chrome.storage.local.set({ [SETTINGS_KEY]: next });
+    updateUndoButton();
+    renderExtensionState(next.extensionEnabled !== false);
+    applyPopupTheme(next);
+    renderSettings(next, lockedKeys);
+    await notifySettingsChanged({ forceTabRefresh });
+  }
+
+  function applyControlStates(settings, lockedKeys) {
+    const locked = new Set(lockedKeys || []);
+    const inactiveById = new Map();
+    const groupReasons = new Map();
+
+    DEPENDENCY_RULES.forEach((rule) => {
+      if (!rule.when(settings)) return;
+      const targetIds = typeof rule.ids === "function" ? rule.ids() : rule.ids;
+      targetIds.forEach((id) => {
+        if (!inactiveById.has(id)) {
+          inactiveById.set(id, {
+            reason: rule.reason,
+            grouped: Boolean(rule.groupId),
+            skipRowReason: Boolean(rule.skipRowReason)
+          });
+        }
+      });
+      if (rule.groupId && !groupReasons.has(rule.groupId)) {
+        groupReasons.set(rule.groupId, rule.reason);
+      }
+    });
+
+    ["group-dashboard-contents", "group-top-menu", "group-custom-theme"].forEach((gid) => {
+      setGroupReason(gid, groupReasons.get(gid) || "");
+    });
+
+    const extDisabled = settings?.extensionEnabled === false;
+    document.querySelectorAll("#customThemePresetList .theme-preset-chip").forEach((chip) => {
+      chip.disabled = extDisabled;
+    });
+    if ($("customBgSelectButton")) $("customBgSelectButton").disabled = extDisabled;
+    if ($("customBgClearButton")) $("customBgClearButton").disabled = extDisabled || !hasStoredBgImage;
+
+    settingIds.forEach((id) => {
+      const input = $(id);
+      if (!input) return;
+      const row = input.closest("label");
+      const isLocked = locked.has(id);
+      const dep = inactiveById.get(id);
+      const reason = isLocked ? "「設定を固定」がONのため固定中" : (dep?.reason || "");
+      const kind = isLocked ? "locked" : (dep ? "parent" : "");
+
+      input.disabled = Boolean(kind);
+      if (kind) {
+        input.dataset.inactiveKind = kind;
+        input.dataset.inactiveReason = reason;
+      } else {
+        delete input.dataset.inactiveKind;
+        delete input.dataset.inactiveReason;
+      }
+      if (row) {
+        row.classList.toggle("is-locked", kind === "locked");
+        row.classList.toggle("is-dimmed", kind === "parent");
+        if (reason) row.title = reason;
+        else row.removeAttribute("title");
+      }
+      if (reason) input.title = reason;
+      else input.removeAttribute("title");
+
+      const showInlineReason = Boolean(reason) && (kind === "locked" || (!dep?.grouped && !dep?.skipRowReason));
+      setRowReason(row, showInlineReason ? reason : "");
+    });
+  }
+
+  function renderSettings(settings, lockedKeys) {
+    settingIds.forEach((id) => {
+      const input = $(id);
+      if (!input) return;
+      if (document.activeElement === input) return;
+      if (typeof settings[id] === "boolean") {
+        input.checked = isInvertedControl(input) ? !settings[id] : settings[id];
+      } else if (settings[id] !== undefined) {
+        input.value = settings[id];
+      }
+    });
+    applyControlStates(settings, lockedKeys);
+    syncSidebarFontLabel();
+    syncCustomBgLabels();
+    syncCustomThemeUi(settings);
+    updateSummaryCounts();
+  }
+
+  async function notifySettingsChanged({ forceTabRefresh = false } = {}) {
+    await syncActionIcon();
+    await globalThis.UnipaExt?.storage?.sendMessage?.({ type: "UNIPA_SETTINGS_CHANGED" });
+    if (!forceTabRefresh) return;
+    const tabs = await chrome.tabs.query({ url: "*://ksmapy.kokugakuin.ac.jp/*" });
+    await Promise.allSettled(tabs.filter((tab) => tab.id != null).map((tab) => chrome.tabs.sendMessage(tab.id, { type: "SETTINGS_UPDATED" })));
+  }
+
+  async function syncActionIcon() {
+    try {
+      const result = await chrome.storage.local.get(SETTINGS_KEY);
+      const settings = { ...defaults, ...(result[SETTINGS_KEY] || {}) };
+      const enabled = settings.extensionEnabled !== false;
+      const size = (n) => `/icons/${enabled ? "active" : "inactive"}/icon-${n}.png`;
+      await chrome.action.setIcon({ path: { 16: size(16), 32: size(32), 48: size(48), 128: size(128) } });
+      await chrome.action.setTitle({ title: enabled ? "k-smappyon（ON）" : "k-smappyon（OFF）" });
+    } catch (_error) {}
+  }
+
+  function updateUndoButton() {
+    const btn = $("undoSettingsButton");
+    if (btn) btn.hidden = !undoSnapshot;
+  }
+
+  async function saveSettings() {
+    clearTimeout(saveTimer);
+    try {
+      const result = await chrome.storage.local.get(SETTINGS_KEY);
+      const stored = result[SETTINGS_KEY] || {};
+      const previousFull = { ...defaults, ...stored };
+      const lockVisible = readControl("lockOfficialSettings") !== false;
+      const plan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({
+        stored, defaults, lockVisible
+      }) || { next: { ...defaults, ...stored }, lockedKeys: [] };
+      const current = plan.next;
+      const lockedIds = new Set(plan.lockedKeys || []);
+      settingIds.forEach((id) => {
+        if (lockedIds.has(id)) return;
+        current[id] = readControl(id);
+      });
+      Object.assign(current, MIGRATION_FLAGS);
+      const sanitizeColor = globalThis.UnipaExt?.themeUtils?.sanitizeHexColor || ((v, f) => v || f);
+      COLOR_SETTING_KEYS.forEach((key) => {
+        current[key] = sanitizeColor(current[key], defaults[key]);
+      });
+      current.customThemePreset = current.customBgAutoThemeEnabled === true && current.customThemeEnabled === true
+        ? "auto-bg"
+        : resolveMatchingPresetId(current);
+      current.customBgOverlayOpacity = Math.round(clampNumber(current.customBgOverlayOpacity, 0, 85, defaults.customBgOverlayOpacity));
+      current.customBgBlur = Math.round(clampNumber(current.customBgBlur, 0, 12, defaults.customBgBlur));
+      current.customBgPanelOpacity = Math.round(clampNumber(current.customBgPanelOpacity, 65, 100, defaults.customBgPanelOpacity));
+      current.autosaveInterval = clampNumber(current.autosaveInterval, 10, 600, defaults.autosaveInterval);
+      current.cleanupDays = ALLOWED_CLEANUP_DAYS.has(Number(current.cleanupDays)) ? Number(current.cleanupDays) : defaults.cleanupDays;
+      current.attendanceMinimumRate = clampNumber(current.attendanceMinimumRate, 1, 100, defaults.attendanceMinimumRate);
+      current.defaultClassSessions = clampNumber(current.defaultClassSessions, 1, 40, defaults.defaultClassSessions);
+      current.classProfileSidebarFontSize = Math.round(clampNumber(current.classProfileSidebarFontSize, 12, 22, defaults.classProfileSidebarFontSize));
+      current.portalLessonColumns = globalThis.UnipaExt?.themeUtils?.clampLessonColumns?.(current.portalLessonColumns, defaults.portalLessonColumns)
+        ?? Math.round(clampNumber(current.portalLessonColumns, 1, 10, defaults.portalLessonColumns));
+
+      const changedIds = settingIds.filter((id) => current[id] !== previousFull[id]);
+      if (changedIds.length > 0) undoSnapshot = previousFull;
+      await commitSettings(current, { lockedKeys: plan.lockedKeys });
+      if (current.extensionEnabled === false) {
+        setMessage("k-smappyonをOFFにしました", "saved");
+      } else if (changedIds.length === 1) {
+        const label = getSettingLabelText(changedIds[0]);
+        setMessage(label ? `「${label}」を保存しました` : "設定を保存しました", "saved");
+      } else {
+        setMessage("設定を保存しました", "saved");
+      }
+      showRowSavedBadges(changedIds);
+    } catch (_error) {
+      setMessage("設定の保存に失敗しました", "error");
+    }
+  }
+
+  async function undoLastSettingsChange() {
+    if (!undoSnapshot) return;
+    clearTimeout(saveTimer);
+    try {
+      const target = sanitizeSettingsObject(undoSnapshot);
+      const plan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({ stored: target, defaults })
+        || { next: target, lockedKeys: [] };
+      undoSnapshot = null;
+      await commitSettings(target, { lockedKeys: plan.lockedKeys, forceTabRefresh: true });
+      setMessage("直前の変更を元に戻しました", "saved");
+    } catch (_error) {
+      setMessage("元に戻せませんでした", "error");
+    }
+  }
+
+  function queueSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveSettings, 50);
+  }
+
+  async function loadSettings() {
+    decorateSummaries();
+    const result = await chrome.storage.local.get([SETTINGS_KEY, BG_IMAGE_KEY]);
+    const stored = result[SETTINGS_KEY] || {};
+    const plan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({ stored, defaults })
+      || { next: { ...defaults, ...stored }, lockedKeys: [] };
+    const settings = plan.next;
+    renderCustomBgPreview(typeof result[BG_IMAGE_KEY] === "string" ? result[BG_IMAGE_KEY] : "");
+    settingIds.forEach((id) => {
+      if (id === "customBgAutoThemeEnabled" || id === "themeMode") return;
+      const input = $(id);
+      if (!input) return;
+      if (input.matches("input[type='number']")) {
+        input.addEventListener("input", () => {
+          if (String(input.value || "").trim() === "") return;
+          queueSave();
+        });
+        const normalizeOnCommit = () => {
+          saveSettings().then(() => {
+            if (document.activeElement !== input && latestSettings[id] !== undefined) {
+              input.value = String(latestSettings[id]);
+            }
+          });
+        };
+        input.addEventListener("change", normalizeOnCommit);
+        input.addEventListener("blur", normalizeOnCommit);
+        return;
+      }
+      const eventName = input.matches("input[type='checkbox'], select") ? "change" : "input";
+      input.addEventListener(eventName, queueSave);
+    });
+    renderSettings(settings, plan.lockedKeys);
+    renderExtensionState(settings.extensionEnabled !== false);
+    applyPopupTheme(settings);
+    bindPopupSchemeListener();
+  }
+
+  function downloadJson(filename, value) {
+    globalThis.UnipaExt.utils.downloadBlob(filename, new Blob([JSON.stringify(value, null, 2)], { type: "application/json;charset=utf-8" }));
+  }
+
+  async function exportBackup() {
+    const result = await chrome.storage.local.get(BACKUP_KEYS);
+    const settings = { ...(result[SETTINGS_KEY] || {}) };
+    const data = { ...result, [SETTINGS_KEY]: settings };
+    downloadJson(`unipa-helper-backup-${new Date().toISOString().slice(0, 10)}.json`, {
+      schema: "unipa-ui-helper-backup",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      data
+    });
+    setMessage("バックアップを書き出しました。パスワードは含まれません。", "saved");
+  }
+
+  async function exportSettings() {
+    const result = await chrome.storage.local.get(SETTINGS_KEY);
+    const settings = { ...defaults, ...(result[SETTINGS_KEY] || {}) };
+    downloadJson(`k-smappyon-settings-${new Date().toISOString().slice(0, 10)}.json`, {
+      schema: "k-smappyon-settings",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      settings
+    });
+    setMessage("設定を書き出しました。パスワードは含まれません。", "saved");
+  }
+
+  function stripUnsafeKeys(obj) {
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
+    const out = {};
+    Object.entries(obj).forEach(([k, v]) => {
+      if (k === "__proto__" || k === "constructor" || k === "prototype") return;
+      out[k] = v;
+    });
+    return out;
+  }
+
+  async function importSettings(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      if (file.size > MAX_IMPORT_BYTES) throw new Error("ファイルサイズが大きすぎます（上限 5 MB）。");
+      const parsed = JSON.parse(await file.text());
+      let source = null;
+      if (parsed?.schema === "k-smappyon-settings" && parsed.settings && typeof parsed.settings === "object") {
+        source = parsed.settings;
+      } else if (parsed?.schema === "unipa-ui-helper-backup" && parsed.data && typeof parsed.data?.[SETTINGS_KEY] === "object") {
+        source = parsed.data[SETTINGS_KEY];
+      } else {
+        throw new Error("設定ファイルの形式が正しくありません。");
+      }
+      const settings = sanitizeSettingsObject(stripUnsafeKeys(source));
+      await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
+      await notifySettingsChanged({ forceTabRefresh: true });
+      setMessage("設定を復元しました", "saved");
+      setTimeout(() => location.reload(), 500);
+    } catch (error) {
+      setMessage(error?.message || "設定を復元できませんでした。", "error");
+    }
+  }
+
+  async function importBackup(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      if (file.size > MAX_IMPORT_BYTES) throw new Error("ファイルサイズが大きすぎます（上限 5 MB）。");
+      const parsed = JSON.parse(await file.text());
+      if (parsed?.schema !== "unipa-ui-helper-backup" || !parsed.data || typeof parsed.data !== "object") throw new Error("バックアップ形式が正しくありません。");
+      const allowed = Object.fromEntries(
+        Object.entries(parsed.data)
+          .filter(([key, value]) => BACKUP_KEYS.includes(key) && value && typeof value === "object" && !Array.isArray(value))
+          .map(([key, value]) => [key, stripUnsafeKeys(value)])
+      );
+      if (!Object.keys(allowed).length) {
+        throw new Error("復元できる有効なデータが含まれていません。");
+      }
+      if (allowed[SETTINGS_KEY]) {
+        allowed[SETTINGS_KEY] = sanitizeSettingsObject(allowed[SETTINGS_KEY]);
+      }
+      await chrome.storage.local.set(allowed);
+      await notifySettingsChanged({ forceTabRefresh: true });
+      setMessage("バックアップを復元しました", "saved");
+      setTimeout(() => location.reload(), 500);
+    } catch (error) {
+      setMessage(error?.message || "バックアップを復元できませんでした。", "error");
+    }
+  }
+
+  function activatePopupTab(name, focus = false) {
+    const tabs = Array.from(document.querySelectorAll("[data-popup-tab]"));
+    const panels = Array.from(document.querySelectorAll("[data-popup-panel]"));
+    const target = tabs.some((t) => t.dataset.popupTab === name) ? name : "today";
+    tabs.forEach((tab) => {
+      const active = tab.dataset.popupTab === target;
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+      if (active && focus) tab.focus();
+    });
+    panels.forEach((panel) => { panel.hidden = panel.dataset.popupPanel !== target; });
+  }
+
+  function installPopupTabs() {
+    const tabs = Array.from(document.querySelectorAll("[data-popup-tab]"));
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => {
+        const search = $("settingsSearchInput");
+        if (search && search.value) {
+          search.value = "";
+          filterSettings("");
+        }
+        activatePopupTab(tab.dataset.popupTab);
+      });
+      tab.addEventListener("keydown", (event) => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        let next = index;
+        if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+        if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+        if (event.key === "Home") next = 0;
+        if (event.key === "End") next = tabs.length - 1;
+        activatePopupTab(tabs[next].dataset.popupTab, true);
+      });
+    });
+  }
+
+  function filterSettings(rawQuery) {
+    const query = String(rawQuery || "").normalize("NFKC").replace(/[\s　]+/g, " ").trim().toLowerCase();
+    const panels = Array.from(document.querySelectorAll("[data-popup-panel]"));
+    const countEl = $("settingsSearchCount");
+    const standalone = Array.from(document.querySelectorAll(".danger-section"));
+    const dividers = Array.from(document.querySelectorAll(".group-divider"));
+    if (!query) {
+      standalone.forEach((el) => { el.hidden = false; });
+      dividers.forEach((el) => { el.hidden = false; });
+      document.querySelectorAll(".settings-section").forEach((sec) => {
+        sec.hidden = false;
+        if (sec.dataset.searchPrevOpen !== undefined) {
+          sec.open = sec.dataset.searchPrevOpen === "true";
+          delete sec.dataset.searchPrevOpen;
+        }
+      });
+      document.querySelectorAll(".toggle-row, .field-row, .nested-settings").forEach((row) => { row.hidden = false; });
+      if (countEl) { countEl.hidden = true; countEl.textContent = ""; }
+      const selected = document.querySelector("[data-popup-tab][aria-selected='true']")?.dataset?.popupTab || "today";
+      activatePopupTab(selected);
+      syncToggleDetailsButton();
+      return;
+    }
+
+    const terms = query.split(" ").filter(Boolean);
+    dividers.forEach((el) => { el.hidden = true; });
+    const matchText = (el) => {
+      const txt = String(el?.textContent || "").normalize("NFKC").toLowerCase();
+      return terms.every((t) => txt.includes(t));
+    };
+    let matches = 0;
+    panels.forEach((panel) => {
+      let panelHit = false;
+      panel.querySelectorAll(":scope > .danger-section").forEach((node) => {
+        const hit = matchText(node);
+        node.hidden = !hit;
+        if (hit) { panelHit = true; matches += 1; }
+      });
+      panel.querySelectorAll(":scope > details.settings-section").forEach((sec) => {
+        if (sec.dataset.searchPrevOpen === undefined) sec.dataset.searchPrevOpen = String(sec.open);
+        const rows = Array.from(sec.querySelectorAll("label.toggle-row, label.field-row"));
+        let secHit = false;
+        rows.forEach((row) => {
+          const hit = matchText(row);
+          row.hidden = !hit;
+          if (hit) { secHit = true; matches += 1; }
+        });
+        sec.querySelectorAll(".nested-settings").forEach((group) => {
+          const hasVisible = Array.from(group.querySelectorAll("label.toggle-row, label.field-row")).some((row) => !row.hidden);
+          group.hidden = !hasVisible;
+        });
+        sec.hidden = !secHit;
+        if (secHit) { sec.open = true; panelHit = true; }
+      });
+      panel.hidden = !panelHit;
+    });
+    if (countEl) {
+      countEl.hidden = false;
+      countEl.textContent = `${matches}件`;
+    }
+  }
+
+  async function updateStorageUsage() {
+    const el = $("storageUsageNote");
+    if (!el || !chrome.storage?.local) return;
+    try {
+      let bytes = 0;
+      if (typeof chrome.storage.local.getBytesInUse === "function") {
+        bytes = await chrome.storage.local.getBytesInUse(null);
+      } else {
+        const all = await chrome.storage.local.get(null);
+        bytes = new Blob([JSON.stringify(all || {})]).size;
+      }
+      const kb = (bytes / 1024).toFixed(1);
+      const quotaMb = 10;
+      const pct = Math.min(100, (bytes / (quotaMb * 1024 * 1024)) * 100).toFixed(1);
+      el.textContent = `使用容量: 約 ${kb} KB / ${quotaMb} MB (${pct}%)`;
+    } catch (_error) {
+      el.textContent = "使用容量: 取得不可";
+    }
+  }
+
+  async function clearData() {
+    if (!confirm("課題・アンケート・出欠などのキャッシュと操作履歴を削除しますか？設定は残ります。")) return;
+    const storage = globalThis.UnipaExt?.storage;
+    const response = await storage?.sendMessage?.({ type: "UNIPA_CLEAR_LOCAL_DATA" });
+    const ok = response?.ok ? true : await storage?.clearLocalData?.().catch(() => false);
+    await notifySettingsChanged({ forceTabRefresh: true });
+    await updateStorageUsage();
+    setMessage(ok ? "キャッシュと履歴を削除しました" : "削除できませんでした", ok ? "saved" : "error");
+  }
+
+  function syncCustomBgLabels() {
+    const pairs = [
+      ["customBgOverlayOpacity", "customBgOverlayOpacityValue", "%"],
+      ["customBgBlur", "customBgBlurValue", "px"],
+      ["customBgPanelOpacity", "customBgPanelOpacityValue", "%"]
+    ];
+    pairs.forEach(([inputId, labelId, unit]) => {
+      const input = $(inputId);
+      const label = $(labelId);
+      if (input && label) label.textContent = `${input.value}${unit}`;
+    });
+  }
+
+  function syncCustomThemeUi(settings) {
+    COLOR_SETTING_KEYS.forEach((key) => {
+      const input = $(key);
+      const code = $(`${key}Value`);
+      const value = input?.value || settings?.[key] || defaults[key] || "";
+      if (code && value) code.textContent = String(value).toUpperCase();
+    });
+    const matchedPreset = resolveMatchingPresetId(settings || latestSettings);
+    const active = settings?.customThemeEnabled === true;
+    document.querySelectorAll("#customThemePresetList .theme-preset-chip").forEach((chip) => {
+      const selected = active && chip.dataset.themePreset === matchedPreset;
+      chip.classList.toggle("is-selected", selected);
+      chip.setAttribute("aria-pressed", String(selected));
+    });
+  }
+
+  function renderCustomThemePresets() {
+    const host = $("customThemePresetList");
+    if (!host || host.childElementCount > 0) return;
+    CUSTOM_THEME_PRESETS.forEach((preset) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "theme-preset-chip";
+      btn.dataset.themePreset = preset.id;
+      btn.setAttribute("aria-pressed", "false");
+      const swatch = document.createElement("span");
+      swatch.className = "theme-preset-swatch";
+      swatch.setAttribute("aria-hidden", "true");
+      [preset.bg, preset.surface, preset.accent].forEach((color) => {
+        const dot = document.createElement("i");
+        dot.style.backgroundColor = color;
+        swatch.append(dot);
+      });
+      const label = document.createElement("span");
+      label.textContent = preset.label;
+      btn.append(swatch, label);
+      btn.addEventListener("click", () => {
+        if ($("customBgAutoThemeEnabled")) $("customBgAutoThemeEnabled").checked = false;
+        if ($("customThemeEnabled")) $("customThemeEnabled").checked = true;
+        if ($("customThemeBg")) $("customThemeBg").value = preset.bg;
+        if ($("customThemeSurface")) $("customThemeSurface").value = preset.surface;
+        if ($("customThemeText")) $("customThemeText").value = preset.text;
+        if ($("customThemeAccent")) $("customThemeAccent").value = preset.accent;
+        syncCustomThemeUi({
+          customThemeEnabled: true,
+          customThemeBg: preset.bg,
+          customThemeSurface: preset.surface,
+          customThemeText: preset.text,
+          customThemeAccent: preset.accent
+        });
+        saveSettings();
+      });
+      host.append(btn);
+    });
+  }
+
+  function renderCustomBgPreview(dataUrl) {
+    const valid = Boolean(globalThis.UnipaExt?.themeUtils?.isValidBackgroundImageDataUrl?.(dataUrl));
+    hasStoredBgImage = valid;
+    storedBgImageDataUrl = valid ? dataUrl : "";
+    const wrap = $("customBgPreviewWrap");
+    const img = $("customBgPreviewImg");
+    const placeholder = $("customBgPlaceholder");
+    const meta = $("customBgMeta");
+    const clearBtn = $("customBgClearButton");
+    if (wrap) wrap.classList.toggle("is-empty", !valid);
+    if (img) {
+      img.hidden = !valid;
+      if (valid) img.src = dataUrl;
+      else img.removeAttribute("src");
+    }
+    if (placeholder) placeholder.hidden = valid;
+    if (meta) {
+      if (valid) {
+        const approxKb = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
+        meta.textContent = `設定済み（約 ${approxKb} KB）`;
+      } else {
+        meta.textContent = "画像が設定されていません";
+      }
+    }
+    if (clearBtn) clearBtn.disabled = !valid || latestSettings?.extensionEnabled === false;
+  }
+
+  function resolveActiveThemeModeForAuto() {
+    const mode = String($("themeMode")?.value || latestSettings?.themeMode || "system");
+    const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
+    return globalThis.UnipaExt?.themeUtils?.resolveThemeMode?.(mode, prefersDark) || (prefersDark ? "dark" : "light");
+  }
+
+  async function applyAutoThemeFromBgImage(dataUrl, mode = resolveActiveThemeModeForAuto()) {
+    const derived = await globalThis.UnipaExt?.themeUtils?.extractThemeFromDataUrl?.(dataUrl, mode);
+    if (!derived) return false;
+    if ($("customThemeEnabled")) $("customThemeEnabled").checked = true;
+    if ($("customThemeBg")) $("customThemeBg").value = derived.bg;
+    if ($("customThemeSurface")) $("customThemeSurface").value = derived.surface;
+    if ($("customThemeText")) $("customThemeText").value = derived.text;
+    if ($("customThemeAccent")) $("customThemeAccent").value = derived.accent;
+    syncCustomThemeUi({
+      customThemeEnabled: true,
+      customThemeBg: derived.bg,
+      customThemeSurface: derived.surface,
+      customThemeText: derived.text,
+      customThemeAccent: derived.accent
+    });
+    return true;
+  }
+
+  async function reextractAutoThemeForCurrentMode({ showMessage = true } = {}) {
+    clearTimeout(saveTimer);
+    let dataUrl = storedBgImageDataUrl;
+    if (!dataUrl && chrome.storage?.local) {
+      const bag = await chrome.storage.local.get(BG_IMAGE_KEY).catch(() => null);
+      dataUrl = typeof bag?.[BG_IMAGE_KEY] === "string" ? bag[BG_IMAGE_KEY] : "";
+    }
+    if (!dataUrl) {
+      await saveSettings();
+      return false;
+    }
+    const mode = resolveActiveThemeModeForAuto();
+    const applied = await applyAutoThemeFromBgImage(dataUrl, mode);
+    await saveSettings();
+    if (applied && showMessage) {
+      setMessage(
+        mode === "dark" ? "背景画像からダークモード準拠の配色を自動調整しました" : "背景画像からライトモード準拠の配色を自動調整しました",
+        "saved"
+      );
+    }
+    return applied;
+  }
+
+  async function handleAutoThemeToggle() {
+    clearTimeout(saveTimer);
+    const enabled = $("customBgAutoThemeEnabled")?.checked === true;
+    if (!enabled) {
+      await saveSettings();
+      return;
+    }
+    try {
+      let dataUrl = storedBgImageDataUrl;
+      if (!dataUrl && chrome.storage?.local) {
+        const bag = await chrome.storage.local.get(BG_IMAGE_KEY);
+        dataUrl = typeof bag?.[BG_IMAGE_KEY] === "string" ? bag[BG_IMAGE_KEY] : "";
+      }
+      if (!dataUrl) {
+        await saveSettings();
+        setMessage("背景画像を選ぶと自動で配色が調整されます", "info");
+        return;
+      }
+      await reextractAutoThemeForCurrentMode({ showMessage: true });
+    } catch (_error) {
+      setMessage("画像から配色を抽出できませんでした", "error");
+    }
+  }
+
+  async function loadCustomBgImagePreview() {
+    if (!chrome.storage?.local) {
+      renderCustomBgPreview("");
+      return;
+    }
+    try {
+      const bag = await chrome.storage.local.get(BG_IMAGE_KEY);
+      renderCustomBgPreview(typeof bag?.[BG_IMAGE_KEY] === "string" ? bag[BG_IMAGE_KEY] : "");
+    } catch (_error) {
+      renderCustomBgPreview("");
+    }
+  }
+
+  async function handleBgImageSelected(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      setMessage("背景画像を最適化中…");
+      const compress = globalThis.UnipaExt?.themeUtils?.compressImageFileToDataUrl;
+      if (!compress) throw new Error("画像処理モジュールが読み込まれていません。");
+      const dataUrl = await compress(file);
+      await chrome.storage.local.set({ [BG_IMAGE_KEY]: dataUrl });
+      renderCustomBgPreview(dataUrl);
+      let needsSave = false;
+      if ($("customBgEnabled") && !$("customBgEnabled").checked) {
+        $("customBgEnabled").checked = true;
+        needsSave = true;
+      }
+      let autoApplied = false;
+      if ($("customBgAutoThemeEnabled")?.checked === true) {
+        autoApplied = await applyAutoThemeFromBgImage(dataUrl);
+        needsSave = true;
+      }
+      if (needsSave) {
+        await saveSettings();
+      } else {
+        await notifySettingsChanged({ forceTabRefresh: true });
+      }
+      await updateStorageUsage();
+      setMessage(autoApplied ? "背景画像を設定し、配色を自動調整しました" : "背景画像を設定しました", "saved");
+    } catch (error) {
+      setMessage(error?.message || "背景画像を設定できませんでした", "error");
+    }
+  }
+
+  async function clearBgImage() {
+    try {
+      await chrome.storage.local.remove(BG_IMAGE_KEY);
+      renderCustomBgPreview("");
+      let needsSave = false;
+      if ($("customBgEnabled") && $("customBgEnabled").checked) {
+        $("customBgEnabled").checked = false;
+        needsSave = true;
+      }
+      if ($("customBgAutoThemeEnabled") && $("customBgAutoThemeEnabled").checked) {
+        $("customBgAutoThemeEnabled").checked = false;
+        needsSave = true;
+      }
+      if (needsSave) {
+        await saveSettings();
+      } else {
+        await notifySettingsChanged({ forceTabRefresh: true });
+      }
+      await updateStorageUsage();
+      setMessage("背景画像を削除しました", "saved");
+    } catch (_error) {
+      setMessage("背景画像を削除できませんでした", "error");
+    }
+  }
+
+  $("clearDataButton").addEventListener("click", clearData);
+  $("customBgSelectButton")?.addEventListener("click", () => $("customBgFileInput")?.click());
+  $("customBgFileInput")?.addEventListener("change", handleBgImageSelected);
+  $("customBgClearButton")?.addEventListener("click", clearBgImage);
+  $("customBgAutoThemeEnabled")?.addEventListener("change", handleAutoThemeToggle);
+  $("themeMode")?.addEventListener("change", () => {
+    if ($("customBgAutoThemeEnabled")?.checked === true && $("customBgEnabled")?.checked === true) {
+      reextractAutoThemeForCurrentMode({ showMessage: true }).catch(() => {});
+      return;
+    }
+    queueSave();
+  });
+  $("customThemeEnabled")?.addEventListener("change", () => {
+    if (!$("customThemeEnabled")?.checked && $("customBgAutoThemeEnabled")) {
+      $("customBgAutoThemeEnabled").checked = false;
+    }
+  });
+  $("customBgEnabled")?.addEventListener("change", () => {
+    if (!$("customBgEnabled")?.checked && $("customBgAutoThemeEnabled")) {
+      $("customBgAutoThemeEnabled").checked = false;
+    }
+  });
+  ["customBgOverlayOpacity", "customBgBlur", "customBgPanelOpacity"].forEach((id) => {
+    $(id)?.addEventListener("input", syncCustomBgLabels);
+  });
+  COLOR_SETTING_KEYS.forEach((id) => {
+    $(id)?.addEventListener("input", () => {
+      if ($("customBgAutoThemeEnabled")) $("customBgAutoThemeEnabled").checked = false;
+      syncCustomThemeUi({
+        customThemeEnabled: $("customThemeEnabled")?.checked === true,
+        customThemeBg: $("customThemeBg")?.value,
+        customThemeSurface: $("customThemeSurface")?.value,
+        customThemeText: $("customThemeText")?.value,
+        customThemeAccent: $("customThemeAccent")?.value
+      });
+    });
+  });
+  $("exportBackupButton")?.addEventListener("click", exportBackup);
+  $("importBackupButton")?.addEventListener("click", () => $("backupFileInput")?.click());
+  $("backupFileInput")?.addEventListener("change", importBackup);
+  $("exportSettingsButton")?.addEventListener("click", exportSettings);
+  $("importSettingsButton")?.addEventListener("click", () => $("settingsFileInput")?.click());
+  $("settingsFileInput")?.addEventListener("change", importSettings);
+  $("openUpdateInfoButton")?.addEventListener("click", openUpdateInfo);
+  $("openFullSettingsButton")?.addEventListener("click", openFullSettings);
+  $("openPopupButton")?.addEventListener("click", openPopupView);
+  $("undoSettingsButton")?.addEventListener("click", undoLastSettingsChange);
+  $("toggleDetailsButton")?.addEventListener("click", () => {
+    const openNext = !areAllDetailsOpen();
+    document.querySelectorAll("details.settings-section[data-detail-group='true']").forEach((sec) => {
+      sec.open = openNext;
+    });
+    syncToggleDetailsButton();
+  });
+
+  async function reapplySettingsFromStorage() {
+    const result = await chrome.storage.local.get(SETTINGS_KEY).catch(() => null);
+    if (!result) return;
+    const stored = result[SETTINGS_KEY] || {};
+    const plan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({ stored, defaults })
+      || { next: { ...defaults, ...stored }, lockedKeys: [] };
+    renderSettings(plan.next, plan.lockedKeys);
+    renderExtensionState(plan.next.extensionEnabled !== false);
+    applyPopupTheme(plan.next);
+  }
+  if (chrome.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local") return;
+      if (changes[SETTINGS_KEY]) reapplySettingsFromStorage();
+      if (changes[BG_IMAGE_KEY]) {
+        loadCustomBgImagePreview();
+        updateStorageUsage();
+      }
+    });
+  }
+  if (chrome.runtime?.onMessage) {
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message?.type === globalThis.UnipaExt?.constants?.messages?.settingsChanged) reapplySettingsFromStorage();
+      return false;
+    });
+  }
+  function syncSidebarFontLabel() {
+    const input = $("classProfileSidebarFontSize");
+    const label = $("classProfileSidebarFontSizeValue");
+    if (input && label) label.textContent = `${input.value}px`;
+  }
+  $("classProfileSidebarFontSize")?.addEventListener("input", syncSidebarFontLabel);
+  $("settingsSearchInput")?.addEventListener("input", (event) => filterSettings(event.target.value));
+  document.querySelectorAll("details.settings-section[data-detail-group='true']").forEach((sec) => {
+    sec.addEventListener("toggle", syncToggleDetailsButton);
+  });
+  window.matchMedia?.("(min-width: 860px)")?.addEventListener?.("change", initializeViewMode);
+  installPopupTabs();
+  activatePopupTab("today");
+  initializeViewMode();
+  renderCustomThemePresets();
+  loadSettings().then(() => {
+    syncActionIcon();
+    updateStorageUsage();
+  });
+})();

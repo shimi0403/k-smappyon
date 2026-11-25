@@ -1,0 +1,302 @@
+/* welcome.css — 更新履歴 (更新時に出る画面) を Material You 仕様で。
+   公式と同じフォント指定 (無ければYu Gothicへフォールバック)。影は使わない (マット)。 */
+:root {
+  --bg: #fdfbff;
+  --surface: #fefeff;
+  --surface-soft: #f0f3f9;
+  --text: #1a1c1e;
+  --muted: #44474e;
+  --line: #c4c6cf;
+  --line-strong: #6b707c;
+  --primary: #29537e;
+  --on-primary: #fdfbff;
+  --success: #166e34;
+  --focus-ring: #0017c1;
+  --focus-gap: var(--bg);
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+  color-scheme: light dark;
+  font-family: "unipa_pc", "Yu Gothic", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { min-height: 100%; margin: 0; font-family: "unipa_pc", "Yu Gothic", "Yu Gothic UI", Meiryo, system-ui, sans-serif; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.7;
+}
+button { font: inherit; }
+:is(button, a, input, select, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--focus-ring, var(--primary));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-gap, var(--bg));
+}
+[hidden] { display: none !important; }
+.welcome-shell { width: min(1040px, calc(100% - 40px)); margin: 0 auto; padding: 54px 0 40px; }
+body.is-embedded .welcome-shell { width: min(840px, calc(100% - 32px)); padding: 20px 0 28px; }
+body.is-embedded .welcome-header img { width: 56px; height: 56px; }
+body.is-embedded h1 { font-size: clamp(22px, 3.4vw, 30px); }
+.welcome-header { display: flex; align-items: center; gap: 22px; margin-bottom: 24px; }
+.welcome-header img { object-fit: contain; }
+.eyebrow { margin: 0; color: var(--primary); font-size: 12px; font-weight: 900; letter-spacing: .13em; }
+h1 { margin: 3px 0 6px; font-size: clamp(30px, 5vw, 48px); line-height: 1.2; }
+h2 { margin: 0 0 15px; font-size: 25px; }
+h3, p { margin: 0; }
+#welcomeLead { color: var(--muted); }
+.welcome-card {
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: none;
+}
+.final-actions { display: flex; align-items: center; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+.primary-button, .secondary-button {
+  min-height: 42px;
+  padding: 9px 20px;
+  border-radius: var(--radius-full);
+  font-weight: 700;
+  cursor: pointer;
+}
+.primary-button { border: 1px solid var(--primary); background: var(--primary); color: var(--on-primary); }
+.secondary-button { border: 1px solid var(--line); background: var(--surface-soft); color: var(--text); }
+button:disabled { opacity: .45; cursor: default; }
+.version-line { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.version-line strong { color: var(--primary); }
+.release-notes { display: grid; gap: 10px; margin: 18px 0 0; padding: 0; list-style: none; }
+.release-notes li {
+  position: relative;
+  padding: 13px 15px 13px 46px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+.release-notes li::before {
+  content: "✓";
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--success) 16%, var(--surface));
+  color: var(--success);
+  font-weight: 900;
+}
+.update-card h3 { margin-top: 18px; font-size: 18px; }
+.update-card h3[hidden] + .release-notes { display: none; }
+.release-message {
+  margin-top: 18px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+.disclaimer { margin: 18px 4px 0; color: var(--muted); font-size: 12px; text-align: center; }
+
+/* 初回3ステップセットアップ */
+.setup-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.setup-step-pill {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+.setup-step-pill.is-active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  color: var(--primary);
+}
+.setup-step-pill.is-done {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--line));
+  color: var(--success);
+}
+.preset-list {
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 820px) {
+  .preset-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+  }
+}
+.preset-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  width: 100%;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.preset-card.is-selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 24%, transparent);
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+}
+.preset-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.preset-card__title {
+  font-size: 17px;
+  font-weight: 800;
+}
+.preset-card__badge {
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  color: var(--primary);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.preset-card__summary {
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.preset-card__points {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.setup-note {
+  margin-bottom: 14px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.setup-options {
+  display: grid;
+  gap: 10px;
+}
+.setup-field, .setup-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+.setup-field > span, .setup-toggle > span {
+  display: grid;
+  gap: 2px;
+}
+.setup-field small, .setup-toggle small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.setup-field select {
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.setup-toggle input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--primary);
+}
+.setup-summary {
+  margin-bottom: 14px;
+  padding: 12px 15px;
+  border: 1px solid color-mix(in srgb, var(--success) 40%, var(--line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--success) 8%, var(--surface));
+  font-weight: 700;
+}
+.setup-done-hints {
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12141a;
+    --surface: #181b22;
+    --surface-soft: #20242d;
+    --text: #e4e2e9;
+    --muted: #b2b6c2;
+    --line: #343946;
+    --line-strong: #6d7382;
+    --primary: #5aa9ff;
+    --on-primary: #06233f;
+    --success: #7fd894;
+    --focus-ring: #ffd43d;
+    --focus-gap: var(--bg);
+  }
+  .release-notes li::before { background: color-mix(in srgb, var(--success) 18%, var(--surface)); }
+}
+/* 拡張機能のテーマ指定 (themeMode) を属性で反映する。
+   JS (theme_utils.js) が body[data-unipa-theme-mode] を付けるまでの瞬間は
+   上のOS設定 (prefers-color-scheme) のフォールバックが使われる。 */
+body[data-unipa-theme-mode="dark"] {
+  color-scheme: dark;
+  --bg: #12141a;
+  --surface: #181b22;
+  --surface-soft: #20242d;
+  --text: #e4e2e9;
+  --muted: #b2b6c2;
+  --line: #343946;
+  --line-strong: #6d7382;
+  --primary: #5aa9ff;
+  --on-primary: #06233f;
+  --success: #7fd894;
+  --focus-ring: #ffd43d;
+  --focus-gap: var(--bg);
+}
+body[data-unipa-theme-mode="dark"] .release-notes li::before {
+  background: color-mix(in srgb, var(--success) 18%, var(--surface));
+}
+body[data-unipa-theme-mode="light"] {
+  color-scheme: light;
+  --bg: #fdfbff;
+  --surface: #fefeff;
+  --surface-soft: #f0f3f9;
+  --text: #1a1c1e;
+  --muted: #44474e;
+  --line: #c4c6cf;
+  --line-strong: #6b707c;
+  --primary: #29537e;
+  --on-primary: #fdfbff;
+  --success: #166e34;
+  --focus-ring: #0017c1;
+  --focus-gap: var(--bg);
+}
+@media (max-width: 680px) {
+  .welcome-shell { width: min(100% - 24px, 560px); padding-top: 24px; }
+  .welcome-header { align-items: flex-start; }
+  .welcome-header img { width: 66px; height: 66px; }
+  .welcome-card { padding: 18px; border-radius: var(--radius-lg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

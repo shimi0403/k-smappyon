@@ -1,0 +1,102 @@
+(function () {
+  const namespace = globalThis.UnipaExt || {};
+
+  const HEADING_SELECTORS = ["h1", "h2", ".page-title", ".title", "#title", "[role='heading']"];
+
+  function isLikelyUnipaPage() {
+    // ローカルの開発・テスト環境（file://, localhost, 127.0.0.1 等）での動作を完全にサポートする
+    if (location.protocol === "file:" || 
+        location.hostname === "localhost" || 
+        location.hostname === "127.0.0.1" || 
+        location.hostname.startsWith("192.168.")) {
+      return true;
+    }
+    const host = location.hostname.toLowerCase();
+    const unipaHosts = namespace.constants.unipaHostnames || [];
+    // manifest.json で注入先ドメインを制限済みのため、ホスト名の完全一致のみで判定する。
+    // 本文テキストによるフォールバックは "unipa" という文字列を含む任意のページ
+    // （例: GitHub 上の unipa_ui_extension リポジトリ）で偽陽性を引き起こすため使用しない。
+    return unipaHosts.some((unipaHost) => host === unipaHost.toLowerCase());
+  }
+
+  function getPageTitle() {
+    for (const selector of HEADING_SELECTORS) {
+      const element = document.querySelector(selector);
+      const text = element && element.textContent ? element.textContent.trim() : "";
+      if (text) {
+        return text;
+      }
+    }
+
+    return document.title || location.pathname || "UNIPAページ";
+  }
+
+  const DOM = {
+    heading: HEADING_SELECTORS,
+    signPortal: ".signPortal",
+    textTitle: ".textTitle",
+    textDate: ".textDate",
+    lessonMain: ".lessonMain",
+    lessonTitle: ".lessonTitle",
+    uiDatalistItem: ".ui-datalist-item",
+    lessonKeijiAreaP: ".lessonKeijiArea p",
+    bulletinRow: "dl.keiji",
+    bulletinCategory: ".keijiCategory",
+    textFrom: ".textFrom",
+    timerDisplay: "[id$='dispTestTime']",
+    headerLogo: "#headerForm > header > a:first-child img",
+    settingsButton: "#unipa-ksmappyon-settings-button",
+    settingsOverlay: "#unipa-settings-overlay",
+    updateNotice: "#unipa-update-notice",
+    onboardingGuide: "#unipa-onboarding-guide",
+    onboardingTour: "#unipa-onboarding-tour",
+    dashboardPanel: "#unipa-learning-dashboard",
+    portalTabsContainer: "#portalSupport .ui-tabs",
+    portalContTabs: "#portalCont > .ui-tabs, #portalCont",
+    portalContTabLink: "#portalCont > .ui-tabs > .ui-tabs-nav a, #portalCont .ui-tabs-nav a",
+    portalMain: "#portalMain, #portalSupport",
+    portalDeadlineTab: "[id='funcForm:j_idt176'], [id*='dispTab_1'], .dispUpdateDeadline",
+    portalDeadlineRow: ".dispUpdateDeadline li, [id*='dispTab_1'] .ui-datalist-item",
+    portalDate: "#portalDate",
+    portalDateDisp: "#portalDate .dateDisp",
+    portalDateBtnArea: "#portalDate .dateBtnArea",
+    portalSchedule2: "#portalSchedule2",
+    portalLessonList: "#portalLessonList",
+    lessonArea: ".lessonArea",
+    lessonBtnArea: "#portalSchedule2 .lessonBtnArea, #portalLessonList .lessonBtnArea",
+    lessonBtnControl: "#portalSchedule2 .lessonBtnArea button, #portalSchedule2 .lessonBtnArea a, #portalLessonList .lessonBtnArea button, #portalLessonList .lessonBtnArea a",
+    cpFuncPanel: "a.cpFuncPanel",
+    materialPaginatorTop: "#funcForm\\:jgdocList .ui-paginator-top, .ui-datatable .ui-paginator-top",
+    portalListItem: "#portalSupport li.ui-datalist-item",
+    portalAllDayItem: "#portalSchedule1 .ourscheduleArea p, #portalSchedule1 .myscheduleArea .ui-datalist-item, #portalSchedule1 .myscheduleArea p",
+    lessonKeijiItem: ".lessonKeijiArea p",
+    stateIcon: "dd.stateIcon",
+    assignmentTable: "[id='funcForm:gakKdiTstList'], [id$='gakKdiTstList']",
+    assignmentTableRow: "[id='funcForm:gakKdiTstList_data'] tr[data-ri], [id$='gakKdiTstList_data'] tr[data-ri]",
+    testTable: "[id='funcForm:testList'], [id$='testList']",
+    testTableRow: "[id='funcForm:testList_data'] tr[data-ri], [id$='testList_data'] tr[data-ri]",
+    testStateTable: "[id$='testStateList']",
+    testStateTableRow: "[id$='testStateList_data'] tr[data-ri]",
+    enqHeaderGrid: ".enqHeaderGrid",
+    courseTopArea: ".cpTopArea .cpTgtName",
+    cpLeftContent: "#funcLeftContent",
+    cpYobiArea: "#funcLeftContent .yobiContArea",
+    cpOpenShutArea: "#funcLeftContent .openshutArea",
+    topMenuContainer: "#mainMenu",
+    topMenuRoot: "#menu",
+    topMenuMenubar: "#menu .ui-menubar",
+    topMenuBar: "#menu .ui-menubar > .ui-menu-list",
+    topMenuParentItem: "#menu .ui-menubar > .ui-menu-list > li",
+    topMenuChildList: "#menu .ui-menu-child td > ul.ui-menu-list",
+    topMenuItemLink: "#menu .ui-menu-child a.ui-menuitem-link",
+    officialThemeTab: "[id='funcForm:tabArea:themeTab'], [id$=':themeTab']"
+  };
+
+  namespace.selectors = {
+    isLikelyUnipaPage,
+    getPageTitle,
+    DOM
+  };
+
+  globalThis.UnipaExt = namespace;
+})();

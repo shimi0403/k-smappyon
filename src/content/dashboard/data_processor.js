@@ -1,0 +1,465 @@
+(function () {
+  const namespace = globalThis.UnipaExt || {};
+
+  const SUBMITTED_STATUS_RE = /提出済|提出終了|提出完了|確認済|採点済/;
+  const COMPLETED_STATUS_RE = /提出済|提出終了|提出完了|確認済|採点済|回答済/;
+
+  function isSubmittedAssignmentStatus(statusText, node = null) {
+    if (node?.classList?.contains?.("signEndSubmit") || node?.querySelector?.(".signEndSubmit")) {
+      return true;
+    }
+    return SUBMITTED_STATUS_RE.test(String(statusText || ""));
+  }
+
+  // 一覧行と課題詳細ページは取得元が違い、タイトル・科目名・提出期限の文字列が微妙にずれる。
+  // 【…】等の装飾と空白を除いた中身で比較し、科目名は NFKC 正規化のうえ含まれ合い (部分一致) で救済する。
+  function normalizeTitleText(value) {
+    return String(value || "")
+      .normalize("NFKC")
+      .replace(/【[^】]*】/g, "")
+      .replace(/\([^)]*\)|（[^）]*）/g, "")
+      .replace(/[\s\u3000]+/g, "")
+      .toLowerCase();
+  }
+
+  function courseSharesWithin(parent, child) {
+    const a = normalizeRawText(parent);
+    const b = normalizeRawText(child);
+    if (!a || !b) return true;
+    if (a === b) return true;
+    const short = a.length <= b.length ? a : b;
+    const long = a.length <= b.length ? b : a;
+    return long.length >= 4 ? long.includes(short) : a === b;
+  }
+
+  // 空白と大小だけを無視した素の題名。装飾を削ると別タスクが同一化する場合の同一判定に使う。
+  function normalizeRawText(value) {
+    return namespace.utils?.normalizeKey
+      ? namespace.utils.normalizeKey(value)
+      : String(value || "").normalize("NFKC").replace(/[\s\u3000]+/g, "").toLowerCase();
+  }
+
+  // 日付・時刻表記を除いた回次/番号列を抽出する。
+  // 【第1回】リアクションペーパー vs 【第2回】リアクションペーパー のような長題名の別回タスク誤統合を防ぐ。
+  function extractSequenceNumbers(value) {
+    const cleaned = String(value || "")
+      .normalize("NFKC")
+      .replace(/\d{4}[\/-年]\d{1,2}[\/-月]\d{1,2}日?/g, " ")
+      .replace(/\d{1,2}[\/月]\d{1,2}日?/g, " ")
+      .replace(/\d{1,2}:\d{2}/g, " ");
+    const tokens = [];
+    const re = /\d+|[①-⑳]/g;
+    let m;
+    while ((m = re.exec(cleaned))) {
+      const code = m[0].charCodeAt(0);
+      tokens.push(code >= 0x2460 && code <= 0x2473 ? String(code - 0x245f) : String(Number(m[0])));
+    }
+    return tokens;
+  }
+
+  function hasConflictingSequence(leftTitle, rightTitle) {
+    const left = extractSequenceNumbers(leftTitle);
+    const right = extractSequenceNumbers(rightTitle);
+    if (!left.length || !right.length) return false;
+    return left.join(",") !== right.join(",");
+  }
+
+  function isTitlePayloadMatch(itemTitle, cacheTitle) {
+    const item = normalizeTitleText(itemTitle);
+    const cache = normalizeTitleText(cacheTitle);
+    if (!item || !cache) return false;
+    if (hasConflictingSequence(itemTitle, cacheTitle)) return false;
+    if (item === cache) {
+      // 装飾除去後が6文字未満の短題名 (「【第1回】レポート」→「レポート」) は、
+      // 素の題名も同じときだけ同一とみなす。番号・回が違う別タスクを飲み込まない。
+      if (item.length >= 6) return true;
+      return normalizeRawText(itemTitle) === normalizeRawText(cacheTitle);
+    }
+    // 部分一致は6文字未満にしない。短い題名(「課題3」等)は別課題のcacheに飲み込まれる。
+    if (item.length < 6 || cache.length < 6) return false;
+    return item.includes(cache) || cache.includes(item);
+  }
+
+  function cacheMatches(item, cacheItem) {
+    if (!item || !cacheItem) return false;
+    if (item.id && cacheItem.id && item.id === cacheItem.id) return true;
+    return isTitlePayloadMatch(item.title, cacheItem.title)
+      && courseSharesWithin(item.lessonName, cacheItem.lessonName);
+  }
+
+  function isExpired(item, now = Date.now()) {
+    const due = namespace.dateUtils.extractDueDate(item?.date || item?.dueAt || "");
+    return Boolean(due && due.getTime() < now);
+  }
+
+  function isPreOpenTask(item, now = Date.now()) {
+    if (!item) return false;
+    if (item.status === "upcoming") return true;
+    const statusText = String(item.statusText || "");
+    const textPreOpen = /受付開始前|受付前|提出開始前|提出期間前|公開前|開始前/.test(statusText);
+    const startAt = item.startDate ? namespace.dateUtils?.extractDueDate?.(item.startDate) : null;
+    if (startAt) {
+      return now < startAt.getTime();
+    }
+    return textPreOpen;
+  }
+
+  function isSubmitted(item, submittedCache, cacheValues = null) {
+    if (!item || !submittedCache) return false;
+    if (item.id && submittedCache[item.id]) return true;
+    const list = cacheValues || Object.values(submittedCache);
+    return list.some((cacheItem) => cacheMatches(item, cacheItem));
+  }
+
+  function isIncomplete(item, submittedCache, now = Date.now(), cacheValues = null) {
+    return Boolean(item?.title) && !isSubmitted(item, submittedCache, cacheValues) && !isExpired(item, now);
+  }
+
+  function deduplicateAndSort(rawItems, submittedCache) {
+    const byId = new Map();
+    const now = Date.now();
+    const cacheValues = Object.values(submittedCache || {});
+    (rawItems || []).forEach((item) => {
+      if (!isIncomplete(item, submittedCache, now, cacheValues)) return;
+      const key = item.id || namespace.scanner.makeId(item.type, item.title, item.lessonName, item.date);
+      byId.set(key, { ...item, id: key, status: item.status || "unsubmitted" });
+    });
+    return namespace.dateUtils.sortDeadlinesByDate(Array.from(byId.values()));
+  }
+
+  function cleanExpiredCache(submittedCache, cleanupDays = 7) {
+    const next = { ...(submittedCache || {}) };
+    const days = Math.max(0, Number(cleanupDays) || 0);
+    if (days === 0) return { submittedCache: next, cacheModified: false };
+    const now = Date.now();
+    let cacheModified = false;
+
+    Object.keys(next).forEach((key) => {
+      const due = namespace.dateUtils.extractDueDate(next[key]?.date || "");
+      if (due && now > due.getTime() + days * 86400000) {
+        delete next[key];
+        cacheModified = true;
+      }
+    });
+    return { submittedCache: next, cacheModified };
+  }
+
+  function makeHiddenKey(item) {
+    if (!item?.title) return "";
+    const rawType = String(item.type || "");
+    const group = /アンケ/.test(rawType) ? "enq" : /課題|テスト/.test(rawType) ? "task" : "notice";
+    const title = normalizeRawText(item.title);
+    const scope = normalizeRawText(item.lessonName || item.from || "");
+    return `hid:${group}:${title}|${scope}`;
+  }
+
+  function isHiddenItem(item, hiddenItems) {
+    if (!item || !hiddenItems || typeof hiddenItems !== "object") return false;
+    if (item.id && hiddenItems[item.id]) return true;
+    const key = makeHiddenKey(item);
+    return Boolean(key && hiddenItems[key]);
+  }
+
+  // 公式一覧・巡回結果のどれにも存在しなくなった古い非表示項目を自動整理する。
+  // 未取得/未巡回の種別 (portalScanned=false, questionnaireFetched=false 等) や
+  // 非表示直後 (15分以内)・省略表示中 (もっと見る有り)・日表示のみの授業掲示は誤消去防止のため保護する。
+  const HIDDEN_PRUNE_GRACE_MS = 15 * 60 * 1000;
+
+  function pruneStaleHiddenItems(hiddenItems, context = {}) {
+    if (!hiddenItems || typeof hiddenItems !== "object") {
+      return { hiddenItems: {}, removedCount: 0, modified: false };
+    }
+    const entries = Object.entries(hiddenItems);
+    if (!entries.length) return { hiddenItems: {}, removedCount: 0, modified: false };
+
+    const now = Number.isFinite(Number(context.now)) ? Number(context.now) : Date.now();
+    const portalScanned = Boolean(context.portalScanned);
+    const portalHasMore = Boolean(context.portalHasMore);
+    const deadlinesScanned = context.deadlinesScanned !== undefined ? Boolean(context.deadlinesScanned) : portalScanned;
+    const portalRows = Array.isArray(context.portalRows) ? context.portalRows : [];
+    const lessonKeijiRows = Array.isArray(context.lessonKeijiRows) ? context.lessonKeijiRows : [];
+    const lessonKeijiScanned = Boolean(context.lessonKeijiScanned);
+    const allDayRows = Array.isArray(context.allDayRows) ? context.allDayRows : [];
+    const allDayDate = String(context.allDayDate || "").trim();
+    const allDayScanned = Boolean(context.allDayScanned);
+    const deadlines = Array.isArray(context.deadlines) ? context.deadlines : [];
+    const questionnaires = Array.isArray(context.questionnaires) ? context.questionnaires : [];
+    const tests = Array.isArray(context.tests) ? context.tests : [];
+    const questionnaireFetched = Boolean(context.questionnaireFetched);
+    const testFetched = Boolean(context.testFetched);
+    const courseMap = context.courseMap && typeof context.courseMap === "object" ? context.courseMap : {};
+
+    const resolveScoped = (item) => {
+      if (!item || item.lessonName) return item;
+      const mapped = courseMap[item.id] || (!item.studentTargeted && item.category ? item.category : "");
+      return mapped ? { ...item, lessonName: mapped } : item;
+    };
+
+    const matchesAny = (list, key, entry) => {
+      const normalizedKey = makeHiddenKey(entry);
+      const single = normalizedKey && normalizedKey !== key ? { [key]: entry, [normalizedKey]: entry } : { [key]: entry };
+      return list.some((item) => {
+        if (!item) return false;
+        if (isHiddenItem(item, single)) return true;
+        const scoped = resolveScoped(item);
+        return scoped !== item && isHiddenItem(scoped, single);
+      });
+    };
+
+    const next = {};
+    let removedCount = 0;
+    entries.forEach(([key, entry]) => {
+      if (!entry || !entry.title) {
+        removedCount += 1;
+        return;
+      }
+      const hiddenAtMs = entry.hiddenAt ? Date.parse(entry.hiddenAt) : NaN;
+      if (Number.isFinite(hiddenAtMs) && now - hiddenAtMs >= 0 && now - hiddenAtMs < HIDDEN_PRUNE_GRACE_MS) {
+        next[key] = entry;
+        return;
+      }
+      const rawType = String(entry.type || "");
+      const source = String(entry.source || "");
+      let keep = true;
+      if (/アンケ/.test(rawType)) {
+        if (questionnaireFetched) {
+          keep = matchesAny(questionnaires, key, entry) || matchesAny(portalRows, key, entry) || matchesAny(lessonKeijiRows, key, entry);
+        }
+      } else if (/テスト/.test(rawType)) {
+        if (testFetched) {
+          keep = matchesAny(tests, key, entry) || matchesAny(portalRows, key, entry) || matchesAny(lessonKeijiRows, key, entry);
+        }
+      } else if (/課題/.test(rawType)) {
+        if (deadlinesScanned) {
+          keep = matchesAny(deadlines, key, entry) || matchesAny(portalRows, key, entry) || matchesAny(lessonKeijiRows, key, entry);
+        }
+      } else if (/終日/.test(rawType) || source === "allday") {
+        const entryDate = String(entry.date || "").trim();
+        if (allDayScanned && allDayRows.length > 0 && allDayDate && (!entryDate || entryDate === allDayDate)) {
+          keep = matchesAny(allDayRows, key, entry);
+        } else if (entryDate) {
+          const parsed = namespace.dateUtils?.extractDueDate?.(entryDate);
+          if (parsed && parsed.getTime() < now - 2 * 24 * 60 * 60 * 1000) keep = false;
+        }
+      } else if (source === "lesson-keiji") {
+        if (lessonKeijiScanned) {
+          keep = matchesAny(lessonKeijiRows, key, entry) || matchesAny(portalRows, key, entry);
+        }
+      } else if (portalScanned && !portalHasMore) {
+        keep = matchesAny(portalRows, key, entry) || matchesAny(lessonKeijiRows, key, entry);
+      }
+
+      if (keep) next[key] = entry;
+      else removedCount += 1;
+    });
+
+    return { hiddenItems: next, removedCount, modified: removedCount > 0 };
+  }
+
+  function isCompletedItem(item, submittedCache, questionnaires) {
+    if (!item?.title) return false;
+    const statusLabel = String(item.statusText || item.status || "");
+    if (/^(?:submitted|answered)$/.test(statusLabel) || COMPLETED_STATUS_RE.test(statusLabel)) {
+      return true;
+    }
+    if (isSubmitted(item, submittedCache)) return true;
+    if (Array.isArray(questionnaires) && questionnaires.length) {
+      return questionnaires.some(
+        (entry) =>
+          entry?.status === "answered" &&
+          isTitlePayloadMatch(item.title, entry.title) &&
+          courseSharesWithin(item.lessonName || item.from, entry.lessonName || "")
+      );
+    }
+    return false;
+  }
+
+  const GENERIC_ENQ_LABELS = /^(?:授業利用アンケート|学生向けアンケート|アンケート|授業評価)$/;
+
+  function isGenericEnqLabel(value) {
+    if (namespace.utils?.isGenericCourseLabel) return namespace.utils.isGenericCourseLabel(value);
+    const norm = normalizeRawText(value);
+    return !norm || GENERIC_ENQ_LABELS.test(norm);
+  }
+
+  function resolveEnqCourse(entry, courseMap) {
+    if (namespace.utils?.resolveCourseLabel) {
+      return namespace.utils.resolveCourseLabel(
+        entry?.studentTargeted ? "" : entry?.lessonName,
+        courseMap?.[entry?.id]
+      );
+    }
+    const direct = String(entry?.lessonName || "").trim();
+    if (direct && !isGenericEnqLabel(direct)) return direct;
+    const mapped = String(courseMap?.[entry?.id] || "").trim();
+    if (mapped && !isGenericEnqLabel(mapped)) return mapped;
+    return "";
+  }
+
+  function enqDatesCompatible(leftDate, rightDate) {
+    const a = String(leftDate || "").trim();
+    const b = String(rightDate || "").trim();
+    if (!a || !b) return true;
+    const norm = namespace.utils?.normalizeTestDate
+      || ((s) => s.replace(/（[^）]*）|\([^)]*\)|あと\d+[日時間分秒]+/g, "").replace(/[\s\u3000]+/g, ""));
+    if (norm(a) === norm(b)) return true;
+    const da = namespace.dateUtils?.extractDueDate?.(a)?.getTime?.();
+    const db = namespace.dateUtils?.extractDueDate?.(b)?.getTime?.();
+    if (Number.isFinite(da) && Number.isFinite(db)) return Math.abs(da - db) <= 60000;
+    return false;
+  }
+
+  function isProfileSource(entry) {
+    return entry?.sourceRoute === "profile" || entry?.source === "profile";
+  }
+
+  function hasValidEnqCourse(value) {
+    return Boolean(String(value || "").trim() && !isGenericEnqLabel(value));
+  }
+
+  function mergeEnqPair(primary, secondary) {
+    if (!secondary) return primary;
+    const next = { ...primary };
+    if (secondary.status === "answered" && primary.status !== "answered") {
+      next.status = "answered";
+      next.statusText = secondary.statusText || "回答済";
+    } else if ((!next.status || next.status === "unknown") && secondary.status && secondary.status !== "unknown") {
+      next.status = secondary.status;
+      if (secondary.statusText) next.statusText = secondary.statusText;
+    }
+    if ((!Array.isArray(next.questions) || !next.questions.length) && Array.isArray(secondary.questions) && secondary.questions.length) {
+      next.questions = secondary.questions;
+      next.questionsScannedAt = secondary.questionsScannedAt;
+    }
+    if (!hasValidEnqCourse(next.lessonName) && hasValidEnqCourse(secondary.lessonName)) {
+      next.lessonName = secondary.lessonName;
+    }
+    if (isProfileSource(secondary) && !isProfileSource(primary)) {
+      next.sourceRoute = "profile";
+      next.source = "profile";
+      if (hasValidEnqCourse(secondary.lessonName)) next.lessonName = secondary.lessonName;
+    }
+    if (!next.date && secondary.date) next.date = secondary.date;
+    if (!next.category && secondary.category) next.category = secondary.category;
+    return next;
+  }
+
+  // 科目特定前のアンケートキャッシュが特定後のものと共存・重複している場合、必ず特定前を削除する。
+  function deduplicateQuestionnaires(rawEntries, courseMap = {}) {
+    const list = Array.isArray(rawEntries) ? rawEntries.filter((e) => e && e.title) : [];
+    if (list.length <= 1) return list.slice();
+
+    const metaList = list.map((item, idx) => {
+      const course = resolveEnqCourse(item, courseMap);
+      return {
+        item,
+        idx,
+        normTitle: normalizeRawText(item.title),
+        course,
+        normCourse: normalizeRawText(course),
+        hasCourse: Boolean(course),
+        student: Boolean(item.studentTargeted)
+      };
+    });
+
+    const scopedByTitle = new Map();
+    metaList.forEach((m) => {
+      if (!m.hasCourse) return;
+      const arr = scopedByTitle.get(m.normTitle) || [];
+      arr.push(m);
+      scopedByTitle.set(m.normTitle, arr);
+    });
+
+    const mergedTargets = new Map();
+    const filtered = [];
+    metaList.forEach((m) => {
+      if (!m.hasCourse && !m.student) {
+        const scopedList = scopedByTitle.get(m.normTitle) || [];
+        const compat = scopedList.find((s) => isProfileSource(s.item) && enqDatesCompatible(m.item.date, s.item.date))
+          || scopedList.find((s) => enqDatesCompatible(m.item.date, s.item.date));
+        if (compat) {
+          // 特定前の状態を特定後へ引き継ぎ、特定前自体は削除する。
+          mergedTargets.set(compat.idx, mergeEnqPair(mergedTargets.get(compat.idx) || compat.item, m.item));
+          return;
+        }
+      }
+      filtered.push(m);
+    });
+
+    // 同一 (題名 + 特定後科目名 + 日時) の二重IDも1本化する。クラスプロファイル収集を優先表示する。
+    const scoreOf = (m) => (m.item.status === "answered" ? 1000 : m.item.status === "in_progress" ? 500 : 0)
+      + (isProfileSource(m.item) ? 200 : 0)
+      + (hasValidEnqCourse(m.item.lessonName) ? 20 : 0)
+      + (m.hasCourse ? 10 : 0)
+      + (Array.isArray(m.item.questions) && m.item.questions.length ? 5 : 0);
+
+    const byGroup = new Map();
+    filtered.forEach((m) => {
+      const currentItem = mergedTargets.get(m.idx) || m.item;
+      const key = `${m.normTitle}\u0000${m.student ? "1" : "0"}`;
+      const bucket = byGroup.get(key) || [];
+      const existing = bucket.find((b) => {
+        if (!enqDatesCompatible(b.item.date, currentItem.date)) return false;
+        if (m.student || b.student) return true;
+        if (!b.hasCourse && !m.hasCourse) return true;
+        if (b.hasCourse && m.hasCourse) return courseSharesWithin(b.course, m.course);
+        return false;
+      });
+      if (!existing) {
+        bucket.push({ ...m, item: currentItem });
+        byGroup.set(key, bucket);
+      } else {
+        const candidate = { ...m, item: currentItem };
+        const keepNew = scoreOf(candidate) > scoreOf(existing);
+        existing.item = keepNew ? mergeEnqPair(currentItem, existing.item) : mergeEnqPair(existing.item, currentItem);
+        if (keepNew) {
+          existing.course = candidate.course;
+          existing.normCourse = candidate.normCourse;
+          existing.hasCourse = candidate.hasCourse;
+        }
+      }
+    });
+
+    const out = [];
+    byGroup.forEach((bucket) => bucket.forEach((b) => out.push(b.item)));
+    return out;
+  }
+
+  // ポータル行・一覧行からタイトル・宛先を除いたステータス周辺のテキストのみを取り出す。
+  // タイトルに「提出済み」「回答済み」等の語が含まれても完了誤判定しないための共通抽出。
+  function extractStatusText(row) {
+    if (!row) return "";
+    const explicit = Array.from(row.querySelectorAll?.(".sign, .ans, dd.stateIcon, .status") || [])
+      .map((node) => node.textContent || "")
+      .join(" ")
+      .replace(/[\s\u3000]+/g, " ")
+      .trim();
+    if (explicit) return explicit;
+    const collect = (node) => {
+      if (!node) return [];
+      if (node.nodeType === 3) return [String(node.textContent || "")];
+      if (node.matches?.(".textTitle, .textFrom, .unipa-trash-btn, [data-unipa-extension='trash-btn']")) return [];
+      const list = node.childNodes?.length ? Array.from(node.childNodes) : Array.from(node.children || []);
+      if (!list.length) return [String(node.textContent || "")];
+      return list.flatMap(collect);
+    };
+    return collect(row).join(" ").replace(/[\s\u3000]+/g, " ").trim();
+  }
+
+  namespace.dataProcessor = {
+    deduplicateAndSort,
+    cleanExpiredCache,
+    isExpired,
+    isPreOpenTask,
+    isSubmitted,
+    isSubmittedAssignmentStatus,
+    cacheMatches,
+    makeHiddenKey,
+    isHiddenItem,
+    pruneStaleHiddenItems,
+    isCompletedItem,
+    deduplicateQuestionnaires,
+    extractStatusText
+  };
+  globalThis.UnipaExt = namespace;
+})();
