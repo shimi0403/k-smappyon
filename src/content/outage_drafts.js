@@ -290,9 +290,11 @@
 
   function isVisibleNode(node) {
     if (!node || node.nodeType !== 1) return false;
-    if (node.hidden || node.getAttribute?.("aria-hidden") === "true") return false;
-    if (node.style?.display === "none" || node.style?.visibility === "hidden") return false;
-    if (node.classList?.contains?.("ui-hidden-container") || node.classList?.contains?.("ui-helper-hidden")) return false;
+    if (namespace.utils?.isElementHidden ? namespace.utils.isElementHidden(node) : (
+      node.hidden || node.getAttribute?.("aria-hidden") === "true" ||
+      node.style?.display === "none" || node.style?.visibility === "hidden" ||
+      node.classList?.contains?.("ui-hidden-container") || node.classList?.contains?.("ui-helper-hidden")
+    )) return false;
     let isFixed = false;
     try {
       if (typeof getComputedStyle === "function") {

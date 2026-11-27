@@ -80,9 +80,31 @@
     return item.includes(cache) || cache.includes(item);
   }
 
+  function datesCompatibleForMatch(leftDate, rightDate, toleranceMs = 12 * 3600000) {
+    const a = String(leftDate || "").trim();
+    const b = String(rightDate || "").trim();
+    if (!a || !b) return true;
+    const norm = namespace.utils?.normalizeTestDate
+      || ((s) => s.replace(/（[^）]*）|\([^)]*\)|あと\d+[日時間分秒]+/g, "").replace(/[\s\u3000]+/g, ""));
+    if (norm(a) === norm(b)) return true;
+    const da = namespace.dateUtils?.extractDueDate?.(a);
+    const db = namespace.dateUtils?.extractDueDate?.(b);
+    if (da && db) {
+      if (da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate()) return true;
+      return Math.abs(da.getTime() - db.getTime()) <= toleranceMs;
+    }
+    const ymdA = a.match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+    const ymdB = b.match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+    if (ymdA && ymdB) {
+      return Number(ymdA[1]) === Number(ymdB[1]) && Number(ymdA[2]) === Number(ymdB[2]) && Number(ymdA[3]) === Number(ymdB[3]);
+    }
+    return true;
+  }
+
   function cacheMatches(item, cacheItem) {
     if (!item || !cacheItem) return false;
     if (item.id && cacheItem.id && item.id === cacheItem.id) return true;
+    if (!datesCompatibleForMatch(item.date, cacheItem.date)) return false;
     return isTitlePayloadMatch(item.title, cacheItem.title)
       && courseSharesWithin(item.lessonName, cacheItem.lessonName);
   }
@@ -267,6 +289,8 @@
       return questionnaires.some(
         (entry) =>
           entry?.status === "answered" &&
+          !(item.id && entry.id && item.id === entry.id) &&
+          datesCompatibleForMatch(item.date, entry.date) &&
           isTitlePayloadMatch(item.title, entry.title) &&
           courseSharesWithin(item.lessonName || item.from, entry.lessonName || "")
       );

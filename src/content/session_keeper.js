@@ -42,23 +42,18 @@
   }
 
   function containsConflictError() {
+    if (namespace.utils?.hasConflictErrorInDocument) return namespace.utils.hasConflictErrorInDocument(document);
     const errEl = document.getElementById("errForm");
     const hasNav = Boolean(document.getElementById("menuForm") || document.getElementById("mainMenu") || document.getElementById("portalSupport") || document.getElementById("funcContent"));
-    const scopeText = errEl
-      ? String(errEl.innerText || "")
-      : (!hasNav ? String(document.body?.innerText || "") : "");
-    const text = scopeText.replace(/[\s　]+/g, " ");
-    return /別の画面で操作|他の画面で操作|別画面で操作/.test(text);
+    const scopeText = errEl ? String(errEl.innerText || "") : (!hasNav ? String(document.body?.innerText || "") : "");
+    return /別の画面で操作|他の画面で操作|別画面で操作/.test(scopeText);
   }
 
   function hasVisibleDialog() {
     return Array.from(document.querySelectorAll(".ui-dialog, [role='dialog'], .ui-blockui, .ui-widget-overlay")).some((dialog) => {
+      if (namespace.utils?.isElementHidden) return !namespace.utils.isElementHidden(dialog);
       const style = getComputedStyle(dialog);
-      return !dialog.hidden
-        && dialog.getAttribute("aria-hidden") !== "true"
-        && !dialog.classList.contains("ui-helper-hidden")
-        && style.display !== "none"
-        && style.visibility !== "hidden";
+      return !dialog.hidden && dialog.getAttribute("aria-hidden") !== "true" && style.display !== "none" && style.visibility !== "hidden";
     });
   }
 

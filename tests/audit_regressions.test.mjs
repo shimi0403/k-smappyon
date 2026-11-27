@@ -95,4 +95,108 @@ test("監査回帰ガード: 未定義関数呼び出し・style_sanitizer・旧
 
   const swJs = readSrc("src", "background", "service_worker.js");
   assert.ok(swJs.includes("settings?.extensionEnabled === false || settings?.closeStaleLoginTabsEnabled !== true"), "closeStaleLoginTabs が extensionEnabled=false 時に発火しないこと");
+  assert.equal(welcomeHtml.includes("<li>"), false, "welcome.html に welcome.js と重複する静的 <li> が残っていないこと");
+  assert.equal(readSrc("src", "content", "css", "theme.css").includes(".unipa-metric"), false, "未使用の .unipa-metric が残っていないこと");
+  assert.equal(readSrc("src", "content", "css", "app.css").includes("#unipa-syllabus-refine-count"), false, "未使用の #unipa-syllabus-refine-count が残っていないこと");
+});
+
+test("アンケート回帰: 本番兄弟.ui-panel構造から区分・学生向けを抽出し、別期限の過去回答済みで今週の未回答を消さない", () => {
+  globalThis.UnipaExt = {};
+  new Function(readSrc("src", "shared", "constants.js"))();
+  new Function(readSrc("src", "shared", "utils.js"))();
+  new Function(readSrc("src", "shared", "storage.js"))();
+  new Function(readSrc("src", "content", "dashboard", "date_utils.js"))();
+  new Function(readSrc("src", "content", "dashboard", "data_processor.js"))();
+  const { cacheMatches, isCompletedItem } = globalThis.UnipaExt.dataProcessor;
+  const { isElementHidden, hasConflictErrorInDocument } = globalThis.UnipaExt.utils;
+
+  // 先週(10/07)回答済みと同タイトルでも今週(10/14)未回答を完了誤判定しない
+  const thisWeek = {
+    id: "questionnaire:week2",
+    type: "アンケート",
+    title: "講義内で課題を確認してください。",
+    lessonName: "",
+    date: "2026/10/14(水) 11:00（あと5日）",
+    status: "unanswered"
+  };
+  const lastWeekAnswered = {
+    id: "questionnaire:week1",
+    type: "アンケート",
+    title: "講義内で課題を確認してください。",
+    lessonName: "国際政治B",
+    date: "2026/10/07(水) 11:00",
+    status: "answered"
+  };
+  assert.equal(cacheMatches(thisWeek, lastWeekAnswered), false, "別期限の過去回答済みキャッシュと誤一致しないこと");
+  assert.equal(
+    isCompletedItem(thisWeek, { [lastWeekAnswered.id]: lastWeekAnswered }, [thisWeek, lastWeekAnswered]),
+    false,
+    "過去回の回答済みアンケートで今週の未回答を完了誤判定しないこと"
+  );
+
+  // 同一期限の回答済みとは一致する
+  const sameWeekAnswered = { ...lastWeekAnswered, id: "questionnaire:same", date: "2026/10/14(水) 11:00" };
+  assert.equal(cacheMatches(thisWeek, sameWeekAnswered), true, "同一期限なら一致すること");
+
+  // 共通ヘルパー (isElementHidden / hasConflictErrorInDocument)
+  assert.equal(isElementHidden({ hidden: false, getAttribute: (k) => (k === "aria-hidden" ? "true" : "") }), true);
+  assert.equal(isElementHidden({ hidden: false, style: { display: "none" } }), true);
+  assert.equal(hasConflictErrorInDocument({
+    title: "Error Page",
+    getElementById: (id) => (id === "errForm" ? { innerText: "別の画面で操作されたため処理を継続できません。" } : null),
+    body: { innerText: "" }
+  }), true);
+  assert.equal(hasConflictErrorInDocument({
+    title: "K-SMAPYⅡ",
+    getElementById: (id) => (id === "portalSupport" ? {} : null),
+    body: { innerText: "別の画面で操作に関するお知らせ" }
+  }), false);
+
+  // scanner.scanQuestionnaireListPage: 本番と同じ「兄弟 .ui-panel + table.enqHeaderGrid」構造
+  const makePanel = (titleText) => ({
+    classList: { contains: (c) => c === "ui-panel" },
+    querySelector: (sel) => (sel.includes(".ui-panel-title") ? { textContent: titleText } : null),
+    previousElementSibling: null
+  });
+  const classPanel = makePanel("授業利用");
+  const script1 = { tagName: "SCRIPT", classList: { contains: () => false }, querySelector: () => null, previousElementSibling: classPanel };
+  const grid1 = {
+    closest: () => null,
+    previousElementSibling: script1,
+    querySelector: (sel) => {
+      if (sel.includes(".enqName")) return { textContent: "第2回リアクションペーパー" };
+      if (sel.includes(".kigen")) return { textContent: "期限：2026/10/14(水) 11:00" };
+      if (sel.includes(".sign")) return { textContent: "未回答", classList: { contains: (c) => c === "signStillAns" } };
+      return null;
+    }
+  };
+  const studentPanel = makePanel("学生向けアンケート");
+  studentPanel.previousElementSibling = grid1;
+  const grid2 = {
+    closest: () => null,
+    previousElementSibling: studentPanel,
+    querySelector: (sel) => {
+      if (sel.includes(".enqName")) return { textContent: "学内アンケート" };
+      if (sel.includes(".kigen")) return { textContent: "期限：2035/12/31(月) 23:59" };
+      if (sel.includes(".sign")) return { textContent: "回答中", classList: { contains: (c) => c === "signInAns" } };
+      return null;
+    }
+  };
+  const prevDoc = globalThis.document;
+  try {
+    globalThis.document = {
+      documentElement: { dataset: { unipaPage: "questionnaires" } },
+      querySelectorAll: (sel) => (sel.includes("enqHeaderGrid") ? [grid1, grid2] : []),
+      querySelector: () => null
+    };
+    new Function(readSrc("src", "content", "dashboard", "scanner.js"))();
+    const scanned = globalThis.UnipaExt.scanner.scanQuestionnaireListPage();
+    assert.equal(scanned.length, 2);
+    assert.equal(scanned[0].category, "授業利用");
+    assert.equal(scanned[0].studentTargeted, false);
+    assert.equal(scanned[1].category, "学生向けアンケート");
+    assert.equal(scanned[1].studentTargeted, true);
+  } finally {
+    globalThis.document = prevDoc;
+  }
 });

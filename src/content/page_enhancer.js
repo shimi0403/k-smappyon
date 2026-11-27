@@ -1897,12 +1897,6 @@
     }
   }
 
-  // 自身の挿入による再適用連鎖を抑止する
-  function isExtensionNode(node) {
-    const element = node?.nodeType === 1 ? node : node?.parentElement;
-    return Boolean(element?.closest?.("[data-unipa-extension], [data-unipa-cp-part], #unipa-update-wizard, #unipa-material-download, #unipa-material-group-dialog"));
-  }
-
   function restoreClassProfileCourseRows() {
     document.querySelectorAll(".unipa-cp-vod-pill").forEach((pill) => {
       const raw = pill.querySelector(".unipa-sr-only")?.textContent || "";
@@ -1933,17 +1927,7 @@
   }
 
   function mutationsEveryExtension(mutations) {
-    if (namespace.utils?.isExtensionMutationOnly) {
-      return namespace.utils.isExtensionMutationOnly(mutations, { ignoreHoverFocus: true });
-    }
-    return (mutations || []).every((mutation) => {
-      if (isExtensionNode(mutation.target)) return true;
-      if (mutation.type === "childList") {
-        const nodes = [...(mutation.addedNodes || []), ...(mutation.removedNodes || [])];
-        return !nodes.length || nodes.every((node) => node.nodeType !== 1 || isExtensionNode(node));
-      }
-      return false;
-    });
+    return Boolean(namespace.utils?.isExtensionMutationOnly?.(mutations, { ignoreHoverFocus: true }));
   }
 
   function applySettings(settings) {
@@ -1954,69 +1938,58 @@
     start(currentSettings);
   }
 
-  function restoreOriginalUi() {
+  function cleanupSharedEnhancements() {
     clearTimeout(timer);
     timer = null;
     clearShortcutPrefix();
     observer?.disconnect();
+    observer = null;
+    restoreClassProfileCourseRows();
+    restoreClassProfileWebLearning();
+    restoreTopMenuEnhancement();
+    restoreLessonButtonIcons();
+    clearCourseFlags();
+    document.querySelectorAll(".unipa-cp-current-course, .is-navigating, .unipa-cp-prev-target")
+      .forEach((el) => el.classList.remove("unipa-cp-current-course", "is-navigating", "unipa-cp-prev-target"));
+    const html = document.documentElement;
+    if (html) {
+      html.style.removeProperty("--unipa-cp-sidebar-font-size");
+      delete html.dataset.unipaCpSidebarFontSize;
+      namespace.themeUtils?.applyLessonBoxAttributes?.(html, null, { active: false });
+    }
+  }
 
+  function restoreOriginalUi() {
+    cleanupSharedEnhancements();
     document.querySelectorAll(`.${HIDDEN_CLASS}`).forEach((element) => {
       element.classList.remove(HIDDEN_CLASS);
       delete element.dataset.unipaHiddenReason;
     });
-    restoreClassProfileCourseRows();
-    restoreClassProfileWebLearning();
-    restoreTopMenuEnhancement();
     document.querySelectorAll("[data-unipa-extension]").forEach((element) => element.remove());
     document.querySelectorAll(".unipa-dialog-close, .unipa-choice-control")
       .forEach((element) => element.classList.remove("unipa-dialog-close", "unipa-choice-control"));
     document.querySelectorAll(".unipa-portal-main-flattened, .unipa-weblearning-grid")
       .forEach((element) => element.classList.remove("unipa-portal-main-flattened", "unipa-weblearning-grid"));
     document.querySelectorAll("[data-unipa-busy-at]").forEach((element) => delete element.dataset.unipaBusyAt);
-    restoreLessonButtonIcons();
-
-    const html = document.documentElement;
-    [
-      "unipa-top-menu-hidden",
-      "unipa-header-actions-hidden", "unipa-function-header-hidden"
-    ].forEach((name) => html.classList.remove(name));
-    html.style.removeProperty("--unipa-cp-sidebar-font-size");
-    delete html.dataset.unipaCpSidebarFontSize;
     document.getElementById("unipa-material-group-dialog")?.remove();
-    document.querySelectorAll(".unipa-cp-current-course, .is-navigating, .unipa-cp-prev-target")
-      .forEach((el) => el.classList.remove("unipa-cp-current-course", "is-navigating", "unipa-cp-prev-target"));
-    clearCourseFlags();
-    namespace.themeUtils?.applyLessonBoxAttributes?.(html, null, { active: false });
+    const html = document.documentElement;
+    if (html) {
+      ["unipa-top-menu-hidden", "unipa-header-actions-hidden", "unipa-function-header-hidden"]
+        .forEach((name) => html.classList.remove(name));
+    }
   }
 
   function stop() {
     currentSettings = { extensionEnabled: false };
-    clearTimeout(timer);
-    timer = null;
     namespace.loginSessionHelper?.stop?.();
     namespace.materialBulkDl?.stop?.();
     namespace.officialThemePanel?.stop?.();
     namespace.headerLogo?.restoreAll?.();
     clearForeignCourseColors();
-    clearCourseFlags();
     clearLessonWeekdayHeaders();
-    restoreClassProfileCourseRows();
-    restoreClassProfileWebLearning();
-    restoreTopMenuEnhancement();
     restoreHiddenByReason("cp-empty-weekday");
-    restoreLessonButtonIcons();
     document.querySelectorAll("[data-unipa-extension='portal-nav-shortcut']").forEach((el) => el.remove());
-    document.querySelectorAll(".unipa-cp-current-course, .is-navigating, .unipa-cp-prev-target")
-      .forEach((el) => el.classList.remove("unipa-cp-current-course", "is-navigating", "unipa-cp-prev-target"));
-    const rootEl = document.documentElement;
-    if (rootEl) {
-      rootEl.style.removeProperty("--unipa-cp-sidebar-font-size");
-      delete rootEl.dataset.unipaCpSidebarFontSize;
-    }
-    namespace.themeUtils?.applyLessonBoxAttributes?.(document.documentElement, null, { active: false });
-    clearShortcutPrefix();
-    observer?.disconnect();
-    observer = null;
+    cleanupSharedEnhancements();
   }
 
   namespace.pageEnhancer = {

@@ -875,10 +875,6 @@ html.unipa-ext-active #unipa-syllabus-deep input[type="search"] {
   color: var(--unipa-text) !important;
   box-sizing: border-box !important;
 }
-html.unipa-ext-active #unipa-syllabus-refine-count,
-html.unipa-ext-active #unipa-syllabus-deep-status {
-  white-space: nowrap !important;
-}
 html.unipa-ext-active .unipa-syllabus-hit-badge {
   display: inline-block !important;
   margin-right: 6px !important;

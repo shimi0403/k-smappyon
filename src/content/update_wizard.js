@@ -112,8 +112,8 @@
     try {
       const rescan = namespace.deadlineDashboard?.rescan?.();
       if (rescan && typeof rescan.then === "function") {
-        // ページアンロード前にキャッシュ書き込みが完了するよう短時間だけ待機する
-        await Promise.race([rescan.catch(() => null), sleep(800)]);
+        // ページアンロード前にキャッシュ書き込みが完了するよう十分待機する (正常完了時は即返る)
+        await Promise.race([rescan.catch(() => null), sleep(3000)]);
       }
     } catch (_error) {
       // rescan 失敗でも進行自体は継続する
@@ -792,8 +792,8 @@
     const findFuncButton = (label) => Array.from(document.querySelectorAll("#funcHeader button, #funcContent button, #functionHeaderForm button, #funcContent a.cpFuncPanel"))
       .filter((node) => !node.closest("[data-unipa-extension='true']"))
       .find((node) => {
-        const txt = String(node.textContent || "").trim();
-        return txt === label || txt.startsWith(label);
+        const txt = String(node.textContent || "").replace(/[\s\u3000]+/g, " ").trim();
+        return txt === label || txt.startsWith(label) || (label === "アンケート回答" && txt.includes("アンケート回答"));
       }) || null;
     if (course) {
       render(state, `「${course}」を確認しています。`, false, { autoAdvance: false });
@@ -817,7 +817,8 @@
         }, 1200);
       };
       const enqButton = findFuncButton("アンケート回答");
-      if (!rows && !enqMode && !enqChecked.includes(courseKey) && enqButton) {
+      const onCourseTopWithEnqPanel = Boolean(enqButton && enqButton.matches?.("a.cpFuncPanel"));
+      if (!rows && (!enqMode || onCourseTopWithEnqPanel) && !enqChecked.includes(courseKey) && enqButton) {
         enqMode = true;
         enqChecked = Array.from(new Set([...enqChecked, courseKey]));
         await saveCourses({ enqMode: true, enqChecked, lastCourse: course });
@@ -1139,15 +1140,17 @@
     } catch (_error) {}
     // エラー画面では打ち切る (#errForm またはナビ無しのエラーシェル限定で、通常掲示本文の誤爆を防ぐ)
     try {
-      const errForm = document.getElementById("errForm");
-      const hasNormalShell = Boolean(document.getElementById("portalSupport") || document.getElementById("menuForm") || document.getElementById("funcContent"));
-      const isErrorShell = Boolean(errForm) || (!hasNormalShell && /Error\s*Page|エラー/i.test(String(document.title || "")));
-      if (isErrorShell) {
-        const errText = String(errForm?.innerText || document.body?.innerText || "");
-        if (/別の画面で操作|セッション.*(切れ|無効|タイムアウト)|タイムアウトしました/.test(errText)) {
-          await failDirectNav(state, "error-page");
-          return;
-        }
+      const errText = namespace.utils?.getErrorShellText
+        ? namespace.utils.getErrorShellText(document)
+        : (() => {
+            const errForm = document.getElementById("errForm");
+            const hasNormalShell = Boolean(document.getElementById("portalSupport") || document.getElementById("menuForm") || document.getElementById("funcContent"));
+            const isErrorShell = Boolean(errForm) || (!hasNormalShell && /Error\s*Page|エラー/i.test(String(document.title || "")));
+            return isErrorShell ? String(errForm?.innerText || document.body?.innerText || "") : "";
+          })();
+      if (errText && /別の画面で操作|セッション.*(切れ|無効|タイムアウト)|タイムアウトしました/.test(errText)) {
+        await failDirectNav(state, "error-page");
+        return;
       }
     } catch (_error) {}
     const spec = getDirectSpec(state.kind);

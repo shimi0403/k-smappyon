@@ -1206,6 +1206,7 @@
   initializeViewMode();
   renderCustomThemePresets();
   async function refreshLicenseUi() {
+    const sectionEl = $("licenseSection");
     const statusEl = $("licenseStatusText");
     const deactivateBtn = $("deactivateLicenseButton");
     const noteEl = $("licenseProviderNote");
@@ -1214,6 +1215,7 @@
       const msgTypes = globalThis.UnipaExt?.constants?.messages || {};
       const res = await globalThis.UnipaExt?.storage?.sendMessage?.({ type: msgTypes.licenseStatus || "UNIPA_LICENSE_STATUS" });
       const active = Boolean(res?.active);
+      if (sectionEl) sectionEl.hidden = !active && res?.provider === "unconfigured";
       const masked = res?.record?.keyMasked || "";
       const plan = res?.record?.plan || "Pro";
       statusEl.classList.toggle("is-active", active);

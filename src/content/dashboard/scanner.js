@@ -381,11 +381,33 @@
     return Boolean(tail && /(事務課|事務部|センター|サポート|委員会|事務室)/.test(tail[1]));
   }
 
-  // 一覧表の所属カテゴリ (授業利用/学生向けアンケート等)。panel配下の表題から取得する。
+  // 一覧表の所属カテゴリ (授業利用/学生向けアンケート等)。
+  // 本番 UNIPA の DOM は .ui-panel (見出し) と table.enqHeaderGrid が親子ではなく兄弟で並ぶため、
+  // 先祖 .ui-panel に無ければ直前の兄弟要素を遡って見出しパネルを取得する。
   function tableCategory(table) {
-    const panel = table.closest?.(".ui-panel");
-    const title = text(panel?.querySelector?.(".ui-panel-title"));
-    return title || "";
+    const ancestor = table.closest?.(".ui-panel");
+    const ancestorTitle = text(ancestor?.querySelector?.(".ui-panel-title"));
+    if (ancestorTitle) return ancestorTitle;
+    let prev = table.previousElementSibling;
+    while (prev) {
+      if (prev.classList?.contains?.("ui-panel")) {
+        const title = text(prev.querySelector?.(".ui-panel-title"));
+        if (title) return title;
+      } else {
+        const directTitle = text(prev.querySelector?.(".ui-panel-title"));
+        if (directTitle) return directTitle;
+      }
+      prev = prev.previousElementSibling;
+    }
+    return "";
+  }
+
+  function isInsideEndedAccordion(table) {
+    const content = table.closest?.(".ui-accordion-content");
+    if (!content) return false;
+    let prev = content.previousElementSibling;
+    while (prev && prev.tagName === "SCRIPT") prev = prev.previousElementSibling;
+    return /回答終了/.test(text(prev));
   }
 
   function scanQuestionnaireListPage() {
@@ -399,9 +421,10 @@
       const title = text(titleElement);
       if (!title) return null;
       const date = text(table.querySelector(".kigen")).replace(/^期限[：:]?\s*/, "");
-      const statusElement = table.querySelector(".sign");
+      const statusElement = table.querySelector(".sign, .ans");
       const statusText = text(statusElement);
-      const status = parseEnqStatus(statusElement, statusText);
+      let status = parseEnqStatus(statusElement, statusText);
+      if (status === "unknown" && isInsideEndedAccordion(table)) status = "closed";
       const category = tableCategory(table);
       const studentTargeted = /学生向け/.test(category);
       const explicitCourse = cleanCourseLabel(text(table.querySelector(".lessonTitle, .enqCourse, .courseName")));

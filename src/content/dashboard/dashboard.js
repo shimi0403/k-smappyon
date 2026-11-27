@@ -110,6 +110,24 @@
     });
   }
 
+  function isQuestionnaireAnswerOrEvalPage() {
+    if (typeof document?.querySelector !== "function") return false;
+    if (document.querySelector(".enqHeaderTitle, .questListArea")) return true;
+    const headerText = String(document.querySelector("#funcHeader, .ui-breadcrumb, [id*='breadCrumb']")?.textContent || "");
+    return /授業評価/.test(headerText);
+  }
+
+  function isConfirmedEmptyQuestionnaireList() {
+    if (isQuestionnaireAnswerOrEvalPage()) return false;
+    if (typeof document?.querySelector !== "function") return true;
+    const funcContent = document.querySelector("#funcContent");
+    if (!funcContent) return true;
+    if (document.querySelector(".ui-datatable-empty-message, .ui-messages, .enqHeaderGrid")) return true;
+    const text = String(funcContent.textContent || "");
+    if (/対象データがありません|該当データがありません|アンケートはありません/.test(text)) return true;
+    return /回答対象アンケート/.test(text);
+  }
+
   async function processQuestionnaires(options = {}) {
     const keys = namespace.constants.storageKeys;
     const entries = namespace.scanner.scanQuestionnaireListPage();
@@ -122,15 +140,8 @@
     });
     if (!entries.length) {
       // 空一覧でも取得時刻を残す。残さないと未取得判定が永続し毎回全科目巡回になる。
-      // 一覧DOMが空 (行ゼロ) の場合、未回答・回答中の保存済み項目は消えた項目 (ゴースト) なので刈る。
-      // ただしクラスプロファイル等、アンケート一覧以外の画面の空走査は部分観測にすぎない。
-      // そこで刈ると保存済みの未回答が全消しになるため、一覧画面と明示された時だけ刈る。
-      if (options.fullList !== true) return;
-      // Ajax 描画前で一覧本体がまだ出ていないときは誤削除しない (テストの最小モック document では通す)
-      if (typeof document?.querySelector === "function" && document.querySelector("#funcContent") &&
-          !document.querySelector(".enqHeaderGrid, #funcContent table, #funcContent .ui-datatable-empty-message, #funcContent .ui-messages")) {
-        return;
-      }
+      // 個別回答画面 (.enqHeaderTitle / .questListArea)・授業評価画面・Ajax 描画前は誤削除しない。
+      if (options.fullList !== true || !isConfirmedEmptyQuestionnaireList()) return;
       const prev = await storageGet(keys.questionnaireEntries);
       const prevEntries = normalizeStoredList(prev[keys.questionnaireEntries]);
       const kept = prevEntries.filter((item) => !["unanswered", "in_progress"].includes(item?.status));
@@ -196,32 +207,29 @@
         merged.set(item.id, item);
       }
     });
-    // 同題名・同科目コンテキストの新IDが出たら旧IDをstale双子として刈る (別科目同名アンケート誤削除を防止)
+    // 同題名・同科目・同一期限の新IDが出たら旧IDをstale双子として刈る (別科目・別期限アンケート誤削除を防止)
     const liveIds = new Set(nextList.map((item) => item.id));
-    const liveScopeKeys = new Set(
-      nextList
-        .map((item) => {
-          const titleKey = normalizeKey(item?.title);
-          return titleKey ? `${titleKey}\u0000${normalizeKey(item?.lessonName)}` : "";
-        })
-        .filter(Boolean)
-    );
-    const liveTitlesWithCourse = new Set(
-      nextList
-        .filter((item) => normalizeKey(item?.lessonName))
-        .map((item) => normalizeKey(item?.title))
-        .filter(Boolean)
-    );
+    const normDate = namespace.utils?.normalizeTestDate
+      || ((v) => String(v || "").replace(/（[^）]*）|\([^)]*\)|あと\d+[日時間分秒]+/g, "").replace(/[\s\u3000]+/g, ""));
+    const sameEnqDate = (a, b) => !a || !b || normDate(a) === normDate(b);
     merged.forEach((item, id) => {
       if (liveIds.has(id)) return;
       const titleKey = normalizeKey(item?.title);
       if (!titleKey) return;
       const lessonKey = normalizeKey(item?.lessonName);
-      if (liveScopeKeys.has(`${titleKey}\u0000${lessonKey}`)) {
+      const sameScopeMatch = nextList.some((next) =>
+        normalizeKey(next?.title) === titleKey &&
+        normalizeKey(next?.lessonName) === lessonKey &&
+        sameEnqDate(item?.date, next?.date)
+      );
+      if (sameScopeMatch) {
         merged.delete(id);
-      } else if (!lessonKey && liveTitlesWithCourse.has(titleKey)) {
+      } else if (!lessonKey) {
         const sameDateWithCourse = nextList.some((next) =>
-          normalizeKey(next?.title) === titleKey && (!item?.date || !next?.date || item.date === next.date));
+          normalizeKey(next?.lessonName) &&
+          normalizeKey(next?.title) === titleKey &&
+          sameEnqDate(item?.date, next?.date)
+        );
         if (sameDateWithCourse) merged.delete(id);
       }
     });
@@ -858,7 +866,9 @@
       const route = namespace.pageContext?.markDocument?.().route || namespace.pageContext?.detectPageType?.() || "unknown";
       namespace.utils.debugLog?.("dashboard", `処理開始 route=${route}`);
       if (route === "portal") await processPortal();
-      else if (route === "questionnaires") await processQuestionnaires({ fullList: true });
+      else if (route === "questionnaires") {
+        if (!isQuestionnaireAnswerOrEvalPage()) await processQuestionnaires({ fullList: true });
+      }
       else if (route === "profile") {
         await processQuestionnaires();
         await processProfileAssignments();

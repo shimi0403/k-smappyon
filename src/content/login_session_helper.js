@@ -208,17 +208,11 @@
   }
 
   function isElementHidden(el) {
+    if (namespace.utils?.isElementHidden) return namespace.utils.isElementHidden(el);
     if (!el || typeof el !== "object") return false;
     if (el.hidden === true || el.getAttribute?.("aria-hidden") === "true") return true;
     if (el.style?.display === "none" || el.style?.visibility === "hidden") return true;
-    if (el.classList?.contains?.("ui-helper-hidden") || el.classList?.contains?.("ui-hidden-container")) return true;
-    try {
-      if (typeof getComputedStyle === "function" && typeof Element !== "undefined" && el instanceof Element) {
-        const cs = getComputedStyle(el);
-        if (cs.display === "none" || cs.visibility === "hidden") return true;
-      }
-    } catch (_error) {}
-    return false;
+    return Boolean(el.classList?.contains?.("ui-helper-hidden") || el.classList?.contains?.("ui-hidden-container"));
   }
 
   // 非表示要素・FOUC隠し中・<script>混入の textContent 誤読を防ぐ。

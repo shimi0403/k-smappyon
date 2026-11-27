@@ -184,6 +184,45 @@
     return { next, lockedKeys };
   }
 
+  function isElementHidden(el) {
+    if (!el || typeof el !== "object") return false;
+    if (el.hidden === true || el.getAttribute?.("aria-hidden") === "true") return true;
+    if (el.style?.display === "none" || el.style?.visibility === "hidden") return true;
+    if (el.classList?.contains?.("ui-helper-hidden") || el.classList?.contains?.("ui-hidden-container")) return true;
+    try {
+      if (typeof getComputedStyle === "function" && typeof Element !== "undefined" && el instanceof Element) {
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0") return true;
+      }
+    } catch (_error) {}
+    return false;
+  }
+
+  function getErrorShellText(doc = document) {
+    if (!doc) return "";
+    const errEl = doc.getElementById?.("errForm") || null;
+    if (errEl) {
+      if (isElementHidden(errEl)) return "";
+      return normalizeText(typeof errEl.innerText === "string" ? errEl.innerText : (errEl.textContent || ""));
+    }
+    const hasNav = Boolean(
+      doc.getElementById?.("headerForm") ||
+      doc.getElementById?.("menuForm") ||
+      doc.getElementById?.("mainMenu") ||
+      doc.getElementById?.("portalSupport") ||
+      doc.getElementById?.("portalDate") ||
+      doc.getElementById?.("funcContent")
+    );
+    const isErrorTitle = /error\s*page|エラーページ|エラー/i.test(String(doc.title || ""));
+    if (hasNav && !isErrorTitle) return "";
+    if (!doc.body || isElementHidden(doc.body)) return "";
+    return normalizeText(typeof doc.body.innerText === "string" ? doc.body.innerText : (doc.body.textContent || ""));
+  }
+
+  function hasConflictErrorInDocument(doc = document) {
+    return /別の画面で操作|他の画面で操作|別画面で操作/.test(getErrorShellText(doc));
+  }
+
   namespace.utils = {
     normalizeText,
     normalizeKey,
@@ -205,6 +244,9 @@
     debugLog,
     postPartialForm,
     computeSmartSettings,
+    isElementHidden,
+    getErrorShellText,
+    hasConflictErrorInDocument,
     isExtensionNode: (node) => {
       if (!node) return false;
       const element = node.nodeType === 1 ? node : node.parentElement;
