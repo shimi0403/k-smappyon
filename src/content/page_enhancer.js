@@ -1187,9 +1187,7 @@
     const dom = namespace.selectors?.DOM || {};
     const overlaySel = [
       dom.settingsOverlay || "#unipa-settings-overlay",
-      dom.updateNotice || "#unipa-update-notice",
-      dom.onboardingGuide || "#unipa-onboarding-guide",
-      dom.onboardingTour || "#unipa-onboarding-tour"
+      dom.updateNotice || "#unipa-update-notice"
     ].join(", ");
     if (document.querySelector(overlaySel)) {
       return true;

@@ -48,8 +48,6 @@
     settingsButton: "#unipa-ksmappyon-settings-button",
     settingsOverlay: "#unipa-settings-overlay",
     updateNotice: "#unipa-update-notice",
-    onboardingGuide: "#unipa-onboarding-guide",
-    onboardingTour: "#unipa-onboarding-tour",
     dashboardPanel: "#unipa-learning-dashboard",
     portalTabsContainer: "#portalSupport .ui-tabs",
     portalContTabs: "#portalCont > .ui-tabs, #portalCont",

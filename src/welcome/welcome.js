@@ -2,13 +2,8 @@
   "use strict";
 
   const constants = globalThis.UnipaExt?.constants || {};
-  const storage = globalThis.UnipaExt?.storage;
   const UPDATE_NOTICE_KEY = constants.storageKeys?.updateNotice || "ksmappyon.update.notice";
   const SETTINGS_KEY = constants.storageKeys?.settings || "unipa.settings";
-  const ONBOARDING_KEY = constants.storageKeys?.onboardingCompleted || "ksmappyon.onboarding.completed";
-  const MIGRATION_KEY = constants.storageKeys?.presetMigrationState || "ksmappyon.preset.migration";
-  const TOUR_KEY = constants.storageKeys?.onboardingTourState || "ksmappyon.onboarding.tour";
-  const PORTAL_URL = "https://ksmapy.kokugakuin.ac.jp/";
   const RELEASE_NOTES = Object.freeze({
     "2.4": Object.freeze({
       message: "k-smappyon 2.4 を公開しました！<br>ポータル重要タブ・学習ダッシュボードの大幅刷新、カスタム配色・背景画像カスタマイズ、設定画面の全面整理に加え、収集精度・安定性の不具合を多数修正しました。",
@@ -29,7 +24,7 @@
         "キーボードショートカット：g h（ホーム）、g p（クラスプロファイル）、/（検索・フィルタへフォーカス）を追加（入力欄フォーカス中は誤動作を防止）",
         "ログイン救済とタイムアウト自動復帰：ログイン直後の真っ白画面フリーズ救済、別タブでログイン完了時の古いログインタブ自動閉鎖、タイムアウト画面からの自動ログイン画面復帰を追加",
         "停止画面の起案メモと回答タイマー・文字数カウンター強化：深夜メンテナンス画面で保存済み課題内容・添付情報・文字数を確認しながら下書きできるUIへ強化し、回答タイマーの自動提出処理中和と文字数カウンターの制限警告表示を追加",
-        "初回3ステップ設定・初回ツアー・設定画面の操作性向上：3つの使い方（「見た目だけ」「課題・締切をまとめる」「全部使う」）から選ぶ初回3ステップ設定、ポータル上の1画面1ポイント初回ツアー、既存ユーザー向け移行案内、設定検索・ON件数表示・下部保存バー＆元に戻す（Undo）・ストレージ使用量メーターを追加",
+        "設定画面の操作性向上：設定検索・ON件数表示・下部保存バー＆元に戻す（Undo）・ストレージ使用量メーターを追加",
         "バックアップ対象の拡充と設定のみ初期化：バックアップ／復元に非表示項目・カスタム背景画像を追加し、ユーザーデータを残したまま設定のみ戻せる「設定を初期化」ボタン（Undo対応）を追加",
         "ローカル下書き自動保護と未保存離脱ガード：課題・アンケート・テスト記述欄の入力を端末内へ自動退避して復元バーを表示し、未保存のままページを閉じようとした際の離脱確認を追加",
         "ノートPC 2分割画面（狭幅ウィンドウ）対応と学生時間割表強化：画面幅1024px以下での横スクロール解消・縦積みレイアウトに対応し、公式「学生時間割表」の科目色分けとクラスプロファイル直行ボタンを追加",
@@ -37,7 +32,7 @@
       ]),
       fixes: Object.freeze([
         "設定画面の3タブ再編・テーマ統合・表示トグル統一：設定を3タブ（基本／授業・入力／公式UI・管理）へ整理し、テーマの色（ダークモード）・科目色分け・カスタムカラー・背景画像を1セクションへ統合。表示・非表示トグルの表記と向きをすべて「〜を表示（ON=表示）」に統一",
-        "不要機能の撤去とフラットUI一本化による軽量化：ポータル整理モード、常時表示のメンテナンス予告バナー、提出前チェックパネル、旧時間割・成績出力ツール、ダッシュボード内の旧お知らせ・学内リンク・学習状況セクション、UI倍率ズーム、曜日別自動展開トグル、重複スクリプトや未使用スタイルを撤去しフラットUIへ一本化",
+        "不要機能の撤去とフラットUI一本化による軽量化：ポータル整理モード、初回セットアップ・使い方選択・初回ツアー、常時表示のメンテナンス予告バナー、提出前チェックパネル、旧時間割・成績出力ツール、ダッシュボード内の旧お知らせ・学内リンク・学習状況セクション、UI倍率ズーム、曜日別自動展開トグル、重複スクリプトや未使用スタイルを撤去しフラットUIへ一本化",
         "モジュール責務分割とDOM監視の負荷軽減：巨大スクリプトをログイン復帰・資料一括DL・公式テーマ統合へ分割し、MutationObserverの監視範囲限定とホバー差分スキップで操作時の再計算負荷を大幅に低減",
         "課題・アンケート・テストの収集・完了判定バグを修正：「回答中」アンケートの回答済み誤判定、タイトル内語句や「一時保存／下書き」メッセージによる提出済み誤判定、受付開始前課題の未提出混入、別科目の同名アンケート消失、表記揺れ重複や古い期限未定ゴースト課題の残存、提出済みから「未提出に戻す」際のデータ消失、回次ハイフンや点数表記の日付誤認を修正",
         "全サブ画面の背景半透明化・ダーク配色補正と公式アイコン保護：課題提出・アンケート回答に加え、テスト受験・ダイアログ・カレンダー・オートコンプリート・各種一覧テーブルの二重塗り解消とダーク視認性を横断補正し、Ajax遷移後の背景レイヤー即時復元や公式アイコン・等幅フォント時の文字化けを保護",
@@ -270,130 +265,6 @@
     return node;
   }
 
-  function initializeSetup() {
-    const catalog = constants.presetCatalog || [];
-    const presets = constants.presets || {};
-    let selectedPresetId = "standard";
-    let currentStep = 1;
-
-    $("welcomeEyebrow").textContent = "初期設定（3ステップ）";
-    $("welcomeTitle").textContent = "k-smappyon へようこそ";
-    $("welcomeLead").textContent = "最初の使い方をえらぶだけで、あなたに合う画面から始められます。あとからいつでも変更できます。";
-    $("setupContent").hidden = false;
-    $("updateContent").hidden = true;
-
-    const listRoot = $("presetCardList");
-
-    function renderStep(step) {
-      currentStep = step;
-      [1, 2, 3].forEach((n) => {
-        const panel = $(`setupStep${n}`);
-        if (panel) panel.hidden = n !== step;
-      });
-      document.querySelectorAll("[data-step-indicator]").forEach((pill) => {
-        const n = Number(pill.dataset.stepIndicator);
-        pill.classList.toggle("is-active", n === step);
-        pill.classList.toggle("is-done", n < step);
-      });
-    }
-
-    function syncStep2FromPreset(presetId) {
-      const preset = presets[presetId] || constants.defaults || {};
-      if ($("setupThemeMode")) $("setupThemeMode").value = preset.themeMode || "system";
-      if ($("setupAutoExpand")) $("setupAutoExpand").checked = Boolean(preset.classProfileAutoExpandEnabled);
-      if ($("setupAutoLogin")) $("setupAutoLogin").checked = Boolean(preset.autoLoginClickEnabled);
-      if ($("setupStopTimer")) $("setupStopTimer").checked = Boolean(preset.stopQuestionnaireTimer);
-    }
-
-    function renderPresetCards() {
-      if (!listRoot) return;
-      listRoot.replaceChildren(...catalog.map((item) => {
-        const card = makeEl("button", `preset-card${item.id === selectedPresetId ? " is-selected" : ""}`);
-        card.type = "button";
-        card.dataset.presetId = item.id;
-        card.setAttribute("role", "radio");
-        card.setAttribute("aria-checked", String(item.id === selectedPresetId));
-        const top = makeEl("div", "preset-card__top");
-        top.append(makeEl("span", "preset-card__title", item.label), makeEl("span", "preset-card__badge", item.badge));
-        const summary = makeEl("p", "preset-card__summary", item.summary);
-        const points = makeEl("ul", "preset-card__points");
-        (item.highlights || []).forEach((text) => points.append(makeEl("li", "", text)));
-        card.append(top, summary, points);
-        card.addEventListener("click", () => {
-          selectedPresetId = item.id;
-          syncStep2FromPreset(selectedPresetId);
-          renderPresetCards();
-        });
-        return card;
-      }));
-    }
-
-    function readStep2Overrides() {
-      return {
-        themeMode: $("setupThemeMode")?.value || "system",
-        classProfileAutoExpandEnabled: Boolean($("setupAutoExpand")?.checked),
-        autoLoginClickEnabled: Boolean($("setupAutoLogin")?.checked),
-        closeStaleLoginTabsEnabled: Boolean($("setupAutoLogin")?.checked),
-        stopQuestionnaireTimer: Boolean($("setupStopTimer")?.checked)
-      };
-    }
-
-    async function persistSetup(useStep2Values) {
-      const overrides = useStep2Values ? readStep2Overrides() : undefined;
-      const saved = await storage?.applyPreset?.(selectedPresetId, overrides);
-      const now = new Date().toISOString();
-      await chrome.storage.local.set({
-        [ONBOARDING_KEY]: { presetId: selectedPresetId, completedAt: now, version: manifest.version },
-        [MIGRATION_KEY]: { status: "migrated", presetId: selectedPresetId, decidedAt: now }
-      });
-      await storage?.sendMessage?.({ type: constants.messages?.settingsChanged || "UNIPA_SETTINGS_CHANGED" });
-      try {
-        const tabs = await chrome.tabs.query({ url: "*://ksmapy.kokugakuin.ac.jp/*" });
-        await Promise.all(tabs.map((tab) => (
-          tab.id != null ? chrome.tabs.sendMessage(tab.id, { type: "SETTINGS_UPDATED" }).catch(() => null) : Promise.resolve()
-        )));
-      } catch (_error) {}
-      applyWelcomeTheme(saved);
-      const chosen = catalog.find((item) => item.id === selectedPresetId);
-      const summaryParts = [
-        `選んだ使い方: 「${chosen?.label || selectedPresetId}」`,
-        saved?.dashboardEnabled ? "ダッシュボード ON" : "ダッシュボード OFF",
-        saved?.classProfileAutoExpandEnabled ? "自動展開 ON" : "自動展開 OFF"
-      ];
-      if ($("setupSavedSummary")) $("setupSavedSummary").textContent = summaryParts.join(" ／ ");
-      renderStep(3);
-    }
-
-    $("setupThemeMode")?.addEventListener("change", () => {
-      applyWelcomeTheme({ themeMode: $("setupThemeMode").value });
-    });
-    $("setupNextToStep2Button")?.addEventListener("click", () => renderStep(2));
-    $("setupBackToStep1Button")?.addEventListener("click", () => renderStep(1));
-    $("setupQuickCompleteButton")?.addEventListener("click", () => persistSetup(false));
-    $("setupSaveAndNextButton")?.addEventListener("click", () => persistSetup(true));
-    $("setupOpenFullSettingsButton")?.addEventListener("click", openSettings);
-    $("setupOpenPortalTourButton")?.addEventListener("click", async () => {
-      await chrome.storage.local.set({
-        [TOUR_KEY]: { active: true, step: 0, requestedAt: new Date().toISOString() }
-      });
-      try {
-        const tabs = await chrome.tabs.query({ url: "*://ksmapy.kokugakuin.ac.jp/*" });
-        if (tabs.length > 0 && tabs[0].id != null) {
-          await chrome.tabs.update(tabs[0].id, { active: true });
-          await chrome.tabs.reload(tabs[0].id);
-        } else {
-          await chrome.tabs.create({ url: PORTAL_URL });
-        }
-      } catch (_error) {
-        await chrome.tabs.create({ url: PORTAL_URL });
-      }
-    });
-
-    syncStep2FromPreset(selectedPresetId);
-    renderPresetCards();
-    renderStep(currentStep);
-  }
-
   async function initializeUpdate() {
     $("welcomeEyebrow").textContent = "アップデート";
     // オーバーレイに埋め込むときはページ側の操作ボタンを出さない
@@ -403,8 +274,8 @@
     }
     $("welcomeTitle").textContent = `k-smappyon ${manifest.version}`;
     $("welcomeLead").textContent = "更新が完了しました。新しくなった内容をご確認ください。";
-    $("setupContent").hidden = true;
-    $("updateContent").hidden = false;
+    const updateContent = $("updateContent");
+    if (updateContent) updateContent.hidden = false;
     const stored = await chrome.storage.local.get(UPDATE_NOTICE_KEY);
     const notice = stored[UPDATE_NOTICE_KEY] || {};
     const current = manifest.version;
@@ -439,6 +310,5 @@
 
   bindWelcomeThemeListeners();
   applyWelcomeTheme();
-  if (params.get("mode") === "update") initializeUpdate();
-  else initializeSetup();
+  initializeUpdate();
 })();

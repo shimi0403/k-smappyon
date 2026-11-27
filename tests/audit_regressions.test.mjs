@@ -79,10 +79,15 @@ test("監査回帰ガード: 未定義関数呼び出し・style_sanitizer・旧
   const manifest = readSrc("manifest.json");
   assert.equal(manifest.includes("style_sanitizer.js"), false, "廃止モジュール style_sanitizer.js が manifest に残っていないこと");
   assert.equal(fs.existsSync(path.join(root, "..", "src", "content", "style_sanitizer.js")), false);
+  assert.equal(manifest.includes("onboarding_guide.js"), false, "廃止モジュール onboarding_guide.js が manifest に残っていないこと");
+  assert.equal(fs.existsSync(path.join(root, "..", "src", "content", "onboarding_guide.js")), false);
 
   const welcomeJs = readSrc("src", "welcome", "welcome.js");
   const welcomeHtml = readSrc("src", "welcome", "welcome.html");
   const updateNoticeJs = readSrc("src", "content", "update_notice.js");
+  assert.equal(welcomeHtml.includes("setupContent"), false, "廃止された初回セットアップUI (#setupContent) が welcome.html に残っていないこと");
+  assert.equal(welcomeHtml.includes("presetCardList"), false, "廃止された3プリセット選択 (#presetCardList) が welcome.html に残っていないこと");
+  assert.equal(welcomeHtml.includes("setupOpenPortalTourButton"), false, "廃止されたツアー起動ボタンが welcome.html に残っていないこと");
   assert.ok(welcomeJs.includes("applyThemeAttributes(document.body, next || {}, prefersDark, { popup: true })"), "welcome.js が { popup: true } 付きでカスタムテーマを適用すること");
   for (const [name, txt] of [["welcome.html", welcomeHtml], ["welcome.js", welcomeJs], ["update_notice.js", updateNoticeJs]]) {
     assert.equal(/プリセット切替|標準設定に戻す|標準設定リセット/.test(txt), false, `${name} に廃止機能の文言が残っていないこと`);

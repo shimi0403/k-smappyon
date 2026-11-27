@@ -54,7 +54,7 @@
     return (hash >>> 0).toString(36);
   }
   // 2.2で自動遷移を既定オフ、2.3で左パネル自動展開を既定ONへ移行した1回限りの記録フラグ。
-  // 手動保存・プリセット適用時にも立て、新規ユーザーの初回変更が getSettings() で巻き戻るのを防ぐ。
+  // 手動保存時にも立て、新規ユーザーの初回変更が getSettings() で巻き戻るのを防ぐ。
   const AUTO_REFRESH_OFF_FLAG = "autoRefreshModeOffMigrated20261021";
   const CP_AUTO_EXPAND_ON_FLAG = "cpAutoExpandOnMigrated20261118";
 
@@ -102,16 +102,6 @@
       await write({ [storageKeys.settings]: next });
       return next;
     });
-  }
-  async function applyPreset(presetId, overrides) {
-    const { storageKeys } = namespace.constants;
-    const bag = await read(storageKeys.settings);
-    const stored = bag?.[storageKeys.settings] || {};
-    const applied = namespace.utils.applyPreset(stored, presetId, overrides);
-    if (!applied) return null;
-    const next = withMigrationFlags(applied);
-    await write({ [storageKeys.settings]: next });
-    return next;
   }
   function sendMessage(message, options = {}) {
     if (!globalThis.chrome || !chrome.runtime || !chrome.runtime.sendMessage) {
@@ -195,7 +185,6 @@
     stableHash,
     getSettings,
     setSettings,
-    applyPreset,
     sendMessage,
     clearLocalData
   };

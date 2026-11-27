@@ -161,51 +161,6 @@
       return { ok: false, reason: error?.message || String(error) };
     }
   }
-  // 3プリセット (appearance / standard / full) の明示適用。
-  // ユーザー操作時のみ呼び出し、既定値や読込時に自動で上書きしない。
-  function applyPreset(settings, presetId, overrides) {
-    const presets = namespace.constants?.presets || {};
-    const defaults = namespace.constants?.defaults || {};
-    const preset = presets[presetId];
-    if (!preset) return null;
-    const next = { ...defaults, ...(settings || {}) };
-    Object.entries(preset).forEach(([key, value]) => {
-      if (!(key in defaults)) return;
-      next[key] = value;
-    });
-    if (overrides && typeof overrides === "object") {
-      Object.entries(overrides).forEach(([key, value]) => {
-        if (!(key in defaults) || value === undefined) return;
-        next[key] = value;
-      });
-    }
-    next.lockResetMigrated = true;
-    delete next.smartModeEnabled;
-    delete next.smartModePresetMigrated;
-    delete next.startupPreset20261023Migrated;
-    return next;
-  }
-
-  // ポータル上で表示する初回案内・移行カードの判定 (純関数)。
-  // 既存ユーザーの設定は黙って上書きせず、移行カードで選ばせる。
-  function decideOnboardingMode({ stored, onboardingCompleted, migrationState } = {}) {
-    if (migrationState && (migrationState.status === "migrated" || migrationState.status === "dismissed")) {
-      return { mode: "none", reason: "migration-decided" };
-    }
-    if (onboardingCompleted && typeof onboardingCompleted === "object" && onboardingCompleted.completedAt) {
-      return { mode: "none", reason: "onboarding-completed" };
-    }
-    const hasStoredSettings = Boolean(stored && typeof stored === "object" && Object.keys(stored).length > 0);
-    if (hasStoredSettings || onboardingCompleted) {
-      const isLegacyPreset = Boolean(
-        stored?.startupPreset20261023Migrated === true ||
-        stored?.dashboardEnabled === false
-      );
-      return { mode: "migrate", reason: isLegacyPreset ? "legacy-preset" : "existing-user", isLegacyPreset };
-    }
-    return { mode: "setup", reason: "new-user", isLegacyPreset: false };
-  }
-
   // 「設定の固定」(公式表示のロック) の共通算出処理。
   // storage.setSettings と popup の保存処理の両方から使う。
   function computeSmartSettings(context = {}) {
@@ -249,8 +204,6 @@
     setDebugEnabled,
     debugLog,
     postPartialForm,
-    applyPreset,
-    decideOnboardingMode,
     computeSmartSettings,
     isExtensionNode: (node) => {
       if (!node) return false;

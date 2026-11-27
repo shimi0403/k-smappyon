@@ -1,7 +1,8 @@
-// 「設定の固定」・3プリセット・移行判定の計算テスト (computeSmartSettings / applyPreset / decideOnboardingMode)。
+// 「設定の固定」計算と廃止API確認のテスト (computeSmartSettings)。
 // 期待:
 //  - ポータル整理モード (smartModeEnabled) は廃止され残留キーが除去される
 //  - 「設定の固定」は入力のロックだけ (値は変えない)
+//  - 3プリセット選択 (applyPreset) と初回案内・ツアー判定 (decideOnboardingMode) は廃止済み
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -71,43 +72,10 @@ const userLocked = computeSmartSettings({
 check("移行後は「設定の固定」トグルが効く", userLocked.next.lockOfficialSettings, true);
 check("「設定の固定」ONならロックされる", (userLocked.lockedKeys || []).length > 0, true);
 
-// 4) 3プリセットの明示適用 (applyPreset)
-const presetApplied = applyPreset({ customKeepFlag: "ignored", startupPreset20261023Migrated: true, smartModeEnabled: true, themeMode: "dark" }, "appearance");
-check("appearance プリセットで dashboardEnabled が OFF になる", presetApplied.dashboardEnabled, false);
-check("appearance プリセットで monospaceFontEnabled は既定 OFF", presetApplied.monospaceFontEnabled, false);
-check("プリセット適用で旧強制移行フラグが除去される", "startupPreset20261023Migrated" in presetApplied, false);
-check("プリセット適用で廃止済み smartModeEnabled が除去される", "smartModeEnabled" in presetApplied, false);
-check("不正なプリセットIDは null を返す", applyPreset({}, "unknown-preset"), null);
-
-const withOverrides = applyPreset({}, "standard", { themeMode: "dark", autoLoginClickEnabled: true });
-check("プリセット適用時の上書きが反映される (themeMode)", withOverrides.themeMode, "dark");
-check("プリセット適用時の上書きが反映される (autoLoginClickEnabled)", withOverrides.autoLoginClickEnabled, true);
-
-// 5) 初回案内・既存ユーザー移行判定 (decideOnboardingMode)
-check("全くの新規ユーザーは setup", decideOnboardingMode({ stored: null, onboardingCompleted: null, migrationState: null }).mode, "setup");
-const legacyMigration = decideOnboardingMode({
-  stored: { startupPreset20261023Migrated: true, dashboardEnabled: false },
-  onboardingCompleted: "installed-before-1.5.0",
-  migrationState: null
-});
-check("旧設定保有ユーザーは migrate", legacyMigration.mode, "migrate");
-check("旧設定フラグありなら isLegacyPreset が true", legacyMigration.isLegacyPreset, true);
-check("既存ユーザーだが未選択のみでも migrate", decideOnboardingMode({ stored: { dashboardEnabled: true }, onboardingCompleted: null, migrationState: null }).mode, "migrate");
-check("移行カードで選択済み (migrated) なら none", decideOnboardingMode({
-  stored: { dashboardEnabled: true },
-  onboardingCompleted: null,
-  migrationState: { status: "migrated", presetId: "standard" }
-}).mode, "none");
-check("移行カードで「今のまま続ける」(dismissed) なら none", decideOnboardingMode({
-  stored: { dashboardEnabled: false },
-  onboardingCompleted: null,
-  migrationState: { status: "dismissed", keptExisting: true }
-}).mode, "none");
-check("初回セットアップ完了済み (オブジェクト形式) なら none", decideOnboardingMode({
-  stored: { dashboardEnabled: true },
-  onboardingCompleted: { presetId: "standard", completedAt: "2026-11-15T00:00:00.000Z" },
-  migrationState: null
-}).mode, "none");
+// 4) 3プリセット選択・初回ツアー関連 API が廃止済みであること
+check("utils.applyPreset は廃止済み", applyPreset, undefined);
+check("utils.decideOnboardingMode は廃止済み", decideOnboardingMode, undefined);
+check("storage.applyPreset は廃止済み", globalThis.UnipaExt.storage.applyPreset, undefined);
 
 // 6) storage.getSettings() が既存ユーザーの設定を黙って上書きしないこと
 const memStorage = {

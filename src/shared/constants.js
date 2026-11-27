@@ -1,8 +1,8 @@
 (function () {
   const namespace = globalThis.UnipaExt || {};
 
-  // 標準プリセット（「課題・締切をまとめる」）。
-  // ダッシュボード（コンパクト）・モダンUI・クラスプロファイル左パネル自動展開を有効にしつつ、
+  // 既定設定。
+  // ダッシュボード（コンパクト）・クラスプロファイル左パネル自動展開を有効にしつつ、
   // 自動遷移・自動ログインや勝手な見た目改変は既定OFFにして安全性を保つ。
   const STANDARD_SETTINGS = {
     extensionEnabled: true,
@@ -95,64 +95,7 @@
     { id: "midnight", label: "ミッドナイト", bg: "#14111d", surface: "#1f1a2e", text: "#ece8f6", accent: "#a78bfa" }
   ];
 
-  // 初回導入・移行カードで選べる3プリセット。
-  const presets = {
-    appearance: {
-      ...STANDARD_SETTINGS,
-      dashboardEnabled: false,
-      portalLessonBoxEnabled: false,
-      portalLessonButtonIconsEnabled: false,
-      portalLessonCardAssistEnabled: false,
-      autosaveEnabled: false,
-      outageAutoSubmitEnabled: false,
-      questionnaireCharacterCountEnabled: false,
-      syllabusSearchToolsEnabled: false,
-      materialBulkDownloadEnabled: false,
-      externalLinkNewTabEnabled: false,
-      autoReturnOnSessionTimeoutEnabled: false,
-      classProfileRefineEnabled: false,
-      classProfileAutoExpandEnabled: false
-    },
-    standard: {
-      ...STANDARD_SETTINGS
-    },
-    full: {
-      ...STANDARD_SETTINGS,
-      dashboardShowAttendance: true,
-      classProfileAutoExpandEnabled: true,
-      stopQuestionnaireTimer: true,
-      autoLoginClickEnabled: true,
-      closeStaleLoginTabsEnabled: true
-    }
-  };
-
-  const presetCatalog = [
-    {
-      id: "appearance",
-      label: "見た目だけ",
-      badge: "最小構成",
-      summary: "公式の並びを保ったまま、配色と科目カラー・件数バッジだけを整えます。",
-      highlights: ["ダークモード・フラット配色対応", "授業カード・曜日別の科目カラー", "課題ダッシュボードや自動操作はOFF"]
-    },
-    {
-      id: "standard",
-      label: "課題・締切をまとめる",
-      badge: "おすすめ・標準",
-      summary: "ポータル上部に学習ダッシュボードを足し、入力の下書き保護や授業補助を使います。",
-      highlights: ["学習ダッシュボードをON", "下書き自動保存・文字数カウントON", "自動ログイン・自動巡回はOFF（左パネル自動展開ON）"]
-    },
-    {
-      id: "full",
-      label: "全部使う",
-      badge: "フル機能",
-      summary: "出欠までダッシュボードへ集約し、曜日自動展開や回答タイマー停止・自動ログインも有効にします。",
-      highlights: ["出欠含む全タブ統合ダッシュボード", "クラスプロファイル曜日パネル自動展開", "回答タイマー停止・自動ログインON"]
-    }
-  ];
-
   namespace.constants = {
-    presets,
-    presetCatalog,
     customThemePresets,
     unipaHostnames: ["ksmapy.kokugakuin.ac.jp"],
     storageKeys: {
@@ -175,9 +118,6 @@
       profileCourseState: "unipa.profile.course-state",
       updateWizard: "unipa.update.wizard",
       directNav: "unipa.questionnaire.direct",
-      onboardingCompleted: "ksmappyon.onboarding.completed",
-      presetMigrationState: "ksmappyon.preset.migration",
-      onboardingTourState: "ksmappyon.onboarding.tour",
       menuMap: "unipa.menu.map",
       updateNotice: "ksmappyon.update.notice",
       licenseState: "ksmappyon.license.state",

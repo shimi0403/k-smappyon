@@ -20,7 +20,6 @@ const ACTION_ICONS = {
 };
 
 chrome.runtime.onInstalled.addListener((details) => {
-  const onboardingKey = storageKeys.onboardingCompleted;
   const updateNoticeKey = storageKeys.updateNotice;
   const currentVersion = chrome.runtime.getManifest().version;
   // 更新時にクリアする走査キャッシュ。ユーザーデータ (起案・保存・既読・提出済み記録・
@@ -37,20 +36,8 @@ chrome.runtime.onInstalled.addListener((details) => {
 
   const task = (async () => {
     if (details?.reason === "install") {
-      await remove([
-        onboardingKey,
-        updateNoticeKey,
-        storageKeys.presetMigrationState,
-        storageKeys.onboardingTourState
-      ]);
-      try {
-        const setupUrl = chrome.runtime.getURL("src/welcome/welcome.html?mode=setup");
-        const existing = await chrome.tabs.query({ url: setupUrl });
-        if (!existing?.length) await chrome.tabs.create({ url: setupUrl });
-      } catch (_error) {}
+      await remove([updateNoticeKey]);
     } else if (details?.reason === "update") {
-      const result = await read(onboardingKey);
-      if (!result[onboardingKey]) await write({ [onboardingKey]: "installed-before-1.5.0" });
       if (details.previousVersion !== currentVersion) {
         await remove(UPDATE_CACHE_KEYS).catch(() => null);
         // 更新案内はイベントなしタブオープンをやめ、ページ内バナー (src/content/update_notice.js) に一本化。

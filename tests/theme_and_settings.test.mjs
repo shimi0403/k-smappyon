@@ -1,4 +1,4 @@
-// constants.js 設定キーの増分テスト (3プリセット / 新既定値 / MD3テーマ)。node実行のみで動く。
+// constants.js 設定キーの増分テスト (既定値 / MD3テーマ / 廃止機能確認)。node実行のみで動く。
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -61,26 +61,12 @@ check("themeMode 既定はsystem", defaults.themeMode, "system");
 check("themeMode の正規値集合", ["light", "dark", "system"].includes(defaults.themeMode), true);
 check("lockedVisibleSettingKeys は新規キーを含まない (切替が効く)", lockedVisibleSettingKeys.includes("monospaceFontEnabled"), false);
 
-// 3プリセットの検証
-check("presetCatalog に3件ある", presetCatalog.length, 3);
-check("presetCatalog IDの並び", presetCatalog.map((p) => p.id).join(","), "appearance,standard,full");
-
-["appearance", "standard", "full"].forEach((id) => {
-  const preset = presets?.[id];
-  check(`プリセット ${id} が存在する`, Boolean(preset), true);
-  const unknownKeys = Object.keys(preset || {}).filter((key) => !(key in defaults));
-  check(`プリセット ${id} に未知キーを含まない`, unknownKeys.length, 0);
-});
-
-check(
-  "standard プリセット値と既定値は完全一致",
-  Object.entries(presets.standard || {}).every(([key, value]) => defaults[key] === value),
-  true
-);
-check("appearance プリセットはダッシュボードOFF", presets.appearance.dashboardEnabled, false);
-check("appearance プリセットは時間割アイコンボタンOFF", presets.appearance.portalLessonButtonIconsEnabled, false);
-check("appearance プリセットはセッション切れ自動復帰OFF", presets.appearance.autoReturnOnSessionTimeoutEnabled, false);
-check("full プリセットは出欠・自動展開・自動ログインON", Boolean(presets.full.dashboardShowAttendance && presets.full.classProfileAutoExpandEnabled && presets.full.autoLoginClickEnabled), true);
+// 3プリセット選択・初回ツアー機能は廃止済み
+check("presets (3プリセット選択) は廃止済み", presets, undefined);
+check("presetCatalog (3プリセット一覧) は廃止済み", presetCatalog, undefined);
+check("storageKeys.onboardingCompleted は廃止済み", "onboardingCompleted" in storageKeys, false);
+check("storageKeys.presetMigrationState は廃止済み", "presetMigrationState" in storageKeys, false);
+check("storageKeys.onboardingTourState は廃止済み", "onboardingTourState" in storageKeys, false);
 
 // popup.html の構造 (テンプレート・標準設定に戻す・モダンUIは廃止、等幅フォントが独立)
 const popupHtml = readFileSync(path.join(root, "..", "src", "popup", "popup.html"), "utf8");

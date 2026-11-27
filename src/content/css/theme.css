@@ -314,7 +314,7 @@ html.unipa-ext-active[data-unipa-darkreader="true"] .unipa-button {
 }
 
 html.unipa-ext-active[data-unipa-darkreader="true"] .unipa-update-wizard,
-html.unipa-ext-active[data-unipa-darkreader="true"] :where(#unipa-material-group-dialog, .unipa-dashboard, .unipa-empty, .unipa-onboarding-guide__card, .unipa-onboarding-guide__pill, .unipa-onboarding-tour__card) {
+html.unipa-ext-active[data-unipa-darkreader="true"] :where(#unipa-material-group-dialog, .unipa-dashboard, .unipa-empty) {
   background: unset !important;
   color: unset !important;
   border-color: unset !important;
@@ -1308,8 +1308,6 @@ html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="t
 
 html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="true"]):not(#unipa-bg-force):not(#unipa-bg-layer-guard):not(#unipa-bg-spec) :is(
   .unipa-dashboard,
-  .unipa-onboarding-guide__card,
-  .unipa-onboarding-tour__card,
   #fixedArea,
   #slideR .slide-inner,
   #login .information,
@@ -1415,7 +1413,6 @@ html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="t
   details.unipa-dashboard-section.unipa-accordion-section,
   details.unipa-dashboard-section.unipa-accordion-section:not([open]),
   .unipa-empty,
-  .unipa-onboarding-guide__pill,
   .fc td.fc-other-month,
   #funcLeftContent .yobiContArea,
   #funcLeftContent .yobiContArea > .ui-panel-titlebar,
@@ -1490,7 +1487,6 @@ html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="t
   .unipa-update-wizard__button.is-primary,
   .unipa-update-notice__button,
   .unipa-outage-button.is-primary,
-  .unipa-onboarding-guide__badge,
   #unipa-hidden-undo-toast .unipa-hidden-undo-toast__undo,
   .ui-progressbar .ui-progressbar-value,
   #unipa-official-theme-settings .ui-button.ui-state-active,

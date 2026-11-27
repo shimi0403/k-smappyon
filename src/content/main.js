@@ -101,7 +101,6 @@
     namespace.sessionKeeper?.stop?.();
     namespace.updateWizard?.stop?.();
     namespace.updateNotice?.stop?.();
-    namespace.onboardingGuide?.stop?.();
     namespace.earlyUx?.stop?.();
     darkReaderWatcherHandle?.stop?.();
     darkReaderWatcherHandle = null;
@@ -165,7 +164,6 @@
     namespace.pageEnhancer?.applySettings?.(currentSettings);
     namespace.deadlineDashboard?.start?.();
     namespace.updateNotice?.start?.(currentSettings);
-    namespace.onboardingGuide?.start?.(currentSettings, { onSettingsApplied: applySettings });
     lastRescanAt = Date.now();
     startDeadlinePolling(currentSettings);
 

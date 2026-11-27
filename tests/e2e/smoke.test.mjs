@@ -175,10 +175,7 @@ const MANAGED_KEYS = [
   "submittedCache",
   "ksmappyon.update.notice",
   "unipa.settings",
-  "unipa.custom.bg-image",
-  "ksmappyon.onboarding.completed",
-  "ksmappyon.preset.migration",
-  "ksmappyon.onboarding.tour"
+  "unipa.custom.bg-image"
 ];
 let managedSnapshot = null;
 
@@ -1023,163 +1020,63 @@ test("popup: 3群タブ・基本4項目＋詳細折りたたみ・更新情報�
   await fullTab.waitForFunction(() => document.body.classList.contains("is-full-page"), null, { timeout: 5000 });
 });
 
-test("新規ユーザー初期値: ダッシュボードON(compact)・拡張バッジ・モダンUI ON・初回案内と3プリセット切替", async (t) => {
-  const keys = ["unipa.settings", "ksmappyon.onboarding.completed", "ksmappyon.preset.migration", "ksmappyon.onboarding.tour"];
-  const saved = await evalStorage((list) => chrome.storage.local.get(list), keys);
+test("新規・既存初期値と廃止UI確認: ダッシュボードON・初回案内/3プリセット/1分ツアーは一切表示されず既存設定も維持される", async (t) => {
+  const saved = await storageGet("unipa.settings");
   t.after(async () => {
-    const restore = {};
-    const remove = [];
-    keys.forEach((k) => {
-      if (Object.prototype.hasOwnProperty.call(saved, k)) restore[k] = saved[k];
-      else remove.push(k);
-    });
-    if (Object.keys(restore).length) await storageSet(restore);
-    if (remove.length) await storageRemove(remove);
+    if (saved !== undefined) await storageSet({ "unipa.settings": saved });
+    else await storageRemove("unipa.settings");
   });
 
-  await storageRemove(keys);
+  // 1) 新規ユーザー初期値: ダッシュボードON・拡張有効・初回案内/プリセット/ツアーUIは生成されない
+  await storageRemove("unipa.settings");
   const page = await openFakePortal();
   t.after(async () => { await page.close().catch(() => {}); });
   await page.locator("#unipa-learning-dashboard").waitFor({ timeout: 15000 });
-  await page.locator("#unipa-onboarding-guide").waitFor({ timeout: 15000 });
 
-  const initial = await page.evaluate(() => {
-    const dash = document.getElementById("unipa-learning-dashboard");
-    const badge = document.getElementById("unipa-dashboard-badge");
-    const guide = document.getElementById("unipa-onboarding-guide");
-    const pills = Array.from(document.querySelectorAll(".unipa-onboarding-guide__pill")).map((n) => n.dataset.presetId);
-    return {
-      active: document.documentElement.classList.contains("unipa-ext-active"),
-      dashPresent: Boolean(dash),
-      hasExtBadge: Boolean(badge),
-      guideSetup: Boolean(guide?.classList.contains("is-setup")),
-      pills
-    };
-  });
-
+  const initial = await page.evaluate(() => ({
+    active: document.documentElement.classList.contains("unipa-ext-active"),
+    dashPresent: Boolean(document.getElementById("unipa-learning-dashboard")),
+    hasExtBadge: Boolean(document.getElementById("unipa-dashboard-badge")),
+    hasGuide: Boolean(document.getElementById("unipa-onboarding-guide")),
+    hasTour: Boolean(document.getElementById("unipa-onboarding-tour")),
+    pillCount: document.querySelectorAll(".unipa-onboarding-guide__pill").length
+  }));
   assert.equal(initial.active, true, "新規初期値で拡張が有効になっていない");
   assert.equal(initial.dashPresent, true, "新規初期値でダッシュボードが表示されていない");
   assert.equal(initial.hasExtBadge, false, "ダッシュボードに不要なk-smappyon追加バッジが出ないこと");
-  assert.equal(initial.guideSetup, true, "新規ユーザー向け初回案内カードが表示されない");
-  assert.deepEqual(initial.pills, ["appearance", "standard", "full"], "3プリセットピルが揃っていない");
-
-  // プリセットピル「見た目だけ」を押すとリロードなしで即ダッシュボードがOFFになる
-  await page.locator('.unipa-onboarding-guide__pill[data-preset-id="appearance"]').click();
-  await page.locator("#unipa-learning-dashboard").waitFor({ state: "detached", timeout: 10000 });
-  const switched = await storageGet("unipa.settings");
-  assert.equal(switched?.dashboardEnabled, false, "「見た目だけ」への切替が保存されない");
-  assert.equal(switched?.autoLoginClickEnabled, false, "自動ログインはOFFのまま維持されること");
+  assert.equal(initial.hasGuide, false, "廃止された初回案内・移行カードが出ないこと");
+  assert.equal(initial.hasTour, false, "廃止された1分ツアーUIが出ないこと");
+  assert.equal(initial.pillCount, 0, "廃止された3プリセットピルが出ないこと");
   await page.close();
-});
 
-test("既存ユーザー移行: 旧設定を黙って上書きせず 移行カードを表示し、保持と標準切替が効く", async (t) => {
-  const keys = ["unipa.settings", "ksmappyon.onboarding.completed", "ksmappyon.preset.migration", "ksmappyon.onboarding.tour"];
-  const saved = await evalStorage((list) => chrome.storage.local.get(list), keys);
-  t.after(async () => {
-    const restore = {};
-    const remove = [];
-    keys.forEach((k) => {
-      if (Object.prototype.hasOwnProperty.call(saved, k)) restore[k] = saved[k];
-      else remove.push(k);
-    });
-    if (Object.keys(restore).length) await storageSet(restore);
-    if (remove.length) await storageRemove(remove);
-  });
-
-  // 旧2.3配布状態（dashboard=OFF, smartMode=ON）を用意し、migration未記録にする
-  await storageRemove(["ksmappyon.preset.migration", "ksmappyon.onboarding.tour"]);
+  // 2) 既存ユーザーの dashboard=OFF 設定は黙って上書きされない
   await storageSet({
-    "ksmappyon.onboarding.completed": "installed-before-1.5.0",
     "unipa.settings": {
       extensionEnabled: true,
       dashboardEnabled: false,
-      smartModeEnabled: true,
-      smartModePresetMigrated: true,
-      lockResetMigrated: true,
-      startupPreset20261023Migrated: true
+      lockResetMigrated: true
     }
   });
-
   const keepPage = await openFakePortal();
-  await keepPage.locator("#unipa-onboarding-guide.is-migrate").waitFor({ timeout: 15000 });
-  const beforeChoice = await keepPage.evaluate(() => ({
-    dashPresent: Boolean(document.getElementById("unipa-learning-dashboard"))
+  t.after(async () => { await keepPage.close().catch(() => {}); });
+  await keepPage.waitForTimeout(600);
+  const keepState = await keepPage.evaluate(() => ({
+    dashPresent: Boolean(document.getElementById("unipa-learning-dashboard")),
+    hasGuide: Boolean(document.getElementById("unipa-onboarding-guide")),
+    hasTour: Boolean(document.getElementById("unipa-onboarding-tour"))
   }));
-  assert.equal(beforeChoice.dashPresent, false, "既存ユーザーのdashboard=OFF設定が黙って上書きされている");
-
-  // 「今の設定のまま続ける」で既存設定を変えずに閉じる
-  await keepPage.getByRole("button", { name: "今の設定のまま続ける" }).click();
-  await keepPage.locator("#unipa-onboarding-guide").waitFor({ state: "detached", timeout: 10000 });
-  const afterKeepSettings = await storageGet("unipa.settings");
-  const afterKeepMigration = await storageGet("ksmappyon.preset.migration");
-  assert.equal(afterKeepSettings?.dashboardEnabled, false, "「今の設定のまま続ける」後にdashboardEnabledが変わっている");
-  assert.equal(afterKeepMigration?.status, "dismissed", "移行見送り状態が記録されていない");
+  assert.equal(keepState.dashPresent, false, "既存ユーザーのdashboard=OFF設定が維持されること");
+  assert.equal(keepState.hasGuide, false, "既存ユーザーでも移行カードが出ないこと");
+  assert.equal(keepState.hasTour, false, "既存ユーザーでも1分ツアーが出ないこと");
   await keepPage.close();
 
-  // 未回答状態なら「新しい標準に切り替える」でリロードなしに標準へ移行できる
-  await storageRemove("ksmappyon.preset.migration");
-  const migratePage = await openFakePortal();
-  await migratePage.locator("#unipa-onboarding-guide.is-migrate").waitFor({ timeout: 15000 });
-  await migratePage.getByRole("button", { name: "新しい標準に切り替える" }).click();
-  await migratePage.locator("#unipa-learning-dashboard").waitFor({ timeout: 15000 });
-  const afterMigrateSettings = await storageGet("unipa.settings");
-  const afterMigrateState = await storageGet("ksmappyon.preset.migration");
-  assert.equal(afterMigrateSettings?.dashboardEnabled, true, "標準切替でdashboardEnabledがONになっていない");
-  assert.equal(afterMigrateSettings?.autosaveInterval, 300, "標準切替でautosaveIntervalが300秒(5分)になっていない");
-  assert.equal(afterMigrateState?.status, "migrated", "移行完了状態が記録されていない");
-  await migratePage.close();
-});
-
-test("初回セットアップ (welcome.html?mode=setup) と Moodle型初回ツアー", async (t) => {
-  const keys = ["unipa.settings", "ksmappyon.onboarding.completed", "ksmappyon.preset.migration", "ksmappyon.onboarding.tour"];
-  const saved = await evalStorage((list) => chrome.storage.local.get(list), keys);
-  t.after(async () => {
-    const restore = {};
-    const remove = [];
-    keys.forEach((k) => {
-      if (Object.prototype.hasOwnProperty.call(saved, k)) restore[k] = saved[k];
-      else remove.push(k);
-    });
-    if (Object.keys(restore).length) await storageSet(restore);
-    if (remove.length) await storageRemove(remove);
-  });
-
-  await storageRemove(keys);
-  const setupPage = await context.newPage();
-  await setupPage.goto(`chrome-extension://${extensionId}/src/welcome/welcome.html?mode=setup`);
-  await setupPage.locator("#setupContent:not([hidden])").waitFor({ timeout: 10000 });
-
-  // プレビュー欄は廃止済みで、プリセットカード選択状態が即座に切り替わる
-  assert.equal(await setupPage.locator("#setupPreview").count(), 0, "初期セットアップのプレビュー要素が残っている");
-  await setupPage.locator('.preset-card[data-preset-id="full"]').click();
-  const checked = await setupPage.locator('.preset-card[data-preset-id="full"]').getAttribute("aria-checked");
-  assert.equal(checked, "true", "プリセット選択が反映されていない");
-
-  // Step 2 -> 保存して完了へ -> Step 3
-  await setupPage.locator("#setupNextToStep2Button").click();
-  await setupPage.locator("#setupStep2:not([hidden])").waitFor({ timeout: 5000 });
-  await setupPage.locator("#setupSaveAndNextButton").click();
-  await setupPage.locator("#setupStep3:not([hidden])").waitFor({ timeout: 5000 });
-  const savedAfterSetup = await storageGet("unipa.settings");
-  assert.equal(savedAfterSetup?.classProfileAutoExpandEnabled, true, "フルプリセットの保存が効いていない");
-  await setupPage.close();
-
-  // ポータルでMoodle型1画面1ポイントツアーを実行・完走する
-  await storageSet({ "ksmappyon.onboarding.tour": { active: true, step: 0 } });
-  const tourPage = await openFakePortal();
-  await tourPage.locator("#unipa-onboarding-tour").waitFor({ timeout: 15000 });
-  for (let i = 0; i < 6; i += 1) {
-    const doneBtn = tourPage.locator('#unipa-onboarding-tour button:has-text("完了する")');
-    if (await doneBtn.count()) {
-      await doneBtn.click();
-      break;
-    }
-    await tourPage.locator('#unipa-onboarding-tour button:has-text("次へ")').click();
-  }
-  await tourPage.locator("#unipa-onboarding-tour").waitFor({ state: "detached", timeout: 10000 });
-  const tourRecord = await storageGet("ksmappyon.onboarding.tour");
-  assert.equal(tourRecord?.completed, true, "ツアー完了状態が保存されていない");
-  await tourPage.close();
+  // 3) welcome.html はセットアップ・3プリセット・ツアーを持たず更新履歴画面を表示する
+  const welcomePage = await context.newPage();
+  t.after(async () => { await welcomePage.close().catch(() => {}); });
+  await welcomePage.goto(`chrome-extension://${extensionId}/src/welcome/welcome.html`);
+  await welcomePage.locator("#updateContent:not([hidden])").waitFor({ timeout: 10000 });
+  assert.equal(await welcomePage.locator("#setupContent, #presetCardList, #setupOpenPortalTourButton").count(), 0);
+  await welcomePage.close();
 });
 
 test("popup: テーマ・背景・色分けのセクション統合・ポータル整理モード廃止・表示トグルの正方向(ON=表示)統一", async (t) => {

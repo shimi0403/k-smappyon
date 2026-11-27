@@ -12,73 +12,13 @@
     <header class="welcome-header">
       <img src="../../icons/active/icon-128.png" alt="" width="88" height="88">
       <div>
-        <p class="eyebrow" id="welcomeEyebrow">はじめまして</p>
-        <h1 id="welcomeTitle">k-smappyonへようこそ</h1>
+        <p class="eyebrow" id="welcomeEyebrow">アップデート</p>
+        <h1 id="welcomeTitle">k-smappyon</h1>
         <p id="welcomeLead">K-SMAPYⅡを読みやすく整え、学習情報を確認しやすくする非公式拡張機能です。</p>
       </div>
     </header>
 
-    <section id="setupContent" class="welcome-card setup-card" hidden>
-      <nav aria-label="初期設定のステップ" class="setup-steps" id="setupStepIndicators">
-        <span class="setup-step-pill is-active" data-step-indicator="1">1. 使い方をえらぶ</span>
-        <span class="setup-step-pill" data-step-indicator="2">2. 見た目と自動動作</span>
-        <span class="setup-step-pill" data-step-indicator="3">3. はじめる</span>
-      </nav>
-
-      <div class="setup-step" id="setupStep1">
-        <div class="preset-list" id="presetCardList" role="radiogroup" aria-label="使い方プリセット"></div>
-        <div class="final-actions">
-          <button id="setupNextToStep2Button" class="primary-button" type="button">次へ：見た目と自動動作を確認</button>
-          <button id="setupQuickCompleteButton" class="secondary-button" type="button">この内容で始める</button>
-        </div>
-      </div>
-
-      <div class="setup-step" id="setupStep2" hidden>
-        <h2>テーマの色と自動動作の確認</h2>
-        <p class="setup-note">自動ログインや回答タイマー停止などの自動操作は標準ではOFFです（クラスプロファイル自動展開は標準ON）。必要なものだけ切り替えられます。</p>
-        <div class="setup-options">
-          <label class="setup-field">
-            <span><strong>テーマの色</strong><small>拡張機能とK-SMAPYⅡ全体の配色（ライト／ダーク）を選べます</small></span>
-            <select id="setupThemeMode">
-              <option value="system">OSの設定に合わせる（推奨）</option>
-              <option value="light">ライト</option>
-              <option value="dark">ダーク</option>
-            </select>
-          </label>
-          <label class="setup-toggle">
-            <span><strong>クラスプロファイル自動展開</strong><small>科目画面で当日・全曜日のパネルを自動で開きます</small></span>
-            <input id="setupAutoExpand" type="checkbox">
-          </label>
-          <label class="setup-toggle">
-            <span><strong>自動ログインボタン押下</strong><small>ログイン画面で自動的にサインインボタンへ進みます</small></span>
-            <input id="setupAutoLogin" type="checkbox">
-          </label>
-          <label class="setup-toggle">
-            <span><strong>回答タイマーの停止</strong><small>アンケートやテストの自動提出タイマーを止めます</small></span>
-            <input id="setupStopTimer" type="checkbox">
-          </label>
-        </div>
-        <div class="final-actions">
-          <button id="setupBackToStep1Button" class="secondary-button" type="button">戻る</button>
-          <button id="setupSaveAndNextButton" class="primary-button" type="button">保存して完了へ</button>
-        </div>
-      </div>
-
-      <div class="setup-step" id="setupStep3" hidden>
-        <h2>準備ができました！</h2>
-        <p class="setup-summary" id="setupSavedSummary"></p>
-        <div class="setup-done-hints">
-          <p>実際のK-SMAPYⅡを開くと、ポータル画面上で<strong>1画面1ポイントの初回ツアー</strong>も確認できます。</p>
-          <p>設定はいつでも画面右上の設定アイコン（pyon）または拡張機能アイコンから変更できます。</p>
-        </div>
-        <div class="final-actions">
-          <button id="setupOpenPortalTourButton" class="primary-button" type="button">K-SMAPYⅡを開いてツアーを始める</button>
-          <button id="setupOpenFullSettingsButton" class="secondary-button" type="button">全画面設定を開く</button>
-        </div>
-      </div>
-    </section>
-
-    <section id="updateContent" class="welcome-card update-card" hidden>
+    <section id="updateContent" class="welcome-card update-card">
       <p class="version-line"><span id="previousVersion"></span><span aria-hidden="true">→</span><strong id="currentVersion"></strong></p>
       <h2>今回の主な変更</h2>
       <p class="release-message">k-smappyon 2.4 を公開しました！<br>ポータル重要タブ・学習ダッシュボードの大幅刷新、カスタム配色・背景画像カスタマイズ、設定画面の全面整理に加え、収集精度・安定性の不具合を多数修正しました。</p>
@@ -100,7 +40,7 @@
         <li><strong>キーボードショートカット</strong>：g h（ホーム）、g p（クラスプロファイル）、/（検索・フィルタへフォーカス）を追加（入力欄フォーカス中は誤動作を防止）</li>
         <li><strong>ログイン救済とタイムアウト自動復帰</strong>：ログイン直後の真っ白画面フリーズ救済、別タブでログイン完了時の古いログインタブ自動閉鎖、タイムアウト画面からの自動ログイン画面復帰を追加</li>
         <li><strong>停止画面の起案メモと回答タイマー・文字数カウンター強化</strong>：深夜メンテナンス画面で保存済み課題内容・添付情報・文字数を確認しながら下書きできるUIへ強化し、回答タイマーの自動提出処理中和と文字数カウンターの制限警告表示を追加</li>
-        <li><strong>初回3ステップ設定・初回ツアー・設定画面の操作性向上</strong>：3つの使い方（「見た目だけ」「課題・締切をまとめる」「全部使う」）から選ぶ初回3ステップ設定、ポータル上の1画面1ポイント初回ツアー、既存ユーザー向け移行案内、設定検索・ON件数表示・下部保存バー＆元に戻す（Undo）・ストレージ使用量メーターを追加</li>
+        <li><strong>設定画面の操作性向上</strong>：設定検索・ON件数表示・下部保存バー＆元に戻す（Undo）・ストレージ使用量メーターを追加</li>
         <li><strong>バックアップ対象の拡充と設定のみ初期化</strong>：バックアップ／復元に非表示項目・カスタム背景画像を追加し、ユーザーデータを残したまま設定のみ戻せる「設定を初期化」ボタン（Undo対応）を追加</li>
         <li><strong>ローカル下書き自動保護と未保存離脱ガード</strong>：課題・アンケート・テスト記述欄の入力を端末内へ自動退避して復元バーを表示し、未保存のままページを閉じようとした際の離脱確認を追加</li>
         <li><strong>ノートPC 2分割画面（狭幅ウィンドウ）対応と学生時間割表強化</strong>：画面幅1024px以下での横スクロール解消・縦積みレイアウトに対応し、公式「学生時間割表」の科目色分けとクラスプロファイル直行ボタンを追加</li>
@@ -109,7 +49,7 @@
       <h3>修正・改善</h3>
       <ul id="releaseFixes" class="release-notes">
         <li><strong>設定画面の3タブ再編・テーマ統合・表示トグル統一</strong>：設定を3タブ（基本／授業・入力／公式UI・管理）へ整理し、テーマの色（ダークモード）・科目色分け・カスタムカラー・背景画像を1セクションへ統合。表示・非表示トグルの表記と向きをすべて「〜を表示（ON=表示）」に統一</li>
-        <li><strong>不要機能の撤去とフラットUI一本化による軽量化</strong>：ポータル整理モード、常時表示のメンテナンス予告バナー、提出前チェックパネル、旧時間割・成績出力ツール、ダッシュボード内の旧お知らせ・学内リンク・学習状況セクション、UI倍率ズーム、曜日別自動展開トグル、重複スクリプトや未使用スタイルを撤去しフラットUIへ一本化</li>
+        <li><strong>不要機能の撤去とフラットUI一本化による軽量化</strong>：ポータル整理モード、初回セットアップ・使い方選択・初回ツアー、常時表示のメンテナンス予告バナー、提出前チェックパネル、旧時間割・成績出力ツール、ダッシュボード内の旧お知らせ・学内リンク・学習状況セクション、UI倍率ズーム、曜日別自動展開トグル、重複スクリプトや未使用スタイルを撤去しフラットUIへ一本化</li>
         <li><strong>モジュール責務分割とDOM監視の負荷軽減</strong>：巨大スクリプトをログイン復帰・資料一括DL・公式テーマ統合へ分割し、MutationObserverの監視範囲限定とホバー差分スキップで操作時の再計算負荷を大幅に低減</li>
         <li><strong>課題・アンケート・テストの収集・完了判定バグを修正</strong>：「回答中」アンケートの回答済み誤判定、タイトル内語句や「一時保存／下書き」メッセージによる提出済み誤判定、受付開始前課題の未提出混入、別科目の同名アンケート消失、表記揺れ重複や古い期限未定ゴースト課題の残存、提出済みから「未提出に戻す」際のデータ消失、回次ハイフンや点数表記の日付誤認を修正</li>
         <li><strong>全サブ画面の背景半透明化・ダーク配色補正と公式アイコン保護</strong>：課題提出・アンケート回答に加え、テスト受験・ダイアログ・カレンダー・オートコンプリート・各種一覧テーブルの二重塗り解消とダーク視認性を横断補正し、Ajax遷移後の背景レイヤー即時復元や公式アイコン・等幅フォント時の文字化けを保護</li>
