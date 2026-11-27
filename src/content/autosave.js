@@ -256,6 +256,11 @@
 
   function onBeforeUnload(event) {
     if (!started || !dirty || Date.now() < bypassBeforeUnloadUntil) return;
+    try {
+      if (document.getElementById("unipa-update-wizard")
+        || document.getElementById("unipa-session-timeout-banner")
+        || sessionStorage.getItem("unipa.update.wizard.active") === "1") return;
+    } catch (_error) {}
     if (!collectDraftFields().some((field) => readFieldValue(field).trim().length > 0)) return;
     event.preventDefault();
     event.returnValue = "";

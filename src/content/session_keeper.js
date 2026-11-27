@@ -33,18 +33,32 @@
   function isLoginLike() {
     if (currentRoute() === "login") return true;
     const url = location.href.toLowerCase();
-    return url.includes("/pk/pky501/") || url.includes("login") || Boolean(document.getElementById("loginForm") || document.querySelector("input[type='password']"));
+    if (url.includes("/pk/pky501/") || url.includes("login") || Boolean(document.getElementById("loginForm") || document.querySelector("input[type='password']"))) {
+      return true;
+    }
+    if (/error\s*page|エラーページ|システム停止中/i.test(document.title || "")) return true;
+    if (namespace.loginSessionHelper?.detectSessionTimeoutErrorPage?.(document, location)) return true;
+    return false;
   }
 
   function containsConflictError() {
-    const text = String(document.body?.innerText || document.body?.textContent || "").replace(/[\s　]+/g, " ");
+    const errEl = document.getElementById("errForm");
+    const hasNav = Boolean(document.getElementById("menuForm") || document.getElementById("mainMenu") || document.getElementById("portalSupport") || document.getElementById("funcContent"));
+    const scopeText = errEl
+      ? String(errEl.innerText || "")
+      : (!hasNav ? String(document.body?.innerText || "") : "");
+    const text = scopeText.replace(/[\s　]+/g, " ");
     return /別の画面で操作|他の画面で操作|別画面で操作/.test(text);
   }
 
   function hasVisibleDialog() {
-    return Array.from(document.querySelectorAll(".ui-dialog, [role='dialog']")).some((dialog) => {
+    return Array.from(document.querySelectorAll(".ui-dialog, [role='dialog'], .ui-blockui, .ui-widget-overlay")).some((dialog) => {
       const style = getComputedStyle(dialog);
-      return !dialog.hidden && dialog.getAttribute("aria-hidden") !== "true" && style.display !== "none" && style.visibility !== "hidden";
+      return !dialog.hidden
+        && dialog.getAttribute("aria-hidden") !== "true"
+        && !dialog.classList.contains("ui-helper-hidden")
+        && style.display !== "none"
+        && style.visibility !== "hidden";
     });
   }
 

@@ -237,9 +237,25 @@
     });
   }
 
-  // 公式ホームのタブ列の直行ボタンから遷移する。
+  // 公式ホームのタブ列の直行ボタンから遷移・起動する。
   function runShortcutTab(entry) {
-    namespace.utils.debugLog?.("nav", "shortcut-tab click", { target: entry.target });
+    namespace.utils.debugLog?.("nav", "shortcut-tab click", { target: entry.target, action: entry.action || "route" });
+    if (entry.action === "task-search") {
+      try {
+        const result = namespace.updateWizard?.start?.();
+        if (result?.catch) {
+          result.catch((error) => {
+            console.error("[k-smappyon] update guide failed", error);
+            namespace.utils.debugLog?.("wizard", "起動失敗", { message: error?.message || String(error) });
+          });
+        } else if (!namespace.updateWizard?.start) {
+          namespace.utils.debugLog?.("wizard", "起動失敗", { reason: "未定義" });
+        }
+      } catch (error) {
+        console.error("[k-smappyon] update guide failed", error);
+      }
+      return;
+    }
     namespace.pageContext?.activateRoute?.(entry.target)?.then?.((result) => {
       namespace.utils.debugLog?.("nav", "shortcut-tab activateRoute結果", { target: entry.target, result });
     })?.catch?.(() => null);
@@ -248,7 +264,8 @@
   const PORTAL_NAV_SHORTCUT_PATHS = {
     bulletin: ["M3 11l12-5v12L3 13v-2z", "M15 8a4 4 0 0 1 0 8", "M6 14l1.5 5h2L8 14"],
     profile: ["M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21V5.5z", "M4 18.5A2.5 2.5 0 0 1 6.5 16H20"],
-    questionnaires: ["M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M8 10h8", "M8 14h5"]
+    questionnaires: ["M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M8 10h8", "M8 14h5"],
+    taskSearch: ["M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14z", "M21 21l-4.35-4.35"]
   };
 
   function createPortalNavJumpItem(entry, modelLi, modelAnchor) {
@@ -273,7 +290,7 @@
     return li;
   }
 
-  // 重要などのタブ一覧:「非表示」タブの横に「掲示」「クラスプロファイル」「アンケート」直行ボタンを配置する。
+  // 重要などのタブ一覧:「非表示」タブの横に「掲示」「クラスプロファイル」「アンケート」「課題検索」直行ボタンを配置する。
   function applyOfficialShortcutTabs(settings) {
     const route = namespace.pageContext?.detectPageType?.() || document.documentElement.dataset.unipaPage || "";
     const tabsRoot = document.querySelector("#portalSupport .ui-tabs");
@@ -292,7 +309,8 @@
     const navButtons = [
       { id: "unipa-portal-shortcut-bulletin", label: "掲示", description: "掲示板を開きます", target: "bulletin" },
       { id: "unipa-portal-shortcut-profile", label: "クラスプロファイル", description: "クラスプロファイルを開きます", target: "profile" },
-      { id: "unipa-portal-shortcut-questionnaires", label: "アンケート", description: "アンケート回答一覧を開きます", target: "questionnaires" }
+      { id: "unipa-portal-shortcut-questionnaires", label: "アンケート", description: "アンケート回答一覧を開きます", target: "questionnaires" },
+      { id: "unipa-portal-shortcut-task-search", label: "課題検索", description: "課題・アンケート・テストの最新情報を巡回確認します", target: "taskSearch", action: "task-search" }
     ];
     const hiddenTabLi = document.getElementById("unipa-ext-tab-hidden-li")
       || document.getElementById("unipa-ext-tab-submitted-li")
@@ -1262,8 +1280,13 @@
 
     document.addEventListener("click", (event) => {
       const submit = event.target.closest?.("button, input[type='submit'], input[type='button']");
-      const isAjaxSubmit = (submit?.getAttribute?.("onclick") || "").includes("PrimeFaces.ab");
-      if (submit && !isAjaxSubmit && document.documentElement.dataset.unipaExtensionEnabled !== "false" && !submit.closest?.("[data-unipa-extension]") && !submit.disabled) {
+      const submitOnclick = submit?.getAttribute?.("onclick") || "";
+      const isAjaxSubmit = submitOnclick.includes("PrimeFaces.ab");
+      const isNavigationSubmit = Boolean(submit) && (
+        submit.matches?.("input[type='submit'], button[type='submit']")
+        || /submit|syncTransition|addSubmitParam|confirmIfModified/i.test(submitOnclick)
+      );
+      if (submit && isNavigationSubmit && !isAjaxSubmit && document.documentElement.dataset.unipaExtensionEnabled !== "false" && !submit.closest?.("[data-unipa-extension]") && !submit.disabled) {
         const now = Date.now();
         const last = Number(submit.dataset.unipaBusyAt) || 0;
         if (now - last < 2000) {

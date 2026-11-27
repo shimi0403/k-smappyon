@@ -278,22 +278,57 @@
     });
   }
 
+  function clearStaleFailureFlagIfHealthy() {
+    try {
+      if (!sessionStorage.getItem("unipa.outage.failedAt")) return;
+      if (namespace.utils?.isJstMaintenanceWindow?.()) return;
+      if (document.getElementById("portalSupport") || document.getElementById("menuForm")) {
+        sessionStorage.removeItem("unipa.outage.failedAt");
+      }
+    } catch (_error) {}
+  }
+
+  function isVisibleNode(node) {
+    if (!node || node.nodeType !== 1) return false;
+    if (node.hidden || node.getAttribute?.("aria-hidden") === "true") return false;
+    if (node.style?.display === "none" || node.style?.visibility === "hidden") return false;
+    if (node.classList?.contains?.("ui-hidden-container") || node.classList?.contains?.("ui-helper-hidden")) return false;
+    let isFixed = false;
+    try {
+      if (typeof getComputedStyle === "function") {
+        const cs = getComputedStyle(node);
+        if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0") return false;
+        isFixed = cs.position === "fixed";
+      }
+    } catch (_error) {}
+    return node.offsetParent !== null || isFixed;
+  }
+
   async function flushQueue() {
     if (inFlight || !started) return;
+    // 通常ログイン中のページで不要な HEAD リクエストを撃って JSF セッションを壊さない。
+    // 停止中/直近提出失敗からの復旧確認が必要な場合、または対象ページに下書きキューがある場合のみ処理する。
+    if (!isRestoreTargetPage()) return;
     const queue = await readQueue();
-    if (!queue.length) {
+    const pendingSubmitQueue = queue.filter((item) => item && item.kind !== MAINT_KIND);
+    if (!pendingSubmitQueue.length) {
       hideBanner();
       return;
     }
-    const entry = queue.find((item) => item.pageKey === pageKey());
+    const entry = pendingSubmitQueue.find((item) => item.pageKey === pageKey());
     if (!entry) return;
-    if (!await checkRecovered()) {
+    if (namespace.utils?.isJstMaintenanceWindow?.()) {
       showBanner(entry.autoSubmit);
       return;
     }
     if (entry.declined) return;
     if (!entry.autoSubmit) {
       namespace.utils.debugLog?.("outage", "ファイル提出ありのため手動提出を案内", { title: entry.title });
+      return;
+    }
+    if (!findSubmitButton()) return;
+    if (failureRecorded() && !await checkRecovered()) {
+      showBanner(entry.autoSubmit);
       return;
     }
     inFlight = true;
@@ -345,14 +380,17 @@
       if (!button || !isRestoreTargetPage()) return;
       const text = String(button.innerText || button.textContent || button.value || "").trim();
       if (!SUBMIT_LABELS.some((label) => text === label || text.startsWith(label))) return;
-      // 押下後にエラー・メンテナンス画面へ遷移またはエラーメッセージが出た場合のみ停止記録する
-      // (課題本文や設問内の「エラー」「失敗」などの単語での誤爆を防ぐため、エラー専用領域のみ検査)
+      // 押下後にエラー・メンテナンス画面へ遷移または可視のエラーメッセージが出た場合のみ停止記録する
+      // (全ページに非表示常駐する .errMessageDlgAlt2 等の誤爆を防ぐため可視ノードのみ検査)
       trackTimeout(() => {
         const errAreaText = Array.from(document.querySelectorAll(
           ".ui-messages-error, .errMessage, .errMessageDlgAlt, .errMessageDlgAlt2, .warnMessageDlgAlt, .ui-message-error, #errArea"
-        )).map((node) => String(node.textContent || "")).join(" ");
+        ))
+          .filter(isVisibleNode)
+          .map((node) => String(node.innerText || node.textContent || ""))
+          .join(" ");
         const titleText = String(document.title || "");
-        const hasOutageSignal = /メンテナンス|サービス停止|利用停止|利用時間外|エラー|Error Page|失敗/i.test(`${titleText} ${errAreaText}`);
+        const hasOutageSignal = /メンテナンス|サービス停止|利用停止|利用時間外|システム停止|503/i.test(`${titleText} ${errAreaText}`);
         if (hasOutageSignal) {
           trackFailure();
           saveDraft().catch(() => {});
@@ -376,26 +414,43 @@
     window.setTimeout(() => { toast.style.display = "none"; }, 4000);
   }
 
-  // 停止画面 (Jga00101) での起案パネル + 復旧後の自動復元 (B方式)。
+  // 停止画面での起案パネル + 復旧後の自動復元 (B方式)。
   // サーバー通信不可のためキャッシュ一覧から件名を起こし、本文は件名IDで端末保存する。
+  function hasNormalPortalOrCourseShell() {
+    return Boolean(document.querySelector("#funcContent, .yobiContArea, .jugyoListArea, #menuForm, #portalSupport, #loginForm"));
+  }
+
+  function isSessionOrLogoutErrorPage(bodyText) {
+    if (document.getElementById("loginForm") || document.querySelector("input[type='password']")) return true;
+    if (document.getElementById("unipa-session-timeout-banner")) return true;
+    if (namespace.loginSessionHelper?.detectSessionTimeoutErrorPage?.(document, location)) return true;
+    const text = String(bodyText || "");
+    if (/タイムアウト|セッション.{0,16}(?:切れ|無効|終了)|自動的にログアウト|再ログイン|(?:再度|もう一度|改めて|はじめから|最初から)?ログイン(?:し直|しなお|をやり直|を行って|して(?:くだ|下さ|いただ))/.test(text)) {
+      return true;
+    }
+    return false;
+  }
+
   function isMaintenancePage() {
-    if (/Jga00101\.xhtml/.test(location.pathname)) return true;
+    if (hasNormalPortalOrCourseShell()) return false;
     if (/システム停止中/.test(document.title || "")) return true;
     const bodyText = String(document.body?.innerText || "");
-    return /サービス停止中/.test(bodyText) && !document.querySelector("#funcContent");
+    if (/サービス停止中|システム停止中|定期メンテナンス中|2:00[〜～~-]5:00\s*はサービス停止/.test(bodyText)) return true;
+    return false;
   }
 
   const normalizeItemTitle = namespace.utils.normalizeKey;
 
-  // 操作継続不能画面 (「この画面を閉じてください」系) にも起案パネルを出す。
-  // 既知の画面 (profile/assignment等) では出さない。不明画面かつ入力欄なしに限定する。
+  // 操作継続不能画面 (「この画面を閉じてください」系) に起案パネルを出す。
+  // 既知の画面 (profile/assignment等) およびログアウト・タイムアウト・再ログイン画面では絶対に出さない。
   function isDeadEndErrorPage() {
-    if (isMaintenancePage()) return false;
+    if (isMaintenancePage() || hasNormalPortalOrCourseShell()) return false;
     try {
       if ((namespace.pageContext?.detectPageType?.() || "unknown") !== "unknown") return false;
     } catch (_error) {}
     const bodyText = String(document.body?.innerText || "");
     if (!/この画面を閉じて/.test(bodyText)) return false;
+    if (isSessionOrLogoutErrorPage(bodyText)) return false;
     if (document.querySelector("#funcContent textarea, #funcContent input[type='text'], #funcContent [contenteditable='true'], #funcContent input[type='radio'], #funcContent input[type='checkbox'], #funcContent select")) return false;
     return true;
   }
@@ -983,6 +1038,7 @@
     }
     if (window.top !== window) return;
     started = true;
+    clearStaleFailureFlagIfHealthy();
     installFailureHook();
     if (isMaintenancePage() || isDeadEndErrorPage()) renderMaintenancePanel().catch(() => {});
     else trackTimeout(() => tryRestoreMaintenanceDraft().catch(() => {}), 3000);
@@ -1013,6 +1069,16 @@
     document.querySelectorAll("[data-unipa-paste]")?.forEach((node) => node.remove());
   }
 
-  namespace.outageDrafts = { start, stop };
+  namespace.outageDrafts = {
+    start,
+    stop,
+    _helpers: {
+      isVisibleNode,
+      isMaintenancePage,
+      isDeadEndErrorPage,
+      isSessionOrLogoutErrorPage,
+      clearStaleFailureFlagIfHealthy
+    }
+  };
   globalThis.UnipaExt = namespace;
 })();

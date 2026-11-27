@@ -385,7 +385,7 @@ async function closeStaleLoginTabs(context, sender, settings) {
       : { url: "*://ksmapy.kokugakuin.ac.jp/*" };
     const openTabs = await chrome.tabs.query(query).catch(() => []);
     await Promise.all(openTabs.map(async (tab) => {
-      if (tab.id == null || tab.id === currentTabId || tab.pinned) return;
+      if (tab.id == null || tab.id === currentTabId || tab.pinned || tab.active) return;
       if (!isAllowedUrl(tab.url)) return;
       const isStaleLogin = isLoginEntryUrl(tab.url) || (loginTabIds.has(String(tab.id)) && !isKnownLoggedInUrl(tab.url));
       if (!isStaleLogin) return;
@@ -440,6 +440,7 @@ async function runKeepalive() {
   if (openUnipaTabs.length !== 1) return { ok: true };
 
   const tab = openUnipaTabs[0];
+  if (tab.status && tab.status !== "complete") return { ok: true };
 
   // 自動更新・資料DLの実行中は並行通信を避ける (ViewState競合による操作無効防止)
   try {

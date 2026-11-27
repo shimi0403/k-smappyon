@@ -1137,12 +1137,17 @@
         return;
       }
     } catch (_error) {}
-    // エラー画面では打ち切る
+    // エラー画面では打ち切る (#errForm またはナビ無しのエラーシェル限定で、通常掲示本文の誤爆を防ぐ)
     try {
-      const bodyText = String(document.body?.innerText || "");
-      if (/別の画面で操作|セッション.*(切れ|無効|タイムアウト)/.test(bodyText)) {
-        await failDirectNav(state, "error-page");
-        return;
+      const errForm = document.getElementById("errForm");
+      const hasNormalShell = Boolean(document.getElementById("portalSupport") || document.getElementById("menuForm") || document.getElementById("funcContent"));
+      const isErrorShell = Boolean(errForm) || (!hasNormalShell && /Error\s*Page|エラー/i.test(String(document.title || "")));
+      if (isErrorShell) {
+        const errText = String(errForm?.innerText || document.body?.innerText || "");
+        if (/別の画面で操作|セッション.*(切れ|無効|タイムアウト)|タイムアウトしました/.test(errText)) {
+          await failDirectNav(state, "error-page");
+          return;
+        }
       }
     } catch (_error) {}
     const spec = getDirectSpec(state.kind);

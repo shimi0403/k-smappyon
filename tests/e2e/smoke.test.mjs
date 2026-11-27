@@ -3369,7 +3369,7 @@ test("ポータル新UI一式: 重要上部表示・期限あり横直行ボタ�
   assert.equal(checks.extraIndices.length, 3, "アンケート・課題・テストの3件が重要タブに表示されること");
   assert.equal(checks.hasUpcomingInImp, false, "受付開始前課題は重要タブに表示されないこと");
   assert.ok(checks.officialIndex > Math.max(...checks.extraIndices), "重要タブ追加3件が既存の公式掲示行より上(先頭側)に表示されること");
-  assert.deepEqual(checks.shortcutTexts, ["掲示", "クラスプロファイル", "アンケート"], "「非表示」タブの横に「掲示」「クラスプロファイル」「アンケート」直行ボタンが各1つ表示されること");
+  assert.deepEqual(checks.shortcutTexts, ["掲示", "クラスプロファイル", "アンケート", "課題検索"], "「非表示」タブの横に「掲示」「クラスプロファイル」「アンケート」「課題検索」直行ボタンが各1つ表示されること");
   assert.equal(checks.shortcutJustify, "center", "直行タブボタンの文字・アイコンが中央揃えになっていること");
   assert.ok(checks.hiddenIdx >= 0 && checks.shortcutIndices.every((idx) => idx > checks.hiddenIdx), "直行ショートカットが「非表示」タブの右隣以降に配置されること");
   assert.deepEqual(
@@ -5658,7 +5658,7 @@ test("セッション切れエラーページ自動復帰: タイムアウト画
         contentType: "text/html; charset=utf-8",
         body: `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>Error Page</title></head><body>
           <form id="errForm">
-            <p>長時間操作が行われなかったため、タイムアウトしました。再度ログインし直して下さい。</p>
+            <p>長時間操作が行われなかったため、タイムアウトしました。この画面を閉じて、再度ログインし直して下さい。</p>
             <a href="${loginUrl}">ログイン画面へ戻る</a>
           </form>
         </body></html>`
@@ -5710,10 +5710,12 @@ test("セッション切れエラーページ自動復帰: タイムアウト画
   assert.equal(page.url(), loginUrl, "セッション切れエラーページから自動的にログイン画面へ遷移すること");
 
   // 2) 同一タブで直後に再発した場合 -> 60秒クールダウンにより自動遷移を抑止し手動ボタン付きバナー表示
+  //    かつ「この画面を閉じて」を含んでも起案パネルは絶対に表示しないこと
   await page.goto(timeoutUrl);
   await page.waitForSelector("#unipa-session-timeout-banner .unipa-session-timeout-now", { timeout: 5000 });
   await page.waitForTimeout(1300);
   assert.equal(page.url(), timeoutUrl, "クールダウン中は自動遷移ループを起こさず留まること");
+  assert.equal(await page.locator("#unipa-maintenance-draft-panel").count(), 0, "タイムアウト・再ログイン画面に起案パネルを表示しないこと");
   const suppressedBanner = await page.locator("#unipa-session-timeout-banner").textContent();
   assert.ok(suppressedBanner.includes("自動復帰を停止"), `抑止メッセージが出ること: ${suppressedBanner}`);
 
@@ -5984,7 +5986,7 @@ test("重要タブ列に「アンケート」直行ボタンが配置されク�
   t.after(async () => { await page.close().catch(() => {}); });
   await page.goto(testUrl);
   await page.waitForSelector("#unipa-ext-tab-hidden-li", { timeout: 10000 });
-  await page.waitForSelector("#unipa-portal-shortcut-questionnaires .unipa-portal-nav-shortcut__icon", { timeout: 10000 });
+  await page.waitForSelector("#unipa-portal-shortcut-task-search .unipa-portal-nav-shortcut__icon", { timeout: 10000 });
 
   const normalChecks = await page.evaluate(() => {
     const navItems = Array.from(document.querySelectorAll("#portalSupport .ui-tabs-nav > li"));
@@ -5997,12 +5999,12 @@ test("重要タブ列に「アンケート」直行ボタンが配置されク�
       hiddenIdx
     };
   });
-  assert.deepEqual(normalChecks.labels, ["掲示", "クラスプロファイル", "アンケート"]);
-  assert.equal(normalChecks.iconCount, 3, "全直行ボタンにSVGアイコンが付くこと");
+  assert.deepEqual(normalChecks.labels, ["掲示", "クラスプロファイル", "アンケート", "課題検索"]);
+  assert.equal(normalChecks.iconCount, 4, "全直行ボタンにSVGアイコンが付くこと");
   assert.deepEqual(
     normalChecks.indices,
-    [normalChecks.hiddenIdx + 1, normalChecks.hiddenIdx + 2, normalChecks.hiddenIdx + 3],
-    "「非表示」タブの横に掲示・クラスプロファイル・アンケートが並ぶこと"
+    [normalChecks.hiddenIdx + 1, normalChecks.hiddenIdx + 2, normalChecks.hiddenIdx + 3, normalChecks.hiddenIdx + 4],
+    "「非表示」タブの横に掲示・クラスプロファイル・アンケート・課題検索が並ぶこと"
   );
 
   await page.evaluate(() => {
@@ -6018,9 +6020,16 @@ test("重要タブ列に「アンケート」直行ボタンが配置されク�
     smartTabCount: document.querySelectorAll('#portalSupport li[data-unipa-extension="shortcut-tab"]').length,
     hasOldDupPanel: Boolean(document.getElementById("unipa-ext-tab-questionnaires"))
   }));
-  assert.deepEqual(smartChecks.navShortcutLabels, ["掲示", "クラスプロファイル", "アンケート"]);
+  assert.deepEqual(smartChecks.navShortcutLabels, ["掲示", "クラスプロファイル", "アンケート", "課題検索"]);
   assert.equal(smartChecks.smartTabCount, 0, "ポータル整理モード廃止によりshortcut-tabは生成されないこと");
   assert.equal(smartChecks.hasOldDupPanel, false);
+
+  // 「アンケート」横の「課題検索」ボタン押下で自動更新ウィザード（課題検索）が起動すること
+  await page.locator("#unipa-portal-shortcut-task-search a").click();
+  await page.waitForSelector("#unipa-update-wizard", { timeout: 5000 });
+  const wizardState = await storageGet("unipa.update.wizard");
+  assert.equal(wizardState?.active, true, "課題検索ボタンから updateWizard が開始されること");
+  await storageRemove("unipa.update.wizard");
 });
 
 test("課題提出画面・アンケート回答画面でカスタム背景の半透明化と二重塗り抑止が機能する", async (t) => {

@@ -165,7 +165,9 @@
     for (const [route, config] of Object.entries(ROUTES)) {
       if (map[route] || !(config.menuLabels || []).length) continue;
       const control = findControlByText(config.menuLabels, menuRoot);
-      const menuid = control ? extractMenuid(control.getAttribute?.("onclick")) : "";
+      const menuid = control
+        ? (extractMenuid(control.getAttribute?.("data-pfconfirmcommand")) || extractMenuid(control.getAttribute?.("onclick")))
+        : "";
       if (menuid) {
         map[route] = menuid;
         updated = true;
@@ -336,6 +338,7 @@
     detectPageType,
     markDocument,
     findControlByText,
+    resolveMenuid,
     activateRoute
   };
   globalThis.UnipaExt = namespace;

@@ -156,7 +156,12 @@
   // ラベル探しより堅牢。フォーム内のViewState・トークンは生DOMの値を使う。
   function submitMenuid(menuid) {
     if (!/^[\d_]+$/.test(String(menuid || ""))) return false;
-    return submitFormParams(document.getElementById("menuForm"), {
+    const form = document.getElementById("menuForm");
+    if (!form) return false;
+    try {
+      if (typeof globalThis.collectData === "function") globalThis.initData = globalThis.collectData();
+    } catch (_error) {}
+    return submitFormParams(form, {
       "menuForm:mainMenu": "menuForm:mainMenu",
       "menuForm:mainMenu_menuid": String(menuid),
       "rx.sync.source": "menuForm:mainMenu"
@@ -253,6 +258,16 @@
     }
     if (primeFacesQueueBusy()) {
       respond(SESSION_RESPONSE_ATTRIBUTE, SESSION_RESPONSE_EVENT, { id: request.id, ok: true, state: "待機", method: "公式通知確認", detail: "画面の通信処理中だったため延期しました。" });
+      return;
+    }
+    const blockingOverlay = Array.from(document.querySelectorAll(".ui-blockui")).some((node) => {
+      if (node.classList.contains("ui-helper-hidden")) return false;
+      const cs = getComputedStyle(node);
+      return cs.display !== "none" && cs.visibility !== "hidden";
+    });
+    const hasHeaderViewState = Boolean(document.querySelector("#headerForm input[name='javax.faces.ViewState']"));
+    if (blockingOverlay || !hasHeaderViewState || document.getElementById("errForm") || /error\s*page/i.test(document.title || "")) {
+      respond(SESSION_RESPONSE_ATTRIBUTE, SESSION_RESPONSE_EVENT, { id: request.id, ok: true, state: "待機", method: "公式通知確認", detail: "画面状態が安全でないため延期しました。" });
       return;
     }
 

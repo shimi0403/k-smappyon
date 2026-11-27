@@ -176,9 +176,11 @@
 
   const SESSION_TIMEOUT_RETURN_DELAY_MS = 900;
   const SESSION_TIMEOUT_COOLDOWN_MS = 60 * 1000;
+  const SESSION_COOLDOWN_STABLE_RESET_MS = 15 * 1000;
   const SESSION_TIMEOUT_LOOP_KEY = "unipa.session-timeout.return-state";
   const SESSION_TIMEOUT_BANNER_ID = "unipa-session-timeout-banner";
   const DEFAULT_LOGIN_ENTRY_PATH = "/uprx/up/pk/pky001/Pky00101.xhtml";
+  const PAGE_BOOTED_AT = Date.now();
   let sessionReturnTimer = null;
   let sessionReturnFired = false;
   let sessionReturnUserTouched = false;
@@ -187,47 +189,82 @@
   function hasLoggedInNavShell(doc = document) {
     if (!doc?.getElementById) return false;
     return Boolean(
+      doc.getElementById("headerForm") ||
       doc.getElementById("menuForm") ||
       doc.getElementById("mainMenu") ||
       doc.getElementById("portalDate") ||
       doc.getElementById("portalSupport") ||
-      doc.getElementById("portalCont")
+      doc.getElementById("portalCont") ||
+      doc.getElementById("funcForm") ||
+      doc.getElementById("funcContent")
     );
   }
 
   function isLoginEntryPathname(pathname) {
     const clean = String(pathname || "").toLowerCase();
+    if (!clean || clean === "/" || clean === "/uprx" || clean === "/uprx/") return true;
+    if (/^\/uprx\/(?:mobile)?shibbolethauthservlet\/?$/i.test(clean)) return true;
     return /\/up\/pk\/pky(?:001|501)\/(?:pky(?:001|501)01\.xhtml)?$/i.test(clean);
+  }
+
+  function isElementHidden(el) {
+    if (!el || typeof el !== "object") return false;
+    if (el.hidden === true || el.getAttribute?.("aria-hidden") === "true") return true;
+    if (el.style?.display === "none" || el.style?.visibility === "hidden") return true;
+    if (el.classList?.contains?.("ui-helper-hidden") || el.classList?.contains?.("ui-hidden-container")) return true;
+    try {
+      if (typeof getComputedStyle === "function" && typeof Element !== "undefined" && el instanceof Element) {
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden") return true;
+      }
+    } catch (_error) {}
+    return false;
+  }
+
+  // 非表示要素・FOUC隠し中・<script>混入の textContent 誤読を防ぐ。
+  // 実ブラウザでは innerText を優先し、非表示時は空文字を返す (テスト用モックのみ textContent 許容)。
+  function readVisibleText(el) {
+    if (!el || isElementHidden(el)) return "";
+    if (typeof el.innerText === "string") return normalize(el.innerText);
+    return normalize(el.textContent || "");
   }
 
   function detectSessionTimeoutErrorPage(doc = document, loc = location) {
     if (!doc) return false;
+    if (doc.readyState === "loading") return false;
     if (doc.getElementById?.("loginForm")) return false;
+    if (doc.querySelector?.("input[type='password']")) return false;
     try {
       if (new URLSearchParams(loc?.search || "").has("guestlogin")) return false;
     } catch (_error) {}
     if (isLoginEntryPathname(loc?.pathname)) return false;
 
+    // ログイン直後 (Pky00102.xhtml 等) の公式 FOUC 隠し中は絶対に誤判定しない
+    if (isElementHidden(doc.body)) return false;
+
     const titleText = normalize(doc.title || "");
-    const bodyText = normalize(doc.body?.innerText || doc.body?.textContent || "");
+    const bodyText = readVisibleText(doc.body);
     const fullText = `${titleText} ${bodyText}`;
     if (/システム停止中|サービス停止中|定期メンテナンス中|2:00[〜～~-]5:00\s*はサービス停止/.test(fullText)) {
       return false;
     }
 
     const hasNav = hasLoggedInNavShell(doc);
-    const errFormText = normalize(doc.getElementById?.("errForm")?.innerText || doc.getElementById?.("errForm")?.textContent || "");
-    const isErrorTitle = /error\s*page|エラーページ|システムエラー|セッションエラー/i.test(titleText);
+    const errFormEl = doc.getElementById?.("errForm") || null;
+    const errFormText = readVisibleText(errFormEl);
+    const isErrorTitle = /error\s*page|エラーページ|エラー|システムエラー|セッションエラー/i.test(titleText);
     const isErrorShell = isErrorTitle || !hasNav;
+    // ログイン済みナビ/フォームシェルが存在し、かつ可視の #errForm も無い通常画面は対象外
+    if (hasNav && !errFormText) return false;
     const targetText = errFormText || (isErrorShell ? bodyText : "");
     if (!targetText) return false;
 
     // 複数タブ競合エラーは元タブのセッションを壊さないため自動復帰対象外とする
     if (/別の画面で操作|他の画面で操作|別画面で操作/.test(targetText)) return false;
 
-    const hasSessionWord = /セッション.{0,16}(?:切れ|タイムアウト|無効|有効期限|終了)|タイムアウト(?:しました|となり|が発生)|長時間.{0,20}(?:操作|放置)|一定時間.{0,20}(?:操作|放置)/.test(targetText);
+    const hasSessionWord = /セッション.{0,16}(?:切れ|タイムアウト|無効|有効期限|終了)|タイムアウト(?:しました|となり|が発生)|長時間.{0,20}(?:操作|放置)|一定時間.{0,20}(?:操作|放置)|自動的にログアウト/.test(targetText);
     const hasReloginPrompt = /(?:再度|もう一度|改めて|はじめから|最初から)?ログイン(?:し直|しなお|をやり直|を行って|して(?:くだ|下さ|いただ))|再ログイン/.test(targetText);
-    return hasSessionWord || (isErrorShell && hasReloginPrompt);
+    return hasSessionWord || (isErrorShell && (isErrorTitle || Boolean(errFormText)) && hasReloginPrompt);
   }
 
   function resolveLoginReturnUrl(doc = document, loc = location) {
@@ -267,9 +304,13 @@
 
   function resetSessionReturnCooldown() {
     try {
-      if (sessionStorage.getItem(SESSION_TIMEOUT_LOOP_KEY)) {
-        sessionStorage.removeItem(SESSION_TIMEOUT_LOOP_KEY);
-      }
+      const prev = readSessionReturnState();
+      if (!prev?.lastAt) return;
+      // 正常画面に到達して一定時間安定滞在した後にのみクールダウンを解除する
+      // (ログイン直後の即時再発でクールダウンが消えて無限ループするのを防ぐ)
+      const now = Date.now();
+      if (now - PAGE_BOOTED_AT < 5000 || now - Number(prev.lastAt) < SESSION_COOLDOWN_STABLE_RESET_MS) return;
+      sessionStorage.removeItem(SESSION_TIMEOUT_LOOP_KEY);
     } catch (_error) {}
   }
 

@@ -387,3 +387,225 @@ test("pageEnhancer.resolveLoginReturnUrl: 同一オリジンのログイン入�
     "https://ksmapy.kokugakuin.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml"
   );
 });
+
+test("closeStaleLoginTabs: 他ウィンドウ等でアクティブなログインタブは誤って閉じない", async () => {
+  const openTabs = [
+    { id: 10, windowId: 1, pinned: false, active: true, url: "https://ksmapy.kokugakuin.ac.jp/uprx/up/pk/pky001/" },
+    { id: 11, windowId: 1, pinned: false, active: false, url: "https://ksmapy.kokugakuin.ac.jp/uprx/up/pk/pky001/" },
+    { id: 20, windowId: 1, pinned: false, active: false, url: "https://ksmapy.kokugakuin.ac.jp/uprx/up/pk/pky001/Pky00102.xhtml" }
+  ];
+  const { helpers, removedTabIds } = loadServiceWorker({ openTabs });
+
+  await helpers.closeStaleLoginTabs(
+    { route: "portal", loggedIn: true },
+    { tab: openTabs[2] },
+    { extensionEnabled: true, closeStaleLoginTabsEnabled: true }
+  );
+  assert.deepEqual(removedTabIds, [11]);
+});
+
+test("detectSessionTimeoutErrorPage: FOUC非表示body・非表示errForm・/uprx/入口・#funcContent存在画面で誤検知しない", () => {
+  const { detectSessionTimeoutErrorPage } = loadPageEnhancerHelpers();
+  const baseLoc = { origin: "https://ksmapy.kokugakuin.ac.jp", pathname: "/uprx/up/pk/pky001/Pky00102.xhtml", search: "" };
+
+  // FOUC 非表示の body (visibility: hidden) -> false
+  assert.equal(detectSessionTimeoutErrorPage({
+    readyState: "interactive",
+    title: "Error Page",
+    body: { style: { visibility: "hidden" }, innerText: "", textContent: "タイムアウトしました。再度ログインし直して下さい。" },
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => []
+  }, baseLoc), false);
+
+  // 非表示の #errForm (aria-hidden=true) とログイン済みシェル -> false
+  assert.equal(detectSessionTimeoutErrorPage({
+    readyState: "complete",
+    title: "K-SMAPYⅡ",
+    body: { innerText: "本日の授業一覧", textContent: "本日の授業一覧 タイムアウトしました。" },
+    getElementById: (id) => {
+      if (id === "headerForm" || id === "funcContent") return {};
+      if (id === "errForm") return { getAttribute: (k) => (k === "aria-hidden" ? "true" : ""), innerText: "タイムアウトしました。" };
+      return null;
+    },
+    querySelector: () => null,
+    querySelectorAll: () => []
+  }, baseLoc), false);
+
+  // /uprx/ ログイン入口パス -> false
+  assert.equal(detectSessionTimeoutErrorPage(makeFakeDoc({
+    title: "Error Page",
+    bodyText: "タイムアウトしました。再度ログインし直して下さい。"
+  }), { ...baseLoc, pathname: "/uprx/" }), false);
+
+  // #funcContent が存在する通常画面（#errForm なし） -> false
+  assert.equal(detectSessionTimeoutErrorPage(makeFakeDoc({
+    title: "クラスプロファイル",
+    bodyText: "長時間操作しないとタイムアウトします。再度ログインしてください。",
+    ids: { funcContent: {} }
+  }), baseLoc), false);
+});
+
+test("outageDrafts: 非表示公式エラーダイアログ除外・通常Jga00101誤爆なし・タイムアウト画面で起案非表示・操作無効画面は維持", () => {
+  const sessionStore = new Map([["unipa.outage.failedAt", String(Date.now())]]);
+  let docState = {
+    title: "クラスプロファイル",
+    bodyText: "通常の授業一覧",
+    hasNormalShell: true,
+    hasBanner: false,
+    route: "profile",
+    pathname: "/uprx/up/jg/jga001/Jga00101.xhtml"
+  };
+
+  const sandbox = vm.createContext({
+    Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Math, Date, URL, URLSearchParams,
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    setInterval: () => 1,
+    clearInterval: () => {},
+    sessionStorage: {
+      getItem: (k) => (sessionStore.has(k) ? sessionStore.get(k) : null),
+      setItem: (k, v) => sessionStore.set(k, String(v)),
+      removeItem: (k) => sessionStore.delete(k)
+    },
+    location: {
+      get pathname() { return docState.pathname; },
+      search: "",
+      origin: "https://ksmapy.kokugakuin.ac.jp",
+      href: "https://ksmapy.kokugakuin.ac.jp/uprx/up/jg/jga001/Jga00101.xhtml"
+    },
+    document: {
+      get title() { return docState.title; },
+      get body() { return { innerText: docState.bodyText, textContent: docState.bodyText }; },
+      getElementById: (id) => {
+        if (id === "portalSupport" && docState.hasNormalShell) return {};
+        if (id === "unipa-session-timeout-banner" && docState.hasBanner) return {};
+        return null;
+      },
+      querySelector: (sel) => {
+        if (sel.includes("#funcContent") && !sel.includes("textarea") && docState.hasNormalShell) return {};
+        return null;
+      },
+      querySelectorAll: () => [],
+      addEventListener: () => {}
+    },
+    getComputedStyle: (el) => ({ display: el?.style?.display || "block", visibility: el?.style?.visibility || "visible", opacity: "1", position: "static" }),
+    UnipaExt: {
+      utils: {
+        sleep: async () => {},
+        normalizeKey: (v) => String(v || "").trim().toLowerCase(),
+        isJstMaintenanceWindow: () => false
+      },
+      pageContext: {
+        detectPageType: () => docState.route
+      },
+      loginSessionHelper: {
+        detectSessionTimeoutErrorPage: () => false
+      }
+    }
+  });
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  const outagePath = path.join(root, "src/content/outage_drafts.js");
+  vm.runInContext(fs.readFileSync(outagePath, "utf8"), sandbox, { filename: outagePath });
+
+  const h = sandbox.UnipaExt.outageDrafts._helpers;
+
+  // 1) 全ページに非表示常駐する .errMessageDlgAlt2 は不可視と判定されること
+  const hiddenDialog = {
+    nodeType: 1,
+    hidden: false,
+    offsetParent: null,
+    style: { display: "none" },
+    getAttribute: (k) => (k === "aria-hidden" ? "true" : ""),
+    classList: { contains: (c) => c === "ui-hidden-container" }
+  };
+  assert.equal(h.isVisibleNode(hiddenDialog), false);
+
+  // 2) 通常 Jga00101.xhtml（クラスプロファイル）で isMaintenancePage が誤爆せず、過去失敗フラグが自動消去されること
+  assert.equal(h.isMaintenancePage(), false);
+  h.clearStaleFailureFlagIfHealthy();
+  assert.equal(sessionStore.has("unipa.outage.failedAt"), false);
+
+  // 3) タイムアウト・再ログイン画面（「この画面を閉じて、再度ログインし直して下さい」）では起案パネルを出さない
+  docState = {
+    title: "Error Page",
+    bodyText: "長時間操作が行われなかったため、タイムアウトしました。この画面を閉じて、再度ログインし直して下さい。",
+    hasNormalShell: false,
+    hasBanner: false,
+    route: "unknown",
+    pathname: "/uprx/up/pk/pky001/Pky00102.xhtml"
+  };
+  assert.equal(h.isDeadEndErrorPage(), false, "タイムアウト画面では起案を出さない");
+
+  // 4) 純粋な別画面競合の操作無効画面では引き続き起案パネル（ポータルTOPへ戻る付き）を表示できる
+  docState = {
+    title: "Error Page",
+    bodyText: "別の画面で操作されたため無効です。この画面を閉じてください。",
+    hasNormalShell: false,
+    hasBanner: false,
+    route: "unknown",
+    pathname: "/uprx/__e2e__/outage-deadend"
+  };
+  assert.equal(h.isDeadEndErrorPage(), true, "純粋な操作無効画面は起案表示を維持する");
+});
+
+test("pageContext: data-pfconfirmcommand 属性から menuid を正しく学習できる", async () => {
+  const written = {};
+  const fakeLink = {
+    tagName: "A",
+    disabled: false,
+    textContent: "アンケート回答",
+    closest: () => null,
+    matches: (sel) => sel.includes("a"),
+    querySelector: () => ({ textContent: "アンケート回答" }),
+    getAttribute: (name) => {
+      if (name === "onclick") return "confirmIfModified(this);return false;";
+      if (name === "data-pfconfirmcommand") return "PrimeFaces.ab({s:'menuForm:mainMenu',pa:[{name:'menuForm:mainMenu_menuid',value:'0_1_0_0'}]});";
+      return "";
+    }
+  };
+  const fakeGradeLink = {
+    tagName: "A",
+    disabled: false,
+    textContent: "成績照会",
+    closest: () => null,
+    matches: (sel) => sel.includes("a"),
+    querySelector: () => ({ textContent: "成績照会" }),
+    getAttribute: (name) => {
+      if (name === "onclick") return "confirmIfModified(this);return false;";
+      if (name === "data-pfconfirmcommand") return "PrimeFaces.ab({s:'menuForm:mainMenu',pa:[{name:'menuForm:mainMenu_menuid',value:'2_3_0_0'}]});";
+      return "";
+    }
+  };
+  const sandbox = vm.createContext({
+    Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Math, Date, URL, URLSearchParams,
+    Node: { ELEMENT_NODE: 1 },
+    getComputedStyle: () => ({ display: "block", visibility: "visible" }),
+    location: { pathname: "/uprx/up/pk/pky001/Pky00102.xhtml", search: "", origin: "https://ksmapy.kokugakuin.ac.jp" },
+    document: {
+      title: "K-SMAPYⅡ",
+      documentElement: { dataset: {} },
+      getElementById: (id) => (id === "menu" ? { querySelectorAll: () => [fakeLink, fakeGradeLink] } : null),
+      querySelectorAll: () => [fakeLink, fakeGradeLink],
+      querySelector: () => null
+    },
+    UnipaExt: {
+      constants: { storageKeys: { menuMap: "unipa.menu.map" } },
+      utils: {
+        normalizeText: (v) => String(v || "").replace(/[\s\u3000]+/g, " ").trim(),
+        debugLog: () => {}
+      },
+      storage: {
+        read: async () => ({}),
+        write: async (obj) => Object.assign(written, obj)
+      }
+    }
+  });
+  sandbox.globalThis = sandbox;
+  const ctxPath = path.join(root, "src/content/page_context.js");
+  vm.runInContext(fs.readFileSync(ctxPath, "utf8"), sandbox, { filename: ctxPath });
+  const result = await sandbox.UnipaExt.pageContext.resolveMenuid("grades");
+  assert.equal(result, "2_3_0_0");
+  assert.equal(written["unipa.menu.map"]?.grades, "2_3_0_0");
+});
