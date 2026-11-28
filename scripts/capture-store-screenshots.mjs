@@ -106,6 +106,14 @@ async function main() {
       "unipa.questionnaire.entries": [
         { id: "demo-q1", type: "アンケート", title: "中間授業振り返りアンケート", lessonName: "日本史概説B", deadline: "2026/11/28 23:59", status: "unanswered" }
       ],
+      "ksmappyon.license.state": {
+        status: "active",
+        keyMasked: "****-DEMO",
+        plan: "Pro",
+        provider: "demo",
+        verifiedAt: new Date().toISOString(),
+        expiresAt: ""
+      },
       "ksmappyon.update.notice": { version: "2.4", dismissedAt: new Date().toISOString() }
     });
 

@@ -242,8 +242,31 @@
     return true;
   }
 
-  function routeButton(text, className, route, ariaLabel) {
-    const node = button(text, className, (event) => navigateRoute(route, event.currentTarget));
+  const TEASER_ID = "unipa-dashboard-pro-teaser";
+  const isDashboardPreview = (state) => Boolean(state?.dashboardProPreview);
+
+  function notifyPreviewOnly() {
+    announceNavigation("Pro プレビュー表示中です。カード直行・課題検索・出力・常時表示は Pro 認証で利用できます。", "info");
+  }
+
+  function guardPreviewAction(state, fn) {
+    return (...args) => {
+      if (isDashboardPreview(state)) {
+        notifyPreviewOnly();
+        return;
+      }
+      return fn(...args);
+    };
+  }
+
+  function routeButton(text, className, route, ariaLabel, state) {
+    const node = button(text, className, (event) => {
+      if (isDashboardPreview(state)) {
+        notifyPreviewOnly();
+        return;
+      }
+      navigateRoute(route, event.currentTarget);
+    });
     if (ariaLabel) node.setAttribute("aria-label", ariaLabel);
     return node;
   }
@@ -292,7 +315,7 @@
     card.dataset.deadlineId = item.id;
     const top = el("div", "unipa-task-card__top");
     const lead = el("div", "unipa-task-card__lead");
-    lead.append(createTrashButton(item.title, () => toggleHiddenItem(state, item, true)));
+    lead.append(createTrashButton(item.title, guardPreviewAction(state, () => toggleHiddenItem(state, item, true))));
     const badges = el("div", "unipa-badges");
     badges.append(el("span", "unipa-badge", item.type || "課題"));
     if (completed) {
@@ -313,14 +336,14 @@
     }
 
     if (options.submitted) {
-      card.append(button("未提出に戻す", "unipa-text-button", async () => {
+      card.append(button("未提出に戻す", "unipa-text-button", guardPreviewAction(state, async () => {
         await namespace.submissionHandler.setSubmitted(item, false);
         namespace.deadlineDashboard.rescan();
-      }));
+      })));
       // 提出済みアイテムはキャッシュ由来で公式要素を持たないため、共通遷移経路へ委譲する。
-      makeCardClickable(card, () => openTaskItem(item));
+      makeCardClickable(card, guardPreviewAction(state, () => openTaskItem(item)));
     } else {
-      makeCardClickable(card, () => openTaskItem(item));
+      makeCardClickable(card, guardPreviewAction(state, () => openTaskItem(item)));
     }
     card.setAttribute("aria-label", `${item.lessonName ? `${item.lessonName}の` : ""}${item.type || "課題"} ${item.title}${item.date ? ` (${item.date})` : ""}`);
     return card;
@@ -336,7 +359,7 @@
     const statusLabel = labels[effectiveStatus] || labels.unknown;
     const courseName = item.lessonName || state.courseMap?.[item.id] || (!item.studentTargeted && item.category ? item.category : "");
     const itemMeta = courseName && !item.lessonName ? { ...item, lessonName: courseName } : item;
-    const trashBtn = createTrashButton(item.title, () => toggleHiddenItem(state, itemMeta, true));
+    const trashBtn = createTrashButton(item.title, guardPreviewAction(state, () => toggleHiddenItem(state, itemMeta, true)));
     body.append(el("h4", "", item.title));
     if (courseName) body.append(el("p", "unipa-row-card__course", courseName));
     if (item.date) body.append(el("p", "", item.date));
@@ -349,7 +372,7 @@
     }
 
     card.setAttribute("aria-label", `${courseName ? `${courseName}の` : ""}${item.title} (${statusLabel}${item.date ? `・${item.date}` : ""})`);
-    makeCardClickable(card, () => openQuestionnaireItem(item));
+    makeCardClickable(card, guardPreviewAction(state, () => openQuestionnaireItem(item)));
     return card;
   }
 
@@ -357,7 +380,7 @@
     const tone = getStatusClass(item);
     const card = el("article", `unipa-row-card is-test-card tone-${tone}`);
     card.dataset.testId = item.id;
-    const trashBtn = createTrashButton(item.title, () => toggleHiddenItem(state, item, true));
+    const trashBtn = createTrashButton(item.title, guardPreviewAction(state, () => toggleHiddenItem(state, item, true)));
     trashBtn._unipaItemData = item;
     const body = el("div", "unipa-row-card__body");
     body.append(el("h4", "", item.title));
@@ -373,7 +396,7 @@
       namespace.courseColors?.applyCourseColor(card, item.lessonName);
     }
     card.setAttribute("aria-label", `${item.lessonName ? `${item.lessonName}の` : ""}テスト ${item.title} (${statusLabel}${item.date ? `・${item.date}` : ""})`);
-    makeCardClickable(card, () => openTaskItem(item));
+    makeCardClickable(card, guardPreviewAction(state, () => openTaskItem(item)));
     return card;
   }
 
@@ -531,7 +554,7 @@
       wrap.append(accordionSection("未回答アンケート", unanswered.length ? qList : createQuestionnaireEmpty(state, "「課題検索」またはアンケート一覧を開くと確認できます。"), {
         count: unanswered.length,
         tone: unanswered.length ? "warning" : "neutral",
-        action: routeButton("一覧を開く", "unipa-text-button", "questionnaires")
+        action: routeButton("一覧を開く", "unipa-text-button", "questionnaires", "", state)
       }));
     }
 
@@ -551,7 +574,7 @@
       wrap.append(accordionSection("出席率の注意", attendanceRisks.length ? riskList : createEmpty("注意対象はありません", "出欠状況画面を一度開くと最新値を表示します。"), {
         count: attendanceRisks.length,
         alert: attendanceRisks.length > 0,
-        action: routeButton("直接確認", "unipa-text-button", "attendance")
+        action: routeButton("直接確認", "unipa-text-button", "attendance", "", state)
       }));
     }
 
@@ -635,21 +658,21 @@
         renderDashboard(lastState, lastTarget);
       });
       urgentBtn.setAttribute("aria-pressed", String(tasksUrgentOnly));
-      section.append(sectionHeader("未提出課題", actionGroup(urgentBtn, button("予定表に出力", "unipa-text-button", () => exportIcs(state)), button("表形式で出力", "unipa-text-button", () => exportCsv(items, "unipa-assignments.csv")))));
+      section.append(sectionHeader("未提出課題", actionGroup(urgentBtn, button("予定表に出力", "unipa-text-button", guardPreviewAction(state, () => exportIcs(state))), button("表形式で出力", "unipa-text-button", guardPreviewAction(state, () => exportCsv(items, "unipa-assignments.csv"))))));
       items.forEach((item) => list.append(createTaskCard(item, state)));
       section.append(items.length ? list : createEmpty(tasksUrgentOnly ? "今日・明日の課題はありません" : "表示できる未提出課題がありません", "期限切れ・提出済みの課題は自動的に非表示になります。"));
     } else if (activeTab === "questionnaires") {
       const items = questionnaireItems(state);
-      section.append(sectionHeader("アンケート", actionGroup(questionnaireControls(), button("表形式で出力", "unipa-text-button", () => exportCsv(items, "unipa-questionnaires.csv")), routeButton("一覧を開く", "unipa-text-button", "questionnaires"))));
+      section.append(sectionHeader("アンケート", actionGroup(questionnaireControls(), button("表形式で出力", "unipa-text-button", guardPreviewAction(state, () => exportCsv(items, "unipa-questionnaires.csv"))), routeButton("一覧を開く", "unipa-text-button", "questionnaires", "", state))));
       items.forEach((item) => list.append(createQuestionnaireCard(item, state)));
       section.append(items.length ? list : createQuestionnaireEmpty(state, "「課題検索」またはアンケート一覧を開くと最新状態を取得します。"));
     } else if (activeTab === "tests") {
       const items = visibleTests(state);
-      section.append(sectionHeader("未受験テスト", actionGroup(button("表形式で出力", "unipa-text-button", () => exportCsv(items, "unipa-tests.csv")), routeButton("クラスプロファイル", "unipa-text-button", "profile"))));
+      section.append(sectionHeader("未受験テスト", actionGroup(button("表形式で出力", "unipa-text-button", guardPreviewAction(state, () => exportCsv(items, "unipa-tests.csv"))), routeButton("クラスプロファイル", "unipa-text-button", "profile", "", state))));
       items.forEach((item) => list.append(createTestCard(item, state)));
       section.append(items.length ? list : createEmpty("表示できる未受験テストはありません", "クラスプロファイルの各科目テスト画面を開くと取得します。"));
     } else if (activeTab === "attendance") {
-      section.append(sectionHeader("出欠状況", routeButton("直接確認", "unipa-text-button", "attendance")));
+      section.append(sectionHeader("出欠状況", routeButton("直接確認", "unipa-text-button", "attendance", "", state)));
       state.attendance.forEach((item) => list.append(createAttendanceCard(item, state)));
       section.append(state.attendance.length ? list : createEmpty("出欠情報が未取得です", "同じタブで出欠状況画面を開くとキャッシュされます。"));
     } else if (activeTab === "submitted") {
@@ -990,17 +1013,49 @@
     const targetTabFocus = pendingFocusTab || restoreTab;
     pendingFocusTab = null;
     prevPanel?.remove();
-    if (state.settings?.dashboardEnabled === false) return;
-    const panel = el("section", "unipa-dashboard");
+    document.getElementById(TEASER_ID)?.remove();
+    const isPreview = isDashboardPreview(state);
+    if (state.settings?.dashboardEnabled === false && !isPreview) return;
+    if (state.dashboardProLocked && !isPreview) {
+      const teaser = el("section", "unipa-dashboard-pro-teaser");
+      teaser.id = TEASER_ID;
+      teaser.dataset.unipaExtension = "pro-teaser";
+      teaser.setAttribute("aria-label", "学習ダッシュボード（Pro 限定）");
+      const info = el("div", "unipa-dashboard-pro-teaser__info");
+      info.append(
+        el("span", "unipa-pro-badge", "Pro"),
+        el("strong", "", "学習ダッシュボード"),
+        el("span", "unipa-dashboard-pro-teaser__desc", "未提出課題・未回答アンケート・未受験テストを一画面に集約（未認証時はプレビューのみ）")
+      );
+      const previewBtn = button("プレビューを見る（30秒）", "unipa-button is-primary", () => {
+        namespace.proPreview?.start?.(["dashboard"]);
+      });
+      previewBtn.dataset.unipaProPreviewTrigger = "dashboard";
+      teaser.append(info, previewBtn);
+      insertAtPortal(target, teaser);
+      return;
+    }
+    const panel = el("section", `unipa-dashboard${isPreview ? " is-pro-preview" : ""}`);
     panel.id = namespace.constants.PANEL_ID;
     panel.dataset.unipaExtension = "true";
-    panel.setAttribute("aria-label", "学習ダッシュボード");
+    if (isPreview) panel.dataset.unipaProPreview = "true";
+    panel.setAttribute("aria-label", isPreview ? "学習ダッシュボード（Pro プレビュー）" : "学習ダッシュボード");
 
     const header = el("header", "unipa-dashboard__header");
     const titleGroup = el("div", "unipa-dashboard__title");
     titleGroup.append(el("h2", "", "学習ダッシュボード"));
+    if (isPreview) {
+      titleGroup.append(el("span", "unipa-pro-badge", "Pro プレビュー（閲覧のみ）"));
+    }
     const actions = el("div", "unipa-dashboard__actions");
-    const taskSearchBtn = button("", "unipa-button is-primary is-task-search-cta", () => {
+    if (isPreview) {
+      const endBtn = button("プレビュー終了", "unipa-text-button", () => {
+        namespace.proPreview?.stop?.();
+      });
+      endBtn.dataset.unipaProPreviewStop = "true";
+      actions.append(endBtn);
+    }
+    const taskSearchBtn = button("", "unipa-button is-primary is-task-search-cta", guardPreviewAction(state, () => {
       try {
         const result = namespace.updateWizard?.start?.();
         if (result?.catch) {
@@ -1014,7 +1069,7 @@
       } catch (error) {
         console.error("[k-smappyon] update guide failed", error);
       }
-    });
+    }));
     const searchSvg = namespace.utils?.createSvgIcon?.(["M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14z", "M21 21l-4.35-4.35"], { size: 16, strokeWidth: 2.2 });
     if (searchSvg) taskSearchBtn.append(searchSvg);
     taskSearchBtn.append(document.createTextNode("課題検索"));
@@ -1674,6 +1729,7 @@
       document.getElementById(spec.liId)?.remove();
       document.getElementById(spec.panelId)?.remove();
     });
+    document.getElementById(TEASER_ID)?.remove();
     document.getElementById("unipa-portal-date-badges")?.remove();
     document.querySelectorAll?.(".unipa-portal-date-row").forEach((node) => node.classList?.remove?.("unipa-portal-date-row"));
     document.querySelectorAll?.(".unipa-important-extra-row, .unipa-portal-tab-icon").forEach((node) => node.remove());

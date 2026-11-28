@@ -5,13 +5,25 @@
 
   // 本番課金を有効化するときは provider と接続先を設定し、
   // manifest.json の optional_host_permissions / host_permissions に検証先ドメインを追記する。
-  // provider === "unconfigured" のあいだは外部通信を一切行わず全機能を無料で利用可能。
+  // proFeatures に列挙された機能は未認証時はプレビューのみ利用可能（認証で常時適用・全操作を解放）。
+  const PRO_FEATURE_IDS = Object.freeze({
+    customTheme: "custom_theme",
+    customBg: "custom_bg",
+    dashboard: "dashboard"
+  });
+
+  const PRO_PREVIEW_DURATION_MS = 30 * 1000;
+
   const DEFAULT_CONFIG = Object.freeze({
     provider: "unconfigured", // "unconfigured" | "lemonsqueezy" | "booth_worker"
     lemonSqueezyStoreId: "",
     boothVerifyEndpoint: "",
     purchaseUrl: "",
-    proFeatures: Object.freeze([]),
+    proFeatures: Object.freeze([
+      PRO_FEATURE_IDS.customTheme,
+      PRO_FEATURE_IDS.customBg,
+      PRO_FEATURE_IDS.dashboard
+    ]),
     cacheGraceMs: 7 * 24 * 60 * 60 * 1000
   });
 
@@ -57,6 +69,51 @@
     const gated = Array.isArray(config?.proFeatures) ? config.proFeatures : DEFAULT_CONFIG.proFeatures;
     if (!gated.includes(featureId)) return true;
     return isProActive(record, now, config);
+  }
+
+  function getFeatureAccess(record, now = Date.now(), config = DEFAULT_CONFIG) {
+    return {
+      proActive: isProActive(record, now, config),
+      customTheme: isFeatureUnlocked(PRO_FEATURE_IDS.customTheme, record, now, config),
+      customBg: isFeatureUnlocked(PRO_FEATURE_IDS.customBg, record, now, config),
+      dashboard: isFeatureUnlocked(PRO_FEATURE_IDS.dashboard, record, now, config)
+    };
+  }
+
+  // 未認証時は Pro 機能（カスタムカラー・背景画像・学習ダッシュボード）の常時適用を抑止する。
+  // プレビュー中フラグが立っている機能だけは一時的に描画を許可する。
+  function applyFeatureGate(settings, record, preview = {}, now = Date.now(), config = DEFAULT_CONFIG) {
+    const base = { ...(settings || {}) };
+    const access = getFeatureAccess(record, now, config);
+    const previewTheme = !access.customTheme && Boolean(preview?.customTheme);
+    const previewBg = !access.customBg && Boolean(preview?.customBg);
+    const previewDashboard = !access.dashboard && Boolean(preview?.dashboard);
+    if (!access.customTheme && !previewTheme) {
+      base.customThemeEnabled = false;
+      base.customBgAutoThemeEnabled = false;
+    } else if (previewTheme) {
+      base.customThemeEnabled = true;
+    }
+    if (!access.customBg && !previewBg) {
+      base.customBgEnabled = false;
+      base.customBgAutoThemeEnabled = false;
+    } else if (previewBg) {
+      base.customBgEnabled = true;
+    }
+    if (!access.dashboard && !previewDashboard) {
+      base.dashboardEnabled = false;
+    } else if (previewDashboard) {
+      base.dashboardEnabled = true;
+    }
+    return {
+      settings: base,
+      access,
+      previewing: {
+        customTheme: previewTheme,
+        customBg: previewBg,
+        dashboard: previewDashboard
+      }
+    };
   }
 
   function sanitizePublicRecord(record) {
@@ -158,7 +215,7 @@
       return {
         ok: false,
         unconfigured: true,
-        message: "ライセンス認証サーバーは現在未接続です（全機能を無料でご利用いただけます）。"
+        message: "ライセンス認証サーバーは現在未接続です（Pro 機能はプレビューのみご利用いただけます）。"
       };
     }
     if (typeof fetchImpl !== "function") {
@@ -202,12 +259,16 @@
   }
 
   namespace.license = {
+    PRO_FEATURE_IDS,
+    PRO_PREVIEW_DURATION_MS,
     DEFAULT_CONFIG,
     normalizeLicenseKey,
     isValidKeyFormat,
     maskLicenseKey,
     isProActive,
     isFeatureUnlocked,
+    getFeatureAccess,
+    applyFeatureGate,
     sanitizePublicRecord,
     verifyLicenseRemote,
     deactivateLicenseRemote

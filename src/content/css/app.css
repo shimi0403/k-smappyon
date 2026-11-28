@@ -3298,3 +3298,85 @@ html.unipa-ext-active .unipa-tt-cp-jump:hover {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Pro 機能プレビューバー＆学習ダッシュボード Pro ティーザー */
+html.unipa-ext-active .unipa-pro-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 1px 7px !important;
+  border: 1px solid var(--unipa-primary) !important;
+  background: var(--unipa-primary-soft) !important;
+  color: var(--unipa-on-primary-soft) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 1.5 !important;
+  white-space: nowrap !important;
+}
+
+html.unipa-ext-active #unipa-pro-preview-bar {
+  position: fixed !important;
+  top: 10px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  z-index: 2147483000 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  max-width: calc(100vw - 24px) !important;
+  padding: 8px 12px !important;
+  border: 2px solid var(--unipa-primary) !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+}
+
+html.unipa-ext-active #unipa-pro-preview-bar .unipa-pro-preview-bar__stop {
+  padding: 4px 10px !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+  background: var(--unipa-surface-soft) !important;
+  color: var(--unipa-text) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+}
+
+html.unipa-ext-active #unipa-pro-preview-bar .unipa-pro-preview-bar__stop:hover {
+  border-color: var(--unipa-primary) !important;
+  color: var(--unipa-primary) !important;
+}
+
+html.unipa-ext-active #unipa-dashboard-pro-teaser {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px 12px !important;
+  margin: 0 0 10px !important;
+  padding: 10px 14px !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+  background: var(--unipa-surface) !important;
+  color: var(--unipa-text) !important;
+}
+
+html.unipa-ext-active #unipa-dashboard-pro-teaser .unipa-dashboard-pro-teaser__info {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+  font-size: 13px !important;
+}
+
+html.unipa-ext-active #unipa-dashboard-pro-teaser .unipa-dashboard-pro-teaser__desc {
+  color: var(--unipa-text-muted) !important;
+  font-size: 12px !important;
+}
+
+html.unipa-ext-active #unipa-learning-dashboard.is-pro-preview {
+  border: 2px dashed var(--unipa-primary) !important;
+}
+
+html.unipa-ext-active #unipa-official-theme-settings .unipa-official-pro-preview-btn {
+  margin-left: 8px !important;
+}

@@ -45,8 +45,8 @@
 
 <section aria-labelledby="tab-today" class="tab-panel" data-popup-panel="today" id="panel-today" role="tabpanel">
 <details class="settings-section is-primary-group" open=""><summary>基本設定</summary>
-<label class="toggle-row"><span><strong>等幅フォント</strong></span><input id="monospaceFontEnabled" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>学習ダッシュボードを表示</strong><small>ホームに課題・アンケートを集約</small></span><input id="dashboardEnabled" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>学習ダッシュボードを表示<span class="pro-pill" data-pro-badge="dashboard">Pro</span></strong><small>ホームに課題・アンケートを集約</small></span><input id="dashboardEnabled" type="checkbox"/></label>
+<div class="pro-inline-bar" data-pro-feature="dashboard"><span class="pro-inline-bar__text">Pro 限定（未認証はプレビューのみ）</span><button class="pro-preview-btn" data-pro-preview="dashboard" type="button">プレビュー（30秒）</button></div>
 <label class="field-row"><span>課題の自動確認<small>巡回中は操作を控えてください</small></span><select id="autoQuestionnaireRefreshMode"><option value="off">自動で開始しない</option><option value="browser-start">初回ログイン時</option><option value="every-login">ログインごと</option></select></label>
 <label class="toggle-row"><span><strong>外部リンクを別タブで開く</strong></span><input id="externalLinkNewTabEnabled" type="checkbox"/></label>
 </details>
@@ -68,7 +68,8 @@
 <details class="settings-section" data-detail-group="true"><summary>テーマ配色・背景画像・色分け</summary>
 <label class="field-row"><span>テーマの色（ダークモード）</span><select id="themeMode"><option value="system">OS設定に合わせる</option><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
 <label class="toggle-row"><span><strong>科目ごとの色分けを表示</strong><small>授業カード・曜日別の科目カラーを適用</small></span><input id="courseColorCodingEnabled" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>カスタムカラーを使う</strong><small>背景・パネル・文字・アクセントの4色を自由に配色</small></span><input id="customThemeEnabled" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>カスタムカラーを使う<span class="pro-pill" data-pro-badge="customTheme">Pro</span></strong><small>背景・パネル・文字・アクセントの4色を自由に配色</small></span><input id="customThemeEnabled" type="checkbox"/></label>
+<div class="pro-inline-bar" data-pro-feature="customTheme"><span class="pro-inline-bar__text">Pro 限定（実画面へはプレビューのみ反映）</span><button class="pro-preview-btn" data-pro-preview="customTheme" type="button">プレビュー（30秒）</button></div>
 <div class="nested-settings" id="group-custom-theme">
 <p class="nested-settings__title">プリセットから選ぶ</p>
 <div aria-label="カラープリセット" class="theme-preset-grid" id="customThemePresetList" role="group"></div>
@@ -79,7 +80,8 @@
 <label class="field-row color-field-row"><span>アクセント色</span><span class="color-input-wrap"><input id="customThemeAccent" type="color"/><code id="customThemeAccentValue">#2f6f4e</code></span></label>
 </div>
 </div>
-<label class="toggle-row"><span><strong>好きな画像を背景に表示</strong><small>画像は端末内にのみ保存されます</small></span><input id="customBgEnabled" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>好きな画像を背景に表示<span class="pro-pill" data-pro-badge="customBg">Pro</span></strong><small>画像は端末内にのみ保存されます</small></span><input id="customBgEnabled" type="checkbox"/></label>
+<div class="pro-inline-bar" data-pro-feature="customBg"><span class="pro-inline-bar__text">Pro 限定（実画面へはプレビューのみ反映）</span><button class="pro-preview-btn" data-pro-preview="customBg" type="button">プレビュー（30秒）</button></div>
 <div class="nested-settings" id="group-custom-bg">
 <div class="bg-image-picker">
 <div class="bg-image-preview is-empty" id="customBgPreviewWrap">
@@ -102,6 +104,7 @@
 <label class="field-row"><span>背景の横位置</span><span class="number-input"><input id="customBgPositionX" max="100" min="0" step="5" type="range"/><em id="customBgPositionXValue">50%</em></span></label>
 <label class="field-row"><span>背景の縦位置</span><span class="number-input"><input id="customBgPositionY" max="100" min="0" step="5" type="range"/><em id="customBgPositionYValue">50%</em></span></label>
 </div>
+<label class="toggle-row"><span><strong>等幅フォント</strong><small>文字幅をそろえて表示します</small></span><input id="monospaceFontEnabled" type="checkbox"/></label>
 </details>
 </section>
 
@@ -206,7 +209,7 @@
 <button class="neutral-action" id="verifyLicenseButton" type="button">認証</button>
 <button class="neutral-action is-danger-ghost" hidden="" id="deactivateLicenseButton" type="button">解除</button>
 </div>
-<p class="license-note" id="licenseProviderNote">BOOTH / Lemon Squeezy のライセンスキー認証に対応しています（未接続時は全機能を無料で利用できます）。</p>
+<p class="license-note" id="licenseProviderNote">Pro 対象：カスタムカラー・背景画像・学習ダッシュボード（未認証時は30秒プレビューのみ利用できます）。</p>
 </div>
 </details>
 

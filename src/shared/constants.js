@@ -167,7 +167,8 @@
       materialDlClear: "UNIPA_MATERIAL_DL_CLEAR",
       licenseVerify: "UNIPA_LICENSE_VERIFY",
       licenseDeactivate: "UNIPA_LICENSE_DEACTIVATE",
-      licenseStatus: "UNIPA_LICENSE_STATUS"
+      licenseStatus: "UNIPA_LICENSE_STATUS",
+      proPreview: "UNIPA_PRO_PREVIEW"
     }
   };
 

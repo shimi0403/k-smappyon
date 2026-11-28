@@ -58,6 +58,7 @@
   let shortcutPrefix = "";
   let shortcutPrefixTimer = null;
   let currentSettings = null;
+  let rawSettings = null;
   let listenersInstalled = false;
   let applying = false;
 
@@ -1867,7 +1868,7 @@
         expandClassProfileAccordions(currentSettings);
         markCoursesWithAssignments(currentSettings).catch(() => null);
         injectMaterialBulkButton();
-        applyOfficialThemeSettingsIntegration(currentSettings);
+        applyOfficialThemeSettingsIntegration(rawSettings || currentSettings);
       }
       applyCourseColors(currentSettings);
       if (route !== "login") enhanceTimetableDirectJump(currentSettings);
@@ -1930,11 +1931,12 @@
     return Boolean(namespace.utils?.isExtensionMutationOnly?.(mutations, { ignoreHoverFocus: true }));
   }
 
-  function applySettings(settings) {
+  function applySettings(settings, options = {}) {
     currentSettings = settings || {};
+    rawSettings = options.rawSettings || currentSettings;
     assignmentMarkAt = 0;
     // 実settingsを早期適用側へ同期 (古いスナップショットでの再差し替えを防ぐ)
-    namespace.earlyUx?.updateSettings?.(currentSettings);
+    namespace.earlyUx?.updateSettings?.(currentSettings, { persistSnapshot: options.persistSnapshot !== false });
     start(currentSettings);
   }
 

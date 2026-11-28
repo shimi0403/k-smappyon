@@ -18,6 +18,24 @@
     customThemeAccent: c.accent
   });
 
+  function getOfficialProAccess() {
+    if (namespace.proPreview?.getAccess) return namespace.proPreview.getAccess();
+    return { proActive: true, customTheme: true, customBg: true, dashboard: true };
+  }
+
+  function detectProPreviewTargetsForPatch(patch) {
+    const access = getOfficialProAccess();
+    const keys = Object.keys(patch || {});
+    const targets = [];
+    if (!access.customTheme && keys.some((k) => k.startsWith("customTheme") || k === "customBgAutoThemeEnabled")) {
+      targets.push("customTheme");
+    }
+    if (!access.customBg && keys.some((k) => k.startsWith("customBg"))) {
+      targets.push("customBg");
+    }
+    return targets;
+  }
+
   function setOfficialThemeStatus(message, tone = "info") {
     const elStatus = document.querySelector(`#${OFFICIAL_THEME_ROOT_ID} .unipa-official-theme-status`);
     if (!elStatus) return;
@@ -27,7 +45,10 @@
     if (message && tone !== "error") {
       officialThemeStatusTimer = setTimeout(() => {
         if (elStatus.isConnected) {
-          elStatus.textContent = "変更は自動保存されます";
+          const access = getOfficialProAccess();
+          elStatus.textContent = (!access.customTheme || !access.customBg)
+            ? "Pro 限定機能はプレビューのみ反映されます"
+            : "変更は自動保存されます";
           elStatus.dataset.tone = "muted";
         }
       }, 3200);
@@ -52,8 +73,15 @@
       const next = await namespace.storage.setSettings(patch);
       currentSettings = next;
       namespace.storage?.sendMessage?.({ type: "UNIPA_SETTINGS_CHANGED" }).catch?.(() => {});
+      const previewTargets = detectProPreviewTargetsForPatch(patch);
+      if (previewTargets.length && (next.customThemeEnabled === true || next.customBgEnabled === true)) {
+        namespace.proPreview?.start?.(previewTargets);
+      }
       syncOfficialThemeUi(next);
-      if (statusText) setOfficialThemeStatus(statusText, "saved");
+      if (statusText) {
+        const suffix = previewTargets.length ? "（30秒プレビュー中・常時適用は Pro 限定）" : "";
+        setOfficialThemeStatus(`${statusText}${suffix}`, "saved");
+      }
     };
     clearTimeout(officialThemeSaveTimer);
     if (immediate) return run().catch(() => setOfficialThemeStatus("設定の保存に失敗しました", "error"));
@@ -174,7 +202,14 @@
     status.dataset.tone = "muted";
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
-    introHead.append(introLabel, status);
+    const previewAllBtn = createOfficialButton("30秒プレビュー", "fa-eye", "pro-preview", () => {
+      const targets = ["customTheme"];
+      if (officialThemeBgUrl) targets.push("customBg");
+      namespace.proPreview?.start?.(targets);
+      setOfficialThemeStatus("カスタムテーマを30秒間プレビュー中です（常時適用は Pro 限定）", "info");
+    });
+    previewAllBtn.classList.add("unipa-official-pro-preview-btn");
+    introHead.append(introLabel, status, previewAllBtn);
     introTd.append(introHead);
     introTr.append(introTd);
 
@@ -506,6 +541,11 @@
       const px = settings.customBgPositionX ?? defaults.customBgPositionX ?? 50;
       const py = settings.customBgPositionY ?? defaults.customBgPositionY ?? 50;
       previewImg.style.objectPosition = `${px}% ${py}%`;
+    }
+    const access = getOfficialProAccess();
+    const previewBtn = root.querySelector("[data-official-action='pro-preview']");
+    if (previewBtn) {
+      previewBtn.hidden = access.customTheme && access.customBg;
     }
     syncOfficialThemeBgPreview();
   }

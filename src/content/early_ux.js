@@ -15,6 +15,7 @@
   const CP_BADGE_CACHE_KEY = "unipa.cp.badge-cache";
   const BG_LAYER_ID = "unipa-custom-bg-layer";
   const BG_STORAGE_KEY = namespace.constants?.storageKeys?.customBgImage || "unipa.custom.bg-image";
+  const LICENSE_STORAGE_KEY = namespace.constants?.storageKeys?.licenseState || "ksmappyon.license.state";
   const STYLE_ID = "unipa-early-logo-hide";
   const SNAPSHOT_KEYS = [
     "extensionEnabled",
@@ -150,8 +151,9 @@
 
   // idle の適用 (page_enhancer) が実settingsを確定したら早期側へ同期する。
   // これにより「設定をOFFにした直後」も早期適用が古い値で再差し替えしない。
-  function updateSettings(settings) {
-    currentSettings = writeSnapshot(settings);
+  // プレビュー適用中は persistSnapshot: false で呼び出し、localStorage へ一時状態を永続化しない。
+  function updateSettings(settings, options = {}) {
+    currentSettings = options.persistSnapshot === false ? pickSnapshot(settings) : writeSnapshot(settings);
     if (currentSettings.extensionEnabled === false) {
       applyThemeEarly(currentSettings);
       stop();
@@ -700,13 +702,18 @@
     scheduleVisibilityRescue();
     document.addEventListener("DOMContentLoaded", applyAll, { once: true });
 
-    // 権威値 (実settings) と背景画像を非同期で突き合わせ、拡張が無効なら取り下げる
+    // 権威値 (実settings)・ライセンス・背景画像を非同期で突き合わせ、拡張無効や未認証Pro設定を取り下げる
     try {
-      chrome.storage?.local?.get?.(["unipa.settings", BG_STORAGE_KEY], (bag) => {
+      chrome.storage?.local?.get?.(["unipa.settings", BG_STORAGE_KEY, LICENSE_STORAGE_KEY], (bag) => {
         cachedBgImageDataUrl = typeof bag?.[BG_STORAGE_KEY] === "string" ? bag[BG_STORAGE_KEY] : "";
+        if (namespace.proPreview?.isActive?.()) return;
         const settings = bag?.["unipa.settings"];
+        const licenseRecord = bag?.[LICENSE_STORAGE_KEY] || null;
         if (settings) {
-          updateSettings(settings);
+          const gated = namespace.license?.applyFeatureGate
+            ? namespace.license.applyFeatureGate(settings, licenseRecord, {}).settings
+            : settings;
+          updateSettings(gated);
         } else {
           renderCustomBackground(currentSettings, cachedBgImageDataUrl);
         }

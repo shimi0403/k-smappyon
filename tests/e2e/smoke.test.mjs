@@ -174,9 +174,18 @@ const MANAGED_KEYS = [
   "unipa.bulletin.entries",
   "submittedCache",
   "ksmappyon.update.notice",
+  "ksmappyon.license.state",
   "unipa.settings",
   "unipa.custom.bg-image"
 ];
+const E2E_PRO_LICENSE = {
+  status: "active",
+  keyMasked: "****-E2E1",
+  plan: "Pro",
+  provider: "test",
+  verifiedAt: new Date().toISOString(),
+  expiresAt: ""
+};
 let managedSnapshot = null;
 
 async function evalStorage(fn, arg) {
@@ -206,16 +215,17 @@ before(async () => {
   sw = context.serviceWorkers()[0] || sw;
   await warmup.close();
   managedSnapshot = await evalStorage((keys) => chrome.storage.local.get(keys), MANAGED_KEYS);
-  await evalStorage(() => chrome.storage.local.get("unipa.settings").then((bag) =>
+  await evalStorage((proLicense) => chrome.storage.local.get("unipa.settings").then((bag) =>
     chrome.storage.local.set({
       "unipa.settings": {
         ...(bag?.["unipa.settings"] || {}),
         customThemeEnabled: false,
         customBgEnabled: false,
         customBgAutoThemeEnabled: false
-      }
+      },
+      "ksmappyon.license.state": proLicense
     }).then(() => chrome.storage.local.remove("unipa.custom.bg-image"))
-  ));
+  ), E2E_PRO_LICENSE);
 const E2E_PIXEL_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64"
@@ -967,19 +977,21 @@ test("popup: 設定はいつでも変更でき、「設定の固定」は即時�
   await popup.close();
 });
 
-test("popup: 3群タブ・基本4項目＋詳細折りたたみ・更新情報と全画面設定は新しいタブで開く", async (t) => {
+test("popup: 3群タブ・基本3項目＋詳細折りたたみ（等幅フォントは下）・更新情報と全画面設定は新しいタブで開く", async (t) => {
   const popup = await context.newPage();
   t.after(async () => { await popup.close().catch(() => {}); });
   await popup.setViewportSize({ width: 420, height: 640 });
   await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
   await popup.waitForFunction(() => Boolean(document.body.dataset.unipaThemeMode));
 
-  // タブ構成: 基本 / 授業・入力 / 公式UI・管理 (420px幅でも横スクロール無し・1行揃い・初期表示は基本4項目+詳細閉じ)
+  // タブ構成: 基本 / 授業・入力 / 公式UI・管理 (420px幅でも横スクロール無し・1行揃い・初期表示は基本3項目+詳細閉じ)
   const popupLayout = await popup.evaluate(() => {
     const tabs = Array.from(document.querySelectorAll("[data-popup-tab]"));
     const rects = tabs.map((t) => t.getBoundingClientRect());
     const primaryOpenCount = document.querySelectorAll('#panel-today .is-primary-group[open] label.toggle-row, #panel-today .is-primary-group[open] label.field-row').length;
     const openDetailsCount = document.querySelectorAll('details.settings-section[data-detail-group="true"][open]').length;
+    const monoInPrimary = Boolean(document.querySelector('#panel-today .is-primary-group #monospaceFontEnabled'));
+    const monoSectionTitle = document.getElementById("monospaceFontEnabled")?.closest("details.settings-section")?.querySelector("summary")?.textContent?.trim() || "";
     return {
       labels: tabs.map((t) => t.textContent.trim()),
       scrollWidth: document.documentElement.scrollWidth,
@@ -987,11 +999,15 @@ test("popup: 3群タブ・基本4項目＋詳細折りたたみ・更新情報�
       firstTop: Math.round(rects[0]?.top || 0),
       lastTop: Math.round(rects[rects.length - 1]?.top || 0),
       primaryOpenCount,
-      openDetailsCount
+      openDetailsCount,
+      monoInPrimary,
+      monoSectionTitle
     };
   });
   assert.deepEqual(popupLayout.labels, ["基本", "授業・入力", "公式UI・管理"], "3群タブの並びが違う");
-  assert.equal(popupLayout.primaryOpenCount, 4, `最初の基本設定は4項目のはず: ${popupLayout.primaryOpenCount}`);
+  assert.equal(popupLayout.primaryOpenCount, 3, `最初の基本設定は3項目のはず: ${popupLayout.primaryOpenCount}`);
+  assert.equal(popupLayout.monoInPrimary, false, "等幅フォントが基本設定の先頭に残っている");
+  assert.ok(popupLayout.monoSectionTitle.includes("テーマ配色・背景画像・色分け"), `等幅フォントの配置先が想定と違う: ${popupLayout.monoSectionTitle}`);
   assert.equal(popupLayout.openDetailsCount, 0, "詳細折りたたみは初期で閉じていること");
   assert.ok(popupLayout.scrollWidth <= popupLayout.clientWidth, `popupに横スクロールが発生: ${popupLayout.scrollWidth} > ${popupLayout.clientWidth}`);
   assert.ok(Math.abs(popupLayout.lastTop - popupLayout.firstTop) <= 2, `popupタブが1行に収まっていない: ${popupLayout.firstTop} vs ${popupLayout.lastTop}`);
@@ -6153,4 +6169,135 @@ test("課題提出画面・アンケート回答画面でカスタム背景の�
     assert.equal(afterAjaxBodyReplace.hasLayer, true, `JSF Ajax body置換後[${mode}]も背景レイヤーが即座に復元されること`);
     assert.equal(afterAjaxBodyReplace.hasBgImage, true, `JSF Ajax body置換後[${mode}]も背景画像が維持されること`);
   }
+});
+
+test("Pro機能ゲート＆プレビュー限定: 未認証時はカスタムカラー・背景画像・ダッシュボードを常時適用せず30秒プレビューのみ許可する", async (t) => {
+  const savedSettings = await storageGet("unipa.settings");
+  const savedBg = await storageGet("unipa.custom.bg-image");
+  const savedLicense = await storageGet("ksmappyon.license.state");
+  const TEST_BG_DATA_URL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+  t.after(async () => {
+    await storageSet({
+      "unipa.settings": savedSettings || {},
+      "ksmappyon.license.state": savedLicense || E2E_PRO_LICENSE
+    });
+    if (savedBg) await storageSet({ "unipa.custom.bg-image": savedBg });
+    else await storageRemove("unipa.custom.bg-image");
+  });
+
+  // 未認証（無料）状態＋設定上はカスタムカラー・背景画像・ダッシュボードON
+  await storageRemove("ksmappyon.license.state");
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      customThemeEnabled: true,
+      customThemeBg: "#f3f6f1",
+      customThemeSurface: "#ffffff",
+      customThemeText: "#1c261d",
+      customThemeAccent: "#2f6f4e",
+      customBgEnabled: true,
+      customBgAutoThemeEnabled: false
+    },
+    "unipa.custom.bg-image": TEST_BG_DATA_URL
+  });
+
+  const portal = await openFakePortal();
+  t.after(async () => { await portal.close().catch(() => {}); });
+  await portal.locator("#unipa-dashboard-pro-teaser").waitFor({ timeout: 15000 });
+
+  const freeState = await portal.evaluate(() => ({
+    extActive: document.documentElement.classList.contains("unipa-ext-active"),
+    customTheme: document.documentElement.dataset.unipaCustomTheme || null,
+    customBg: document.documentElement.dataset.unipaCustomBg || null,
+    hasBgLayer: Boolean(document.getElementById("unipa-custom-bg-layer")),
+    hasDashboard: Boolean(document.getElementById("unipa-learning-dashboard")),
+    hasTeaser: Boolean(document.getElementById("unipa-dashboard-pro-teaser")),
+    hasDateBadges: Boolean(document.getElementById("unipa-portal-date-badges"))
+  }));
+  assert.equal(freeState.extActive, true, "未認証でも拡張機能自体は有効であること");
+  assert.equal(freeState.customTheme, null, "未認証時にカスタムカラーが常時適用されないこと");
+  assert.equal(freeState.customBg, null, "未認証時に背景画像が常時適用されないこと");
+  assert.equal(freeState.hasBgLayer, false, "未認証時に背景レイヤーが常時生成されないこと");
+  assert.equal(freeState.hasDashboard, false, "未認証時にフルダッシュボードが常時表示されないこと");
+  assert.equal(freeState.hasTeaser, true, "未認証時にダッシュボードのプレビュー導線が表示されること");
+  assert.equal(freeState.hasDateBadges, true, "未認証でも無料機能（日付横件数バッジ）は動作すること");
+
+  // 1) ティーザーから学習ダッシュボードの30秒プレビューを開始
+  await portal.locator("[data-unipa-pro-preview-trigger='dashboard']").click();
+  await portal.locator("#unipa-learning-dashboard.is-pro-preview").waitFor({ timeout: 10000 });
+  await portal.locator("#unipa-pro-preview-bar").waitFor({ timeout: 10000 });
+
+  // タブ切替はでき、実操作（課題検索ボタン・出力）はPro案内のみで抑止される
+  await portal.locator("#unipa-tab-tasks").click();
+  await portal.waitForFunction(() => document.querySelector("#unipa-tab-tasks")?.getAttribute("aria-selected") === "true", null, { timeout: 5000 });
+  await portal.locator("#unipa-learning-dashboard [data-unipa-control='task-search']").click();
+  await portal.waitForFunction(() => {
+    const txt = document.querySelector("#unipa-learning-dashboard .unipa-navigation-status")?.textContent || "";
+    return txt.includes("Pro プレビュー表示中") && !document.getElementById("unipa-update-wizard");
+  }, null, { timeout: 5000 });
+
+  // プレビュー終了でティーザーへ戻る
+  await portal.locator("#unipa-learning-dashboard [data-unipa-pro-preview-stop='true']").click();
+  await portal.locator("#unipa-dashboard-pro-teaser").waitFor({ timeout: 10000 });
+  assert.equal(await portal.locator("#unipa-learning-dashboard").count(), 0, "プレビュー終了後はダッシュボードが閉じること");
+  assert.equal(await portal.locator("#unipa-pro-preview-bar").count(), 0, "プレビュー終了後はプレビューバーが消えること");
+
+  // 2) ポップアップで未認証時のライセンス欄＆3機能のプレビューボタンを確認し、カスタムカラー・背景画像をプレビュー起動
+  const popup = await context.newPage();
+  t.after(async () => { await popup.close().catch(() => {}); });
+  await popup.setViewportSize({ width: 420, height: 640 });
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popup.waitForFunction(() => (document.getElementById("licenseStatusText")?.textContent || "").includes("未認証"), null, { timeout: 10000 });
+
+  const popupPro = await popup.evaluate(() => ({
+    licenseHidden: document.getElementById("licenseSection")?.hidden,
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+    previewButtons: Array.from(document.querySelectorAll("[data-pro-preview]")).map((b) => ({
+      key: b.dataset.proPreview,
+      barHidden: Boolean(b.closest(".pro-inline-bar")?.hidden)
+    }))
+  }));
+  assert.equal(popupPro.licenseHidden, false, "未認証時もライセンス認証セクションが表示されること");
+  assert.ok(popupPro.scrollWidth <= popupPro.clientWidth, `Pro UI追加後も横スクロールしないこと: ${popupPro.scrollWidth} > ${popupPro.clientWidth}`);
+  assert.deepEqual(
+    popupPro.previewButtons,
+    [
+      { key: "dashboard", barHidden: false },
+      { key: "customTheme", barHidden: false },
+      { key: "customBg", barHidden: false }
+    ],
+    "未認証時に3つのProプレビューボタンが表示されること"
+  );
+
+  // ポップアップからカスタムカラー＆背景画像の30秒プレビューを起動
+  await popup.evaluate(() => {
+    document.querySelector("[data-pro-preview='customTheme']")?.click();
+    document.querySelector("[data-pro-preview='customBg']")?.click();
+  });
+  await portal.waitForFunction(() => (
+    document.documentElement.dataset.unipaCustomTheme === "true"
+    && document.documentElement.dataset.unipaCustomBg === "true"
+    && Boolean(document.getElementById("unipa-custom-bg-layer"))
+    && Boolean(document.getElementById("unipa-pro-preview-bar"))
+  ), null, { timeout: 10000 });
+
+  // リロードするとプレビューは永続化されず、無料状態（カスタムカラー/背景なし・ティーザー表示）へ戻る
+  await portal.reload({ waitUntil: "domcontentloaded" });
+  await portal.locator("#unipa-dashboard-pro-teaser").waitFor({ timeout: 15000 });
+  const afterReload = await portal.evaluate(() => ({
+    customTheme: document.documentElement.dataset.unipaCustomTheme || null,
+    customBg: document.documentElement.dataset.unipaCustomBg || null,
+    hasBgLayer: Boolean(document.getElementById("unipa-custom-bg-layer")),
+    hasDashboard: Boolean(document.getElementById("unipa-learning-dashboard")),
+    hasPreviewBar: Boolean(document.getElementById("unipa-pro-preview-bar"))
+  }));
+  assert.equal(afterReload.customTheme, null, "リロード後にカスタムカラーが永続適用されないこと");
+  assert.equal(afterReload.customBg, null, "リロード後に背景画像が永続適用されないこと");
+  assert.equal(afterReload.hasBgLayer, false, "リロード後に背景レイヤーが残らないこと");
+  assert.equal(afterReload.hasDashboard, false, "リロード後にダッシュボードが永続表示されないこと");
+  assert.equal(afterReload.hasPreviewBar, false, "リロード後にプレビューバーが残らないこと");
 });

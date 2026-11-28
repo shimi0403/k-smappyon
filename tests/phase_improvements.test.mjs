@@ -127,6 +127,46 @@ test("Phase4: license.js の形式検証・マスク・未構成時安全動作�
   assert.equal(unconf.ok, false);
   assert.equal(unconf.unconfigured, true);
   assert.equal(lic.isFeatureUnlocked("any_feature", null), true);
+  // 既定の Pro 対象3機能（カスタムカラー・背景画像・学習ダッシュボード）は未認証でロックされ、プレビューフラグで一時解放される
+  assert.deepEqual([...lic.DEFAULT_CONFIG.proFeatures], ["custom_theme", "custom_bg", "dashboard"]);
+  assert.equal(lic.isFeatureUnlocked("custom_theme", null), false);
+  assert.equal(lic.isFeatureUnlocked("custom_bg", null), false);
+  assert.equal(lic.isFeatureUnlocked("dashboard", null), false);
+
+  const gatedFree = lic.applyFeatureGate(
+    { customThemeEnabled: true, customBgEnabled: true, customBgAutoThemeEnabled: true, dashboardEnabled: true },
+    null,
+    {}
+  );
+  assert.equal(gatedFree.settings.customThemeEnabled, false);
+  assert.equal(gatedFree.settings.customBgEnabled, false);
+  assert.equal(gatedFree.settings.customBgAutoThemeEnabled, false);
+  assert.equal(gatedFree.settings.dashboardEnabled, false);
+  assert.equal(gatedFree.access.proActive, false);
+
+  const gatedPreview = lic.applyFeatureGate(
+    { customThemeEnabled: false, customBgEnabled: false, dashboardEnabled: false },
+    null,
+    { customTheme: true, dashboard: true }
+  );
+  assert.equal(gatedPreview.settings.customThemeEnabled, true);
+  assert.equal(gatedPreview.settings.customBgEnabled, false);
+  assert.equal(gatedPreview.settings.dashboardEnabled, true);
+  assert.equal(gatedPreview.previewing.customTheme, true);
+  assert.equal(gatedPreview.previewing.customBg, false);
+  assert.equal(gatedPreview.previewing.dashboard, true);
+
+  const activeRec = { status: "active", verifiedAt: new Date().toISOString(), expiresAt: "" };
+  const gatedPro = lic.applyFeatureGate(
+    { customThemeEnabled: true, customBgEnabled: true, dashboardEnabled: true },
+    activeRec,
+    {}
+  );
+  assert.equal(gatedPro.access.proActive, true);
+  assert.equal(gatedPro.settings.customThemeEnabled, true);
+  assert.equal(gatedPro.settings.customBgEnabled, true);
+  assert.equal(gatedPro.settings.dashboardEnabled, true);
+  assert.equal(gatedPro.previewing.dashboard, false);
 
   // BOOTH Worker 検証成功＆機能ゲート解放
   const boothRes = await lic.verifyLicenseRemote("KSMP-A1B2-C3D4-E5F6", {
@@ -173,6 +213,11 @@ test("構造ガード: 分割モジュール・レスポンシブCSS・サブ画
   assert.ok(popupHtml.includes("resetSettingsButton"), "設定のみ初期化ボタンがあること");
   assert.ok(popupHtml.includes("customBgPositionX") && popupHtml.includes("customBgPositionY"), "背景位置スライダーがあること");
   assert.ok(popupHtml.includes("licenseKeyInput"), "ライセンスキー入力UIがあること");
+  assert.ok(popupHtml.includes('data-pro-preview="dashboard"') && popupHtml.includes('data-pro-preview="customTheme"') && popupHtml.includes('data-pro-preview="customBg"'), "Pro 3機能のプレビューボタンがあること");
+  const primarySection = popupHtml.match(/<details class="settings-section is-primary-group"[\s\S]*?<\/details>/)?.[0] || "";
+  assert.equal(primarySection.includes("monospaceFontEnabled"), false, "等幅フォントが基本設定の先頭から下へ移動していること");
+  const themeSection = popupHtml.match(/<details[^>]*>\s*<summary>テーマ配色・背景画像・色分け<\/summary>[\s\S]*?<\/details>/)?.[0] || "";
+  assert.ok(themeSection.includes("monospaceFontEnabled"), "等幅フォントがテーマ設定セクション末尾に配置されていること");
 
   const swJs = readSrc("src", "background", "service_worker.js");
   const cacheBlock = swJs.match(/const UPDATE_CACHE_KEYS = \[[\s\S]*?\];/)?.[0] || "";

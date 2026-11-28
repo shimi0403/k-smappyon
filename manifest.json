@@ -60,6 +60,7 @@
         "src/shared/selectors.js",
         "src/shared/utils.js",
         "src/shared/theme_utils.js",
+        "src/shared/license.js",
         "src/content/course_colors.js",
         "src/content/header_logo.js",
         "src/content/header_button.js",

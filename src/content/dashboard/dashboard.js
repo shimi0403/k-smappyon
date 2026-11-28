@@ -621,7 +621,8 @@
       keys.submittedCache,
       keys.revertedTasks,
       keys.hiddenPortalItems,
-      keys.courseServerCounts
+      keys.courseServerCounts,
+      keys.licenseState
     ]);
 
     const cleaned = namespace.dataProcessor.cleanExpiredCache(result[keys.submittedCache] || {}, settings.cleanupDays);
@@ -836,6 +837,12 @@
     }
     if (Object.keys(portalWrites).length) await storageSet(portalWrites);
 
+    const featureAccess = namespace.license?.getFeatureAccess
+      ? namespace.license.getFeatureAccess(result[keys.licenseState])
+      : { proActive: true, customTheme: true, customBg: true, dashboard: true };
+    const dashboardProLocked = !featureAccess.dashboard;
+    const dashboardProPreview = dashboardProLocked && Boolean(namespace.proPreview?.getState?.().dashboard);
+
     const dashboardState = {
       deadlines,
       questionnaires: cleanedQuestionnaires,
@@ -845,6 +852,8 @@
       submittedCache: cleaned.submittedCache,
       hiddenItems: prunedHidden.hiddenItems,
       settings,
+      dashboardProLocked,
+      dashboardProPreview,
       updatedAt: nowIso(),
       questionnaireFetchedAt: result[keys.questionnaireEntries]?.fetchedAt || "",
       attendanceFetchedAt: result[keys.attendanceEntries]?.fetchedAt || ""
@@ -930,7 +939,7 @@
     if (!node) return false;
     const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
     if (!element) return false;
-    const selector = `#${namespace.constants.PANEL_ID}, #unipa-update-wizard, #unipa-syllabus-refine, #unipa-syllabus-deep, #unipa-auto-save-banner, #unipa-auto-save-toast, #unipa-character-counter, .unipa-questionnaire-counter, [data-unipa-extension]`;
+    const selector = `#${namespace.constants.PANEL_ID}, #unipa-dashboard-pro-teaser, #unipa-pro-preview-bar, #unipa-update-wizard, #unipa-syllabus-refine, #unipa-syllabus-deep, #unipa-auto-save-banner, #unipa-auto-save-toast, #unipa-character-counter, .unipa-questionnaire-counter, [data-unipa-extension]`;
     return Boolean(element.matches?.(selector) || element.closest?.(selector));
   }
 
@@ -992,6 +1001,7 @@
     observer?.disconnect();
     observer = null;
     document.getElementById(namespace.constants.PANEL_ID)?.remove();
+    document.getElementById("unipa-dashboard-pro-teaser")?.remove();
     namespace.uiRenderer?.cleanupOfficialPortal?.();
     namespace.submissionHandler?.removeAssignmentUi?.();
   }
