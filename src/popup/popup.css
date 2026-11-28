@@ -71,15 +71,15 @@ a:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px 6px;
+  gap: 6px;
+  padding: 8px 10px 6px;
 }
 
-.brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.brand--simple { gap: 8px; }
-.brand-logo { display: block; height: 24px; width: auto; }
+.brand { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.brand--simple { gap: 6px; }
+.brand-logo { display: block; height: 21px; width: auto; }
 .brand--simple > small {
-  min-width: 24px;
+  min-width: 22px;
   color: var(--success);
   font-size: 11px;
   font-weight: 800;
@@ -133,16 +133,17 @@ body.is-extension-disabled .brand--simple > small { color: var(--danger); }
   outline-offset: 2px;
 }
 
-.view-switcher { display: flex; gap: 5px; flex-shrink: 0; }
+.view-switcher { display: flex; gap: 4px; flex-shrink: 0; }
 .view-switcher__button {
-  min-height: 27px;
-  padding: 3px 10px;
+  min-height: 26px;
+  padding: 2px 8px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface-soft);
   color: var(--text);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 .view-switcher__button:hover { border-color: var(--primary); color: var(--primary); }
@@ -790,6 +791,35 @@ body.is-full-page .data-actions { grid-template-columns: repeat(3, minmax(0, 1fr
 .license-panel { display: grid; gap: 8px; padding: 10px 12px 12px; }
 .license-status { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text); }
 .license-status.is-active { color: var(--success); }
+.quick-license-bar {
+  display: grid;
+  gap: 6px;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--line));
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--primary-soft) 36%, var(--surface));
+}
+.quick-license-bar__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.quick-license-bar__head .pro-pill {
+  margin-left: 0;
+  flex-shrink: 0;
+}
+.quick-license-bar__title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.35;
+}
+.license-manage-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .license-input-row { display: flex; align-items: center; gap: 6px; }
 .license-input-row input[type="text"] {
   flex: 1 1 auto;
@@ -803,6 +833,28 @@ body.is-full-page .data-actions { grid-template-columns: repeat(3, minmax(0, 1fr
   font-size: 12px;
 }
 .license-note { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+.pro-inline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.pro-preview-stop-btn {
+  flex: 0 0 auto;
+  min-height: 25px;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--danger) 55%, var(--line));
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--danger);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pro-preview-stop-btn:hover {
+  background: var(--danger-soft);
+}
 
 .pro-pill {
   display: inline-flex;

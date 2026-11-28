@@ -124,6 +124,10 @@
     {
       "resources": ["src/welcome/welcome.html", "src/welcome/welcome.css", "src/welcome/welcome.js"],
       "matches": ["*://ksmapy.kokugakuin.ac.jp/*"]
+    },
+    {
+      "resources": ["src/features/features.html", "src/features/features.css", "src/features/features.js"],
+      "matches": ["*://ksmapy.kokugakuin.ac.jp/*"]
     }
   ]
 }

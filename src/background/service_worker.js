@@ -37,6 +37,12 @@ chrome.runtime.onInstalled.addListener((details) => {
   const task = (async () => {
     if (details?.reason === "install") {
       await remove([updateNoticeKey]);
+      await write({
+        [storageKeys.installSpotlight]: {
+          pending: true,
+          installedAt: new Date().toISOString()
+        }
+      });
     } else if (details?.reason === "update") {
       if (details.previousVersion !== currentVersion) {
         await remove(UPDATE_CACHE_KEYS).catch(() => null);

@@ -213,15 +213,26 @@ test("構造ガード: 分割モジュール・レスポンシブCSS・サブ画
   assert.ok(popupHtml.includes("resetSettingsButton"), "設定のみ初期化ボタンがあること");
   assert.ok(popupHtml.includes("customBgPositionX") && popupHtml.includes("customBgPositionY"), "背景位置スライダーがあること");
   assert.ok(popupHtml.includes("licenseKeyInput"), "ライセンスキー入力UIがあること");
+  assert.ok(popupHtml.includes("quickLicenseBar"), "設定画面上部に簡単ライセンス入力枠があること");
+  assert.ok(popupHtml.includes("openFeaturesButton"), "機能一覧HTMLへのボタンがあること");
+  assert.ok(popupHtml.includes("allowTestCopyPasteEnabled"), "テスト画面コピペ有効化トグルがあること");
   assert.ok(popupHtml.includes('data-pro-preview="dashboard"') && popupHtml.includes('data-pro-preview="customTheme"') && popupHtml.includes('data-pro-preview="customBg"'), "Pro 3機能のプレビューボタンがあること");
   const primarySection = popupHtml.match(/<details class="settings-section is-primary-group"[\s\S]*?<\/details>/)?.[0] || "";
   assert.equal(primarySection.includes("monospaceFontEnabled"), false, "等幅フォントが基本設定の先頭から下へ移動していること");
   const themeSection = popupHtml.match(/<details[^>]*>\s*<summary>テーマ配色・背景画像・色分け<\/summary>[\s\S]*?<\/details>/)?.[0] || "";
   assert.ok(themeSection.includes("monospaceFontEnabled"), "等幅フォントがテーマ設定セクション末尾に配置されていること");
 
+  const constantsSb = loadInSandbox(["src/shared/constants.js"]);
+  assert.equal(constantsSb.UnipaExt.constants.defaults.allowTestCopyPasteEnabled, true, "allowTestCopyPasteEnabled 既定は true");
+  assert.ok(fs.existsSync(path.join(root, "src", "features", "features.html")), "機能一覧HTMLが存在すること");
+  assert.ok(fs.existsSync(path.join(root, "src", "features", "features.js")), "機能一覧JSが存在すること");
+  assert.ok(fs.existsSync(path.join(root, "src", "features", "features.css")), "機能一覧CSSが存在すること");
+  assert.ok(manifest.includes("src/features/features.html"), "manifest.json に features.html が含まれること");
+
   const swJs = readSrc("src", "background", "service_worker.js");
   const cacheBlock = swJs.match(/const UPDATE_CACHE_KEYS = \[[\s\S]*?\];/)?.[0] || "";
   assert.equal(cacheBlock.includes("licenseState"), false, "UPDATE_CACHE_KEYS にライセンス状態が含まれないこと");
+  assert.equal(cacheBlock.includes("installSpotlight"), false, "UPDATE_CACHE_KEYS に初回スポットライトが含まれないこと");
 
   assert.ok(fs.existsSync(path.join(root, "docs", "store", "PRIVACY_POLICY.md")));
   assert.ok(fs.existsSync(path.join(root, "docs", "store", "CWS_SUBMISSION_TEMPLATE.md")));

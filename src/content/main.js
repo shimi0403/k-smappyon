@@ -125,6 +125,9 @@
     proPreviewState.dashboard = false;
     proPreviewState.expiresAt = 0;
     removeProPreviewBar();
+    if (wasActive) {
+      chrome.runtime?.sendMessage?.({ type: messages.proPreviewStopped || "UNIPA_PRO_PREVIEW_STOPPED" })?.catch?.(() => {});
+    }
     if (rerender && wasActive && initialized && currentSettings) {
       applySettings(currentSettings).catch(() => {});
     }
@@ -188,6 +191,8 @@
     else delete html.dataset.unipaCpAutoExpand;
     if (enabled && settings?.classProfileRefineEnabled !== false) html.dataset.unipaCpRefine = "true";
     else delete html.dataset.unipaCpRefine;
+    if (enabled && settings?.allowTestCopyPasteEnabled !== false) html.dataset.unipaAllowTestCopy = "true";
+    else delete html.dataset.unipaAllowTestCopy;
   }
 
   // 配色テーマ・等幅フォントの適用。themeMode (light/dark/system) で決める。

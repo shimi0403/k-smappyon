@@ -3,10 +3,15 @@
   const namespace = globalThis.UnipaExt || {};
 
   const OVERLAY_ID = (namespace.selectors?.DOM?.settingsOverlay || "#unipa-settings-overlay").replace(/^#/, "");
+  const SPOTLIGHT_ID = (namespace.selectors?.DOM?.settingsSpotlight || "#unipa-settings-spotlight").replace(/^#/, "");
+  const SPOTLIGHT_KEY = namespace.constants?.storageKeys?.installSpotlight || "ksmappyon.install.spotlight";
 
   // ページ内オーバーレイ (設定画面・更新履歴) を開く。frameUrl を渡すと iframe で表示する。
   // variant: "center" で画面中央・大きく表示する (更新履歴用)。
   let activeFrameWindow = null;
+  let spotlightRepositionHandler = null;
+  let spotlightEscHandler = null;
+  let spotlightCheckPending = false;
 
   function closeOverlayOnMessage(event) {
     if (!activeFrameWindow || event.source !== activeFrameWindow) return;
@@ -85,6 +90,119 @@
     openOverlay({ title: "pyonの設定", frameUrl: chrome.runtime.getURL("src/popup/popup.html") });
   }
 
+  function removeInstallSpotlight() {
+    document.getElementById(SPOTLIGHT_ID)?.remove();
+    document.getElementById("unipa-ksmappyon-settings-button")?.classList?.remove("unipa-install-spotlight-target");
+    if (spotlightRepositionHandler) {
+      window.removeEventListener("resize", spotlightRepositionHandler);
+      window.removeEventListener("scroll", spotlightRepositionHandler, true);
+      spotlightRepositionHandler = null;
+    }
+    if (spotlightEscHandler) {
+      document.removeEventListener("keydown", spotlightEscHandler, true);
+      spotlightEscHandler = null;
+    }
+  }
+
+  async function dismissInstallSpotlight() {
+    removeInstallSpotlight();
+    try {
+      await chrome.storage?.local?.set?.({
+        [SPOTLIGHT_KEY]: { pending: false, dismissedAt: new Date().toISOString() }
+      });
+    } catch (_error) {}
+  }
+
+  function positionInstallSpotlight(target, ring, popover) {
+    if (!target?.isConnected || !ring || !popover) return;
+    const rect = target.getBoundingClientRect();
+    const pad = 6;
+    const left = Math.max(4, Math.round(rect.left - pad));
+    const top = Math.max(4, Math.round(rect.top - pad));
+    const width = Math.max(36, Math.round(rect.width + pad * 2));
+    const height = Math.max(36, Math.round(rect.height + pad * 2));
+    ring.style.left = `${left}px`;
+    ring.style.top = `${top}px`;
+    ring.style.width = `${width}px`;
+    ring.style.height = `${height}px`;
+    const popTop = Math.min(window.innerHeight - 130, top + height + 12);
+    const popRight = Math.max(12, Math.round(window.innerWidth - (left + width)));
+    popover.style.top = `${Math.max(12, popTop)}px`;
+    popover.style.right = `${popRight}px`;
+  }
+
+  async function maybeShowInstallSpotlight(settings) {
+    if (window.top !== window || settings?.extensionEnabled === false || settings?.showHeaderActionButtons === false) return;
+    if (document.getElementById(OVERLAY_ID) || document.getElementById("loginForm")) return;
+    const target = document.getElementById("unipa-ksmappyon-settings-button");
+    if (!target?.isConnected || document.getElementById(SPOTLIGHT_ID) || spotlightCheckPending) return;
+    spotlightCheckPending = true;
+    try {
+      const bag = await chrome.storage?.local?.get?.(SPOTLIGHT_KEY);
+      if (bag?.[SPOTLIGHT_KEY]?.pending !== true) return;
+      if (!target.isConnected || document.getElementById(SPOTLIGHT_ID) || document.getElementById(OVERLAY_ID)) return;
+
+      const root = document.createElement("div");
+      root.id = SPOTLIGHT_ID;
+      root.className = "unipa-settings-spotlight";
+      root.dataset.unipaExtension = "settings-spotlight";
+      root.setAttribute("role", "dialog");
+      root.setAttribute("aria-modal", "false");
+      root.setAttribute("aria-label", "k-smappyon の設定ボタン案内");
+
+      const ring = document.createElement("div");
+      ring.className = "unipa-settings-spotlight__ring";
+      ring.addEventListener("click", () => { dismissInstallSpotlight(); });
+
+      const popover = document.createElement("div");
+      popover.className = "unipa-settings-spotlight__popover";
+      const title = document.createElement("strong");
+      title.textContent = "k-smappyon の設定はここから開けます";
+      const desc = document.createElement("p");
+      desc.textContent = "テーマ・ダッシュボード・各機能の設定や Pro 認証は右上の「pyon」ボタン（またはツールバーアイコン）から開けます。";
+      const actions = document.createElement("div");
+      actions.className = "unipa-settings-spotlight__actions";
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "unipa-button is-primary";
+      openBtn.textContent = "設定を開く";
+      openBtn.addEventListener("click", async () => {
+        await dismissInstallSpotlight();
+        openSettingsOverlay();
+      });
+      const okBtn = document.createElement("button");
+      okBtn.type = "button";
+      okBtn.className = "unipa-text-button";
+      okBtn.dataset.unipaSpotlightDismiss = "true";
+      okBtn.textContent = "OK";
+      okBtn.addEventListener("click", () => { dismissInstallSpotlight(); });
+      actions.append(openBtn, okBtn);
+      popover.append(title, desc, actions);
+
+      root.append(ring, popover);
+      document.body?.append(root);
+      target.classList.add("unipa-install-spotlight-target");
+      positionInstallSpotlight(target, ring, popover);
+
+      spotlightRepositionHandler = () => {
+        if (!target.isConnected || !root.isConnected) {
+          removeInstallSpotlight();
+          return;
+        }
+        positionInstallSpotlight(target, ring, popover);
+      };
+      spotlightEscHandler = (event) => {
+        if (event.key === "Escape") dismissInstallSpotlight();
+      };
+      window.addEventListener("resize", spotlightRepositionHandler);
+      window.addEventListener("scroll", spotlightRepositionHandler, true);
+      document.addEventListener("keydown", spotlightEscHandler, true);
+    } catch (_error) {
+    } finally {
+      spotlightCheckPending = false;
+    }
+  }
+
   // 右上の操作ボタンの隣にk-smappyon設定ボタンを同じUIで置く。
   // 公式と同形の li > a.headerBtn (画像2状態+見出し) で作る。
   // 設定ボタン (公式と同形の li > a.headerBtn) を作る。
@@ -130,11 +248,15 @@
     if (settings?.extensionEnabled === false || settings?.showHeaderActionButtons === false) {
       const btn = document.getElementById("unipa-ksmappyon-settings-button");
       (btn?.closest("li") || btn)?.remove();
+      removeInstallSpotlight();
       closeOverlay();
       debug("skip", { reason: "header-actions-hidden" });
       return;
     }
-    if (document.getElementById("unipa-ksmappyon-settings-button")?.isConnected) return;
+    if (document.getElementById("unipa-ksmappyon-settings-button")?.isConnected) {
+      maybeShowInstallSpotlight(settings);
+      return;
+    }
     const nav = document.querySelector("#headerForm nav") || document.querySelector("header nav");
     const anchors = Array.from(nav?.querySelectorAll("a.headerBtn") || [])
       .filter((element) => !element.closest("[data-unipa-extension]"));
@@ -146,6 +268,7 @@
       return;
     }
     const openSettings = () => {
+      if (document.getElementById(SPOTLIGHT_ID)) dismissInstallSpotlight();
       try {
         openSettingsOverlay();
       } catch (_error) {
@@ -159,8 +282,9 @@
     if (settingLi?.isConnected) settingLi.insertAdjacentElement("beforebegin", li);
     else (model.closest("li")?.parentElement || nav).append(li);
     debug("配置", { after: settingLi ? "settingの左" : "末尾" });
+    maybeShowInstallSpotlight(settings);
   }
 
-  namespace.headerButton = { apply, openOverlay, closeOverlay };
+  namespace.headerButton = { apply, openOverlay, closeOverlay, removeInstallSpotlight };
   globalThis.UnipaExt = namespace;
 })();

@@ -20,6 +20,7 @@
 <small id="extensionStatusText">ON</small>
 </div>
 <div class="view-switcher">
+<button class="view-switcher__button" id="openFeaturesButton" type="button">機能一覧</button>
 <button class="view-switcher__button" id="openUpdateInfoButton" type="button">更新情報</button>
 <button class="view-switcher__button" id="openFullSettingsButton" type="button">全画面</button>
 <button class="view-switcher__button" hidden="" id="openPopupButton" type="button">小さく表示</button>
@@ -37,6 +38,16 @@
 </div>
 
 <main>
+<div class="quick-license-bar" id="quickLicenseBar">
+<div class="quick-license-bar__head">
+<span class="pro-pill">Pro</span>
+<span class="quick-license-bar__title" id="quickLicenseHint">簡単ライセンス認証（カスタムテーマ・背景画像・ダッシュボードを解放）</span>
+</div>
+<div class="license-input-row">
+<input aria-label="ライセンスキー" autocomplete="off" id="licenseKeyInput" placeholder="例: KSMP-XXXX-XXXX-XXXX" spellcheck="false" type="text"/>
+<button class="neutral-action" id="verifyLicenseButton" type="button">認証</button>
+</div>
+</div>
 <div class="settings-search">
 <input aria-label="設定を検索" id="settingsSearchInput" placeholder="設定を検索（例: ダーク、自動保存、テスト）" type="search"/>
 <span aria-live="polite" class="settings-search__count" hidden="" id="settingsSearchCount"></span>
@@ -46,7 +57,7 @@
 <section aria-labelledby="tab-today" class="tab-panel" data-popup-panel="today" id="panel-today" role="tabpanel">
 <details class="settings-section is-primary-group" open=""><summary>基本設定</summary>
 <label class="toggle-row"><span><strong>学習ダッシュボードを表示<span class="pro-pill" data-pro-badge="dashboard">Pro</span></strong><small>ホームに課題・アンケートを集約</small></span><input id="dashboardEnabled" type="checkbox"/></label>
-<div class="pro-inline-bar" data-pro-feature="dashboard"><span class="pro-inline-bar__text">Pro 限定（未認証はプレビューのみ）</span><button class="pro-preview-btn" data-pro-preview="dashboard" type="button">プレビュー（30秒）</button></div>
+<div class="pro-inline-bar" data-pro-feature="dashboard"><span class="pro-inline-bar__text">Pro 限定（未認証はプレビューのみ）</span><span class="pro-inline-actions"><button class="pro-preview-btn" data-pro-preview="dashboard" type="button">プレビュー（30秒）</button><button class="pro-preview-stop-btn" data-pro-preview-stop="dashboard" hidden="" type="button">終了</button></span></div>
 <label class="field-row"><span>課題の自動確認<small>巡回中は操作を控えてください</small></span><select id="autoQuestionnaireRefreshMode"><option value="off">自動で開始しない</option><option value="browser-start">初回ログイン時</option><option value="every-login">ログインごと</option></select></label>
 <label class="toggle-row"><span><strong>外部リンクを別タブで開く</strong></span><input id="externalLinkNewTabEnabled" type="checkbox"/></label>
 </details>
@@ -69,7 +80,7 @@
 <label class="field-row"><span>テーマの色（ダークモード）</span><select id="themeMode"><option value="system">OS設定に合わせる</option><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
 <label class="toggle-row"><span><strong>科目ごとの色分けを表示</strong><small>授業カード・曜日別の科目カラーを適用</small></span><input id="courseColorCodingEnabled" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>カスタムカラーを使う<span class="pro-pill" data-pro-badge="customTheme">Pro</span></strong><small>背景・パネル・文字・アクセントの4色を自由に配色</small></span><input id="customThemeEnabled" type="checkbox"/></label>
-<div class="pro-inline-bar" data-pro-feature="customTheme"><span class="pro-inline-bar__text">Pro 限定（実画面へはプレビューのみ反映）</span><button class="pro-preview-btn" data-pro-preview="customTheme" type="button">プレビュー（30秒）</button></div>
+<div class="pro-inline-bar" data-pro-feature="customTheme"><span class="pro-inline-bar__text">Pro 限定（実画面へはプレビューのみ反映）</span><span class="pro-inline-actions"><button class="pro-preview-btn" data-pro-preview="customTheme" type="button">プレビュー（30秒）</button><button class="pro-preview-stop-btn" data-pro-preview-stop="customTheme" hidden="" type="button">終了</button></span></div>
 <div class="nested-settings" id="group-custom-theme">
 <p class="nested-settings__title">プリセットから選ぶ</p>
 <div aria-label="カラープリセット" class="theme-preset-grid" id="customThemePresetList" role="group"></div>
@@ -81,7 +92,7 @@
 </div>
 </div>
 <label class="toggle-row"><span><strong>好きな画像を背景に表示<span class="pro-pill" data-pro-badge="customBg">Pro</span></strong><small>画像は端末内にのみ保存されます</small></span><input id="customBgEnabled" type="checkbox"/></label>
-<div class="pro-inline-bar" data-pro-feature="customBg"><span class="pro-inline-bar__text">Pro 限定（実画面へはプレビューのみ反映）</span><button class="pro-preview-btn" data-pro-preview="customBg" type="button">プレビュー（30秒）</button></div>
+<div class="pro-inline-bar" data-pro-feature="customBg"><span class="pro-inline-bar__text">Pro 限定（実画面へはプレビューのみ反映）</span><span class="pro-inline-actions"><button class="pro-preview-btn" data-pro-preview="customBg" type="button">プレビュー（30秒）</button><button class="pro-preview-stop-btn" data-pro-preview-stop="customBg" hidden="" type="button">終了</button></span></div>
 <div class="nested-settings" id="group-custom-bg">
 <div class="bg-image-picker">
 <div class="bg-image-preview is-empty" id="customBgPreviewWrap">
@@ -134,6 +145,7 @@
 <label class="field-row"><span>完了履歴の自動整理</span><select id="cleanupDays"><option value="0">削除しない</option><option value="1">期限1日後</option><option value="3">期限3日後</option><option value="7">期限7日後</option><option value="14">期限14日後</option></select></label>
 <label class="toggle-row"><span><strong>アンケート文字数カウントを表示</strong></span><input id="questionnaireCharacterCountEnabled" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>回答タイマーを停止（実験）</strong><small>カウントダウン継続・自動提出のみ停止</small></span><input id="stopQuestionnaireTimer" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>テスト画面で文章のコピペを有効化</strong><small>テスト問題の選択・コピー・貼り付け制限を解除</small></span><input id="allowTestCopyPasteEnabled" type="checkbox"/></label>
 </details>
 
 <details class="settings-section" data-detail-group="true"><summary>クラスプロファイル表示</summary>
@@ -201,13 +213,11 @@
 <label class="toggle-row"><span><strong>デバッグログ</strong></span><input id="debugLoggingEnabled" type="checkbox"/></label>
 </details>
 
-<details class="settings-section" data-detail-group="true" id="licenseSection"><summary>ライセンス認証（Pro）</summary>
+<details class="settings-section" data-detail-group="true" id="licenseSection"><summary>ライセンス管理（Pro）</summary>
 <div class="license-panel">
 <p class="license-status" id="licenseStatusText">現在の状態を確認中…</p>
-<div class="license-input-row">
-<input aria-label="ライセンスキー" autocomplete="off" id="licenseKeyInput" placeholder="例: KSMP-XXXX-XXXX-XXXX" spellcheck="false" type="text"/>
-<button class="neutral-action" id="verifyLicenseButton" type="button">認証</button>
-<button class="neutral-action is-danger-ghost" hidden="" id="deactivateLicenseButton" type="button">解除</button>
+<div class="license-manage-actions">
+<button class="neutral-action is-danger-ghost" hidden="" id="deactivateLicenseButton" type="button">認証を解除</button>
 </div>
 <p class="license-note" id="licenseProviderNote">Pro 対象：カスタムカラー・背景画像・学習ダッシュボード（未認証時は30秒プレビューのみ利用できます）。</p>
 </div>

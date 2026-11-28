@@ -18,6 +18,7 @@
     dashboardShowSubmitted: true,
     questionnaireCharacterCountEnabled: true,
     stopQuestionnaireTimer: false,
+    allowTestCopyPasteEnabled: true,
     syllabusSearchToolsEnabled: true,
     syllabusSearchSoundEnabled: false,
     autoQuestionnaireRefreshMode: "off",
@@ -120,6 +121,7 @@
       directNav: "unipa.questionnaire.direct",
       menuMap: "unipa.menu.map",
       updateNotice: "ksmappyon.update.notice",
+      installSpotlight: "ksmappyon.install.spotlight",
       licenseState: "ksmappyon.license.state",
       autoRefreshSession: "ksmappyon.auto-refresh.session",
       syllabusTexts: "unipa.syllabus.texts"
@@ -168,7 +170,8 @@
       licenseVerify: "UNIPA_LICENSE_VERIFY",
       licenseDeactivate: "UNIPA_LICENSE_DEACTIVATE",
       licenseStatus: "UNIPA_LICENSE_STATUS",
-      proPreview: "UNIPA_PRO_PREVIEW"
+      proPreview: "UNIPA_PRO_PREVIEW",
+      proPreviewStopped: "UNIPA_PRO_PREVIEW_STOPPED"
     }
   };
 

@@ -31,7 +31,14 @@
   let hasStoredBgImage = false;
   let storedBgImageDataUrl = "";
   let undoSnapshot = null;
+  let currentLicenseRecord = null;
   let currentProAccess = { proActive: false, customTheme: false, customBg: false, dashboard: false };
+  const popupPreview = {
+    active: false,
+    features: new Set(),
+    timer: null,
+    expiresAt: 0
+  };
   const $ = (id) => document.getElementById(id);
 
   // 親設定がOFFのとき無効化する従属関係テーブル。配列順に評価し、最初に一致した理由を表示する。
@@ -220,13 +227,57 @@
     document.body.classList.toggle("is-extension-disabled", !active);
   }
 
-  // popup自身にもテーマ属性・カスタムカラー変数を付与。
+  // popup自身にもテーマ属性・カスタムカラー変数を付与（未認証時はプレビュー中のみ反映し、終了後は即座に元へ戻す）。
   function applyPopupTheme(settings) {
     latestSettings = { ...defaults, ...(settings || {}) };
     const themeUtils = globalThis.UnipaExt?.themeUtils;
     if (!themeUtils || !document.body) return;
+    const lic = globalThis.UnipaExt?.license;
+    const effective = lic?.applyFeatureGate
+      ? lic.applyFeatureGate(latestSettings, currentLicenseRecord, { customTheme: popupPreview.active }).settings
+      : latestSettings;
     const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
-    themeUtils.applyThemeAttributes(document.body, latestSettings, prefersDark, { popup: true });
+    themeUtils.applyThemeAttributes(document.body, effective, prefersDark, { popup: true });
+  }
+
+  function startPopupThemePreview(features = ["customTheme"], { durationMs } = {}) {
+    if (currentProAccess?.customTheme && currentProAccess?.customBg && currentProAccess?.dashboard) return;
+    const list = (Array.isArray(features) ? features : [features]).filter(Boolean);
+    list.forEach((f) => popupPreview.features.add(f));
+    if (popupPreview.features.has("customTheme")) {
+      popupPreview.active = true;
+    }
+    const ms = Math.min(120000, Math.max(200, Number(durationMs) || (globalThis.UnipaExt?.license?.PRO_PREVIEW_DURATION_MS || 30000)));
+    popupPreview.expiresAt = Date.now() + ms;
+    clearTimeout(popupPreview.timer);
+    popupPreview.timer = setTimeout(() => {
+      stopPopupThemePreview({ syncPage: true });
+    }, ms);
+    applyPopupTheme(latestSettings);
+    syncProFeatureUi();
+  }
+
+  async function stopPopupThemePreview({ silent = false, syncPage = false } = {}) {
+    clearTimeout(popupPreview.timer);
+    popupPreview.timer = null;
+    popupPreview.expiresAt = 0;
+    const hadAny = popupPreview.active || popupPreview.features.size > 0;
+    popupPreview.active = false;
+    popupPreview.features.clear();
+    applyPopupTheme(latestSettings);
+    syncProFeatureUi();
+    if (syncPage) {
+      try {
+        const tabs = await chrome.tabs.query({ url: "*://ksmapy.kokugakuin.ac.jp/*" });
+        const msgType = globalThis.UnipaExt?.constants?.messages?.proPreview || "UNIPA_PRO_PREVIEW";
+        await Promise.allSettled(
+          tabs.filter((t) => t.id != null).map((t) => chrome.tabs.sendMessage(t.id, { type: msgType, action: "stop" }))
+        );
+      } catch (_error) {}
+    }
+    if (!silent && hadAny) {
+      setMessage("プレビューを終了し、標準テーマへ戻しました", "info");
+    }
   }
 
   function bindPopupSchemeListener() {
@@ -290,6 +341,10 @@
 
   function openFullSettings() {
     return openExtensionTab("src/popup/popup.html?view=full");
+  }
+
+  function openFeaturesPage() {
+    return openExtensionTab("src/features/features.html");
   }
 
   function openUpdateInfo() {
@@ -593,7 +648,12 @@
 
   async function loadSettings() {
     decorateSummaries();
-    const result = await chrome.storage.local.get([SETTINGS_KEY, BG_IMAGE_KEY]);
+    const result = await chrome.storage.local.get([SETTINGS_KEY, BG_IMAGE_KEY, LICENSE_KEY]);
+    currentLicenseRecord = result[LICENSE_KEY] || null;
+    const lic = globalThis.UnipaExt?.license;
+    if (lic?.getFeatureAccess) {
+      currentProAccess = lic.getFeatureAccess(currentLicenseRecord);
+    }
     const stored = result[SETTINGS_KEY] || {};
     const plan = globalThis.UnipaExt?.utils?.computeSmartSettings?.({ stored, defaults })
       || { next: { ...defaults, ...stored }, lockedKeys: [] };
@@ -939,6 +999,7 @@
           customThemeText: preset.text,
           customThemeAccent: preset.accent
         });
+        if (!currentProAccess?.customTheme) startPopupThemePreview(["customTheme"]);
         saveSettings();
       });
       host.append(btn);
@@ -1128,8 +1189,11 @@
     queueSave();
   });
   $("customThemeEnabled")?.addEventListener("change", () => {
-    if (!$("customThemeEnabled")?.checked && $("customBgAutoThemeEnabled")) {
-      $("customBgAutoThemeEnabled").checked = false;
+    if (!$("customThemeEnabled")?.checked) {
+      if ($("customBgAutoThemeEnabled")) $("customBgAutoThemeEnabled").checked = false;
+      if (popupPreview.active) stopPopupThemePreview({ silent: true, syncPage: true });
+    } else if (!currentProAccess?.customTheme) {
+      startPopupThemePreview(["customTheme"]);
     }
   });
   $("customBgEnabled")?.addEventListener("change", () => {
@@ -1143,6 +1207,9 @@
   COLOR_SETTING_KEYS.forEach((id) => {
     $(id)?.addEventListener("input", () => {
       if ($("customBgAutoThemeEnabled")) $("customBgAutoThemeEnabled").checked = false;
+      if (!currentProAccess?.customTheme && $("customThemeEnabled")?.checked) {
+        startPopupThemePreview(["customTheme"]);
+      }
       syncCustomThemeUi({
         customThemeEnabled: $("customThemeEnabled")?.checked === true,
         customThemeBg: $("customThemeBg")?.value,
@@ -1158,6 +1225,7 @@
   $("exportSettingsButton")?.addEventListener("click", exportSettings);
   $("importSettingsButton")?.addEventListener("click", () => $("settingsFileInput")?.click());
   $("settingsFileInput")?.addEventListener("change", importSettings);
+  $("openFeaturesButton")?.addEventListener("click", openFeaturesPage);
   $("openUpdateInfoButton")?.addEventListener("click", openUpdateInfo);
   $("openFullSettingsButton")?.addEventListener("click", openFullSettings);
   $("openPopupButton")?.addEventListener("click", openPopupView);
@@ -1195,7 +1263,11 @@
   }
   if (chrome.runtime?.onMessage) {
     chrome.runtime.onMessage.addListener((message) => {
-      if (message?.type === globalThis.UnipaExt?.constants?.messages?.settingsChanged) reapplySettingsFromStorage();
+      const msgTypes = globalThis.UnipaExt?.constants?.messages || {};
+      if (message?.type === msgTypes.settingsChanged) reapplySettingsFromStorage();
+      if (message?.type === (msgTypes.proPreviewStopped || "UNIPA_PRO_PREVIEW_STOPPED")) {
+        stopPopupThemePreview({ silent: true });
+      }
       return false;
     });
   }
@@ -1217,6 +1289,8 @@
   function syncProFeatureUi() {
     const extDisabled = latestSettings?.extensionEnabled === false;
     const isSearching = Boolean(String($("settingsSearchInput")?.value || "").trim());
+    const quickBar = $("quickLicenseBar");
+    if (quickBar) quickBar.hidden = Boolean(currentProAccess?.proActive);
     document.querySelectorAll(".pro-inline-bar[data-pro-feature]").forEach((bar) => {
       const feature = bar.dataset.proFeature;
       const unlocked = Boolean(currentProAccess?.[feature]);
@@ -1229,11 +1303,18 @@
       pill.textContent = unlocked ? "Pro ✓" : "Pro";
     });
     document.querySelectorAll("[data-pro-preview]").forEach((btn) => {
+      const feature = btn.dataset.proPreview;
+      const previewing = popupPreview.features.has(feature);
       btn.disabled = extDisabled;
+      btn.textContent = previewing ? "プレビュー中" : "プレビュー（30秒）";
+    });
+    document.querySelectorAll("[data-pro-preview-stop]").forEach((btn) => {
+      const feature = btn.dataset.proPreviewStop;
+      btn.hidden = extDisabled || !popupPreview.features.has(feature);
     });
   }
 
-  async function triggerProPreview(featureKey) {
+  async function triggerProPreview(featureKey, { durationMs } = {}) {
     if (latestSettings?.extensionEnabled === false) return;
     if (featureKey === "customBg" && !hasStoredBgImage) {
       setMessage("先に背景画像を選んでからプレビューを押してください", "info");
@@ -1245,16 +1326,22 @@
     const features = featureKey === "customBg" && $("customBgAutoThemeEnabled")?.checked === true
       ? ["customBg", "customTheme"]
       : [featureKey];
+    startPopupThemePreview(features, { durationMs });
     try {
       const tabs = await chrome.tabs.query({ url: "*://ksmapy.kokugakuin.ac.jp/*" });
       const targetTabs = tabs.filter((tab) => tab.id != null);
       if (!targetTabs.length) {
-        setMessage("K-SMAPYⅡ の画面を開いた状態でプレビューを押してください", "info");
+        setMessage(
+          features.includes("customTheme")
+            ? "設定画面を30秒プレビュー中です（K-SMAPYⅡ タブを開くと実画面でも確認できます）"
+            : "K-SMAPYⅡ の画面を開いた状態でプレビューを押してください",
+          "info"
+        );
         return;
       }
       const msgType = globalThis.UnipaExt?.constants?.messages?.proPreview || "UNIPA_PRO_PREVIEW";
       const results = await Promise.allSettled(
-        targetTabs.map((tab) => chrome.tabs.sendMessage(tab.id, { type: msgType, features }))
+        targetTabs.map((tab) => chrome.tabs.sendMessage(tab.id, { type: msgType, features, durationMs }))
       );
       const okResponses = results
         .filter((r) => r.status === "fulfilled" && r.value?.ok)
@@ -1281,21 +1368,32 @@
 
   async function refreshLicenseUi() {
     const sectionEl = $("licenseSection");
+    const quickBar = $("quickLicenseBar");
     const statusEl = $("licenseStatusText");
     const deactivateBtn = $("deactivateLicenseButton");
     const noteEl = $("licenseProviderNote");
     if (!statusEl) return;
     try {
       const msgTypes = globalThis.UnipaExt?.constants?.messages || {};
-      const res = await globalThis.UnipaExt?.storage?.sendMessage?.({ type: msgTypes.licenseStatus || "UNIPA_LICENSE_STATUS" });
-      const active = Boolean(res?.active);
+      const [res, rawBag] = await Promise.all([
+        globalThis.UnipaExt?.storage?.sendMessage?.({ type: msgTypes.licenseStatus || "UNIPA_LICENSE_STATUS" }),
+        chrome.storage.local.get(LICENSE_KEY).catch(() => ({}))
+      ]);
+      currentLicenseRecord = rawBag?.[LICENSE_KEY] || null;
       const lic = globalThis.UnipaExt?.license;
+      const active = Boolean(lic?.isProActive ? lic.isProActive(currentLicenseRecord) : res?.active);
       currentProAccess = lic?.getFeatureAccess
-        ? lic.getFeatureAccess(res?.record || null)
+        ? lic.getFeatureAccess(currentLicenseRecord)
         : { proActive: active, customTheme: active, customBg: active, dashboard: active };
+      if (active && popupPreview.active) {
+        await stopPopupThemePreview({ silent: true });
+      } else {
+        applyPopupTheme(latestSettings);
+      }
+      if (quickBar) quickBar.hidden = active;
       if (sectionEl) sectionEl.hidden = false;
-      const masked = res?.record?.keyMasked || "";
-      const plan = res?.record?.plan || "Pro";
+      const masked = res?.record?.keyMasked || currentLicenseRecord?.keyMasked || "";
+      const plan = res?.record?.plan || currentLicenseRecord?.plan || "Pro";
       statusEl.classList.toggle("is-active", active);
       if (active) {
         statusEl.textContent = `認証済み（${plan} / ${masked || "有効"}）`;
@@ -1304,15 +1402,18 @@
       }
       if (deactivateBtn) deactivateBtn.hidden = !active;
       if (noteEl && res?.provider === "lemonsqueezy") {
-        noteEl.textContent = "Lemon Squeezy で発行されたライセンスキーを入力すると、カスタムカラー・背景画像・学習ダッシュボードの常時適用が解放されます。";
+        noteEl.textContent = "Lemon Squeezy で発行されたライセンスキーを上の簡単認証枠へ入力すると、Pro 機能の常時適用が解放されます。";
       } else if (noteEl && res?.provider === "booth_worker") {
-        noteEl.textContent = "BOOTH 購入時に発行されたシリアルキーを入力すると、カスタムカラー・背景画像・学習ダッシュボードの常時適用が解放されます。";
+        noteEl.textContent = "BOOTH 購入時に発行されたシリアルキーを上の簡単認証枠へ入力すると、Pro 機能の常時適用が解放されます。";
       } else if (noteEl) {
         noteEl.textContent = "Pro 対象：カスタムカラー・背景画像・学習ダッシュボード（未認証時は30秒プレビューのみ利用できます）。";
       }
       syncProFeatureUi();
     } catch (_error) {
+      currentLicenseRecord = null;
       currentProAccess = { proActive: false, customTheme: false, customBg: false, dashboard: false };
+      if (quickBar) quickBar.hidden = false;
+      applyPopupTheme(latestSettings);
       statusEl.textContent = "未認証（無料プラン：Pro 機能はプレビューのみ）";
       syncProFeatureUi();
     }
@@ -1363,9 +1464,18 @@
   }
 
   $("verifyLicenseButton")?.addEventListener("click", handleVerifyLicense);
+  $("licenseKeyInput")?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      handleVerifyLicense();
+    }
+  });
   $("deactivateLicenseButton")?.addEventListener("click", handleDeactivateLicense);
   document.querySelectorAll("[data-pro-preview]").forEach((btn) => {
     btn.addEventListener("click", () => triggerProPreview(btn.dataset.proPreview));
+  });
+  document.querySelectorAll("[data-pro-preview-stop]").forEach((btn) => {
+    btn.addEventListener("click", () => stopPopupThemePreview({ syncPage: true }));
   });
 
   loadSettings().then(() => {

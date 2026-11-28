@@ -79,6 +79,10 @@
     topMenuChildList: "#menu .ui-menu-child td > ul.ui-menu-list",
     topMenuItemLink: "#menu .ui-menu-child a.ui-menuitem-link",
     officialThemeTab: "[id='funcForm:tabArea:themeTab'], [id$=':themeTab']",
+    testAnswerRoot: ".quePanel, .queContentPanel, .queSelPanel, .allQueDispDiv, .oneQueDispDiv, .ansTextArea, [id$='dispTestTime']",
+    officialSubmittedSearch: "#unipa-official-submitted-search",
+    dashboardSubmittedSearch: "#unipa-dashboard-submitted-search",
+    settingsSpotlight: "#unipa-settings-spotlight",
     draftTextFields: "textarea:not([disabled]):not([readonly]), [contenteditable='true'], .fr-element[contenteditable='true']"
   };
 

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>機能一覧 - k-smappyon</title>
+  <link rel="stylesheet" href="../welcome/welcome.css">
+  <link rel="stylesheet" href="features.css">
+</head>
+<body>
+  <main class="welcome-shell features-shell">
+    <header class="welcome-header">
+      <img src="../../icons/active/icon-128.png" alt="" width="76" height="76">
+      <div>
+        <p class="eyebrow">FEATURES GUIDE</p>
+        <h1 id="featuresTitle">k-smappyon 機能一覧</h1>
+        <p id="featuresLead">K-SMAPYⅡ で使えるすべての拡張機能と設定場所・無料/Pro 区分を一覧で確認できます。</p>
+      </div>
+    </header>
+
+    <section class="welcome-card features-toolbar-card">
+      <div class="features-search-row">
+        <input id="featuresSearchInput" type="search" placeholder="機能を検索（例: コピペ、提出済み、背景、Pro、時間割）" aria-label="機能一覧を検索">
+        <span id="featuresCount" class="features-count">0件</span>
+      </div>
+      <div class="features-filters">
+        <div id="featuresCategoryFilter" class="features-filter-group" role="group" aria-label="カテゴリーで絞り込む"></div>
+        <div id="featuresTierFilter" class="features-filter-group" role="group" aria-label="プランで絞り込む">
+          <button type="button" class="features-chip is-active" data-tier="all" aria-pressed="true">すべて</button>
+          <button type="button" class="features-chip" data-tier="free" aria-pressed="false">無料</button>
+          <button type="button" class="features-chip" data-tier="pro" aria-pressed="false">Pro（プレビュー対応）</button>
+        </div>
+      </div>
+      <div class="features-top-actions">
+        <button id="openSettingsFromFeaturesButton" class="primary-button" type="button">設定画面を開く</button>
+        <button id="openUpdateNotesFromFeaturesButton" class="secondary-button" type="button">更新履歴を見る</button>
+        <button id="closeFeaturesButton" class="secondary-button" type="button">閉じる</button>
+      </div>
+    </section>
+
+    <div id="featuresCatalog" class="features-catalog" aria-live="polite"></div>
+
+    <p class="disclaimer">k-smappyonは國學院大學およびK-SMAPYⅡの公式・公認拡張機能ではありません。</p>
+  </main>
+  <script src="../shared/constants.js"></script>
+  <script src="../shared/utils.js"></script>
+  <script src="../shared/storage.js"></script>
+  <script src="../shared/theme_utils.js"></script>
+  <script src="../shared/license.js"></script>
+  <script src="features.js"></script>
+</body>
+</html>

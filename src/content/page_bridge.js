@@ -423,6 +423,111 @@
 
   installSubmitAnsTrap();
 
+  // テスト画面 (Jga00703 等) での選択・コピペ・右クリック禁止を解除する。
+  // data-unipa-allow-test-copy="true" のあいだだけ有効化し、OFF 時は即座に元の公式動作へ戻す。
+  const TEST_COPY_ROOT_SELECTOR = ".quePanel, .queContentPanel, .queSelPanel, .allQueDispDiv, .oneQueDispDiv, .ansTextArea, [id$='dispTestTime']";
+  const COPY_BLOCK_ATTRS = ["oncopy", "oncut", "onpaste", "ondrop", "oncontextmenu", "onselectstart", "ondragstart"];
+  const rawCopyHandlers = {
+    stopCopyPasteCut: null,
+    removeClipboardData: null,
+    stopPrntScr: null
+  };
+  let copyCleanupScheduled = false;
+
+  function noopCopyGuard() {}
+
+  function isTestCopyPage() {
+    if (/\/jga007\//i.test(String(location?.pathname || ""))) return true;
+    if (typeof rawCopyHandlers.stopCopyPasteCut === "function" || typeof rawCopyHandlers.removeClipboardData === "function") {
+      return true;
+    }
+    return Boolean(document.querySelector?.(TEST_COPY_ROOT_SELECTOR));
+  }
+
+  function isTestCopyUnlockActive() {
+    return document.documentElement?.dataset?.unipaAllowTestCopy === "true" && isTestCopyPage();
+  }
+
+  function installCopyBypassTrap(name) {
+    const desc = Object.getOwnPropertyDescriptor(globalThis, name);
+    if (desc && desc.get?._unipaCopyTrap === name) return;
+    if (desc && desc.configurable === false) return;
+    try {
+      if (typeof globalThis[name] === "function" && globalThis[name] !== noopCopyGuard) {
+        rawCopyHandlers[name] = globalThis[name];
+      }
+      const getter = function () {
+        return isTestCopyUnlockActive() ? noopCopyGuard : rawCopyHandlers[name];
+      };
+      getter._unipaCopyTrap = name;
+      Object.defineProperty(globalThis, name, {
+        configurable: true,
+        enumerable: true,
+        get: getter,
+        set(fn) {
+          if (typeof fn === "function" && fn !== noopCopyGuard) rawCopyHandlers[name] = fn;
+          else if (fn == null) rawCopyHandlers[name] = fn;
+        }
+      });
+    } catch (_error) {}
+  }
+
+  function cleanupTestCopyRestrictions() {
+    copyCleanupScheduled = false;
+    if (!isTestCopyUnlockActive()) return;
+    try {
+      document.querySelectorAll(COPY_BLOCK_ATTRS.map((attr) => `[${attr}]`).join(", ")).forEach((node) => {
+        COPY_BLOCK_ATTRS.forEach((attr) => {
+          if (node.hasAttribute(attr)) node.removeAttribute(attr);
+        });
+      });
+    } catch (_error) {}
+    try {
+      const jq = globalThis.jQuery || globalThis.$;
+      if (typeof jq === "function") {
+        jq(document).off("contextmenu dragstart selectstart");
+        jq("input[type=text], textarea").off("copy paste cut drop");
+      }
+    } catch (_error) {}
+  }
+
+  function scheduleCopyCleanup() {
+    if (copyCleanupScheduled) return;
+    copyCleanupScheduled = true;
+    queueMicrotask(cleanupTestCopyRestrictions);
+  }
+
+  ["stopCopyPasteCut", "removeClipboardData", "stopPrntScr"].forEach(installCopyBypassTrap);
+
+  ["copy", "cut", "paste", "drop", "contextmenu", "selectstart", "dragstart"].forEach((eventName) => {
+    window.addEventListener(eventName, (event) => {
+      if (!isTestCopyUnlockActive()) return;
+      if (eventName === "drop" && event.target?.closest?.(".ui-fileupload, input[type='file']")) return;
+      event.stopImmediatePropagation();
+    }, true);
+  });
+
+  if (document.documentElement) {
+    new MutationObserver((mutations) => {
+      if (!isTestCopyUnlockActive()) return;
+      const shouldClean = mutations.some((m) =>
+        m.type === "attributes" || Array.from(m.addedNodes || []).some((n) => n.nodeType === 1)
+      );
+      if (shouldClean) scheduleCopyCleanup();
+    }).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-unipa-allow-test-copy", ...COPY_BLOCK_ATTRS]
+    });
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", cleanupTestCopyRestrictions, { once: true });
+  } else {
+    cleanupTestCopyRestrictions();
+  }
+  window.addEventListener("load", () => setTimeout(cleanupTestCopyRestrictions, 0), { once: true });
+
   // 公式ページ (アンケート画面) のスクリプト読み込み順で出る
   // 「PrimeFaces が null のまま ajax を呼ぶ」TypeError は、公式側の不備で
   // 自動更新の巡回自体は妨げない。コンソールだけ出さない (他のエラーは通常どおり残る)。

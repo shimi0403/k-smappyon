@@ -3380,3 +3380,101 @@ html.unipa-ext-active #unipa-learning-dashboard.is-pro-preview {
 html.unipa-ext-active #unipa-official-theme-settings .unipa-official-pro-preview-btn {
   margin-left: 8px !important;
 }
+
+/* テスト画面での文章選択・コピペ有効化 */
+html.unipa-ext-active[data-unipa-allow-test-copy="true"] :is(.quePanel, .queContentPanel, .queSelPanel, .allQueDispDiv, .oneQueDispDiv, .ansTextArea, .quePanel *, .queContentPanel *, .queSelPanel *, .allQueDispDiv *, .oneQueDispDiv *) {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+
+/* 提出済み課題の検索バー（公式「提出済み」タブ・学習ダッシュボード共用） */
+html.unipa-ext-active .unipa-submitted-search {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  margin: 0 0 10px !important;
+}
+
+html.unipa-ext-active .unipa-submitted-search__input {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  padding: 6px 10px !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+  border-radius: 0 !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+  font-size: 13px !important;
+}
+
+html.unipa-ext-active .unipa-submitted-search__count {
+  flex: 0 0 auto !important;
+  color: var(--unipa-text-muted) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+
+html.unipa-ext-active .unipa-submitted-search__clear {
+  flex: 0 0 auto !important;
+  padding: 5px 10px !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+  background: var(--unipa-surface-soft) !important;
+  color: var(--unipa-text) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+}
+
+/* 初回インストール時の設定ボタンハイライト（スポットライト） */
+html.unipa-ext-active #unipa-settings-spotlight {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483200 !important;
+  pointer-events: none !important;
+}
+
+html.unipa-ext-active #unipa-settings-spotlight .unipa-settings-spotlight__ring {
+  position: fixed !important;
+  pointer-events: auto !important;
+  border: 3px solid var(--unipa-primary) !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45) !important;
+}
+
+html.unipa-ext-active #unipa-settings-spotlight .unipa-settings-spotlight__popover {
+  position: fixed !important;
+  pointer-events: auto !important;
+  width: min(320px, calc(100vw - 24px)) !important;
+  display: grid !important;
+  gap: 8px !important;
+  padding: 12px 14px !important;
+  border: 2px solid var(--unipa-primary) !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-text) !important;
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+}
+
+html.unipa-ext-active #unipa-settings-spotlight .unipa-settings-spotlight__popover strong {
+  font-size: 14px !important;
+  color: var(--unipa-primary) !important;
+}
+
+html.unipa-ext-active #unipa-settings-spotlight .unipa-settings-spotlight__popover p {
+  margin: 0 !important;
+  font-size: 12.5px !important;
+  color: var(--unipa-text) !important;
+}
+
+html.unipa-ext-active #unipa-settings-spotlight .unipa-settings-spotlight__actions {
+  display: flex !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+}
+
+html.unipa-ext-active .unipa-install-spotlight-target {
+  position: relative !important;
+  z-index: 2147483205 !important;
+  outline: 2px solid var(--unipa-primary) !important;
+}

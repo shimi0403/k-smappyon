@@ -164,6 +164,33 @@ const FAKE_PROFILE = `<!doctype html><html lang="ja"><head><meta charset="utf-8"
 </script>
 </body></html>`;
 
+// Jga007 テスト画面（コピペ・選択・右クリック禁止再現）の偽ページ。
+const FAKE_TEST_COPY_URL = "https://ksmapy.kokugakuin.ac.jp/__e2e__/test-copy";
+const FAKE_TEST_COPY = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>K-SMAPY e2e テスト画面</title>
+<style>
+  .quePanel, .queContentPanel, .ansTextArea { user-select: none; -webkit-user-select: none; }
+</style>
+</head><body>
+<div class="quePanel" oncopy="return false" oncontextmenu="return false" onselectstart="return false">
+  <div class="queContentPanel" id="e2e-test-question" oncopy="return false">第1問：以下の文章を選択してコピーできること。</div>
+  <textarea class="ansTextArea" id="e2e-test-textarea" onpaste="return false" oncopy="return false"></textarea>
+</div>
+<script>
+  function stopCopyPasteCut() {
+    const area = document.getElementById("e2e-test-textarea");
+    ["copy", "paste", "cut", "drop"].forEach((ev) => {
+      area.addEventListener(ev, (e) => e.preventDefault());
+    });
+  }
+  function removeClipboardData() { window.__clipboardCleared = (window.__clipboardCleared || 0) + 1; }
+  function stopPrntScr() { window.__prntScrStopped = (window.__prntScrStopped || 0) + 1; }
+  ["contextmenu", "dragstart", "selectstart"].forEach((ev) => {
+    document.addEventListener(ev, (e) => e.preventDefault());
+  });
+  document.addEventListener("DOMContentLoaded", () => { stopCopyPasteCut(); });
+</script>
+</body></html>`;
+
 let context;
 let sw;
 let extensionId;
@@ -172,8 +199,10 @@ let extensionId;
 const MANAGED_KEYS = [
   "unipa.deadline.entries",
   "unipa.bulletin.entries",
+  "unipa.assignment.details",
   "submittedCache",
   "ksmappyon.update.notice",
+  "ksmappyon.install.spotlight",
   "ksmappyon.license.state",
   "unipa.settings",
   "unipa.custom.bg-image"
@@ -224,7 +253,7 @@ before(async () => {
         customBgAutoThemeEnabled: false
       },
       "ksmappyon.license.state": proLicense
-    }).then(() => chrome.storage.local.remove("unipa.custom.bg-image"))
+    }).then(() => chrome.storage.local.remove(["unipa.custom.bg-image", "ksmappyon.install.spotlight"]))
   ), E2E_PRO_LICENSE);
 const E2E_PIXEL_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -242,6 +271,8 @@ const E2E_PIXEL_PNG = Buffer.from(
     }
     const body = url.includes("profile")
       ? FAKE_PROFILE
+      : url.includes("test-copy")
+        ? FAKE_TEST_COPY
       : url.includes("real-layout")
         ? FAKE_REAL_LAYOUT
         : FAKE_PORTAL;
@@ -6245,7 +6276,7 @@ test("Pro機能ゲート＆プレビュー限定: 未認証時はカスタムカ
   assert.equal(await portal.locator("#unipa-learning-dashboard").count(), 0, "プレビュー終了後はダッシュボードが閉じること");
   assert.equal(await portal.locator("#unipa-pro-preview-bar").count(), 0, "プレビュー終了後はプレビューバーが消えること");
 
-  // 2) ポップアップで未認証時のライセンス欄＆3機能のプレビューボタンを確認し、カスタムカラー・背景画像をプレビュー起動
+  // 2) ポップアップで未認証時の簡単認証枠・3機能のプレビューボタンを確認し、設定画面のプレビュー戻りも検証
   const popup = await context.newPage();
   t.after(async () => { await popup.close().catch(() => {}); });
   await popup.setViewportSize({ width: 420, height: 640 });
@@ -6253,7 +6284,10 @@ test("Pro機能ゲート＆プレビュー限定: 未認証時はカスタムカ
   await popup.waitForFunction(() => (document.getElementById("licenseStatusText")?.textContent || "").includes("未認証"), null, { timeout: 10000 });
 
   const popupPro = await popup.evaluate(() => ({
+    quickBarHidden: document.getElementById("quickLicenseBar")?.hidden,
+    quickInputVisible: Boolean(document.getElementById("licenseKeyInput")?.offsetParent),
     licenseHidden: document.getElementById("licenseSection")?.hidden,
+    popupCustomThemeOnOpen: document.body.dataset.unipaCustomTheme || null,
     scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth,
     previewButtons: Array.from(document.querySelectorAll("[data-pro-preview]")).map((b) => ({
@@ -6261,7 +6295,10 @@ test("Pro機能ゲート＆プレビュー限定: 未認証時はカスタムカ
       barHidden: Boolean(b.closest(".pro-inline-bar")?.hidden)
     }))
   }));
-  assert.equal(popupPro.licenseHidden, false, "未認証時もライセンス認証セクションが表示されること");
+  assert.equal(popupPro.quickBarHidden, false, "未認証時は設定画面上部に簡単ライセンス入力枠が常時表示されること");
+  assert.equal(popupPro.quickInputVisible, true, "詳細を開かなくても #licenseKeyInput が即入力できること");
+  assert.equal(popupPro.licenseHidden, false, "未認証時もライセンス管理セクションが表示されること");
+  assert.equal(popupPro.popupCustomThemeOnOpen, null, "未認証で設定画面を開いた直後にカスタムカラーが常時適用されないこと");
   assert.ok(popupPro.scrollWidth <= popupPro.clientWidth, `Pro UI追加後も横スクロールしないこと: ${popupPro.scrollWidth} > ${popupPro.clientWidth}`);
   assert.deepEqual(
     popupPro.previewButtons,
@@ -6273,11 +6310,11 @@ test("Pro機能ゲート＆プレビュー限定: 未認証時はカスタムカ
     "未認証時に3つのProプレビューボタンが表示されること"
   );
 
-  // ポップアップからカスタムカラー＆背景画像の30秒プレビューを起動
-  await popup.evaluate(() => {
-    document.querySelector("[data-pro-preview='customTheme']")?.click();
-    document.querySelector("[data-pro-preview='customBg']")?.click();
-  });
+  // ポップアップからテーマ設定詳細を開いてカスタムカラー＆背景画像のプレビューを起動すると設定画面・K-SMAPY両方へ一時反映される
+  await popup.locator("summary", { hasText: "テーマ配色・背景画像・色分け" }).click();
+  await popup.locator("[data-pro-preview='customTheme']").click();
+  await popup.locator("[data-pro-preview='customBg']").click();
+  await popup.waitForFunction(() => document.body.dataset.unipaCustomTheme === "true", null, { timeout: 10000 });
   await portal.waitForFunction(() => (
     document.documentElement.dataset.unipaCustomTheme === "true"
     && document.documentElement.dataset.unipaCustomBg === "true"
@@ -6285,7 +6322,22 @@ test("Pro機能ゲート＆プレビュー限定: 未認証時はカスタムカ
     && Boolean(document.getElementById("unipa-pro-preview-bar"))
   ), null, { timeout: 10000 });
 
-  // リロードするとプレビューは永続化されず、無料状態（カスタムカラー/背景なし・ティーザー表示）へ戻る
+  // プレビュー終了するとポータル側だけでなく設定画面 (popup) も確実に標準テーマへ戻る
+  await popup.locator("[data-pro-preview-stop='customTheme']").click();
+  await popup.waitForFunction(() => !("unipaCustomTheme" in document.body.dataset), null, { timeout: 10000 });
+  await portal.waitForFunction(() => !("unipaCustomTheme" in document.documentElement.dataset), null, { timeout: 10000 });
+
+  // Pro 認証すると簡単ライセンス入力枠は非表示になる
+  await storageSet({ "ksmappyon.license.state": E2E_PRO_LICENSE });
+  await popup.waitForFunction(() => document.getElementById("quickLicenseBar")?.hidden === true, null, { timeout: 10000 });
+  await storageRemove("ksmappyon.license.state");
+  await popup.waitForFunction(() => document.getElementById("quickLicenseBar")?.hidden === false, null, { timeout: 10000 });
+
+  // 再度プレビューを起動したあと、リロードするとプレビューは永続化されず無料状態へ戻る
+  await popup.locator("[data-pro-preview='customTheme']").click();
+  await popup.locator("[data-pro-preview='customBg']").click();
+  await portal.waitForFunction(() => document.documentElement.dataset.unipaCustomTheme === "true", null, { timeout: 10000 });
+
   await portal.reload({ waitUntil: "domcontentloaded" });
   await portal.locator("#unipa-dashboard-pro-teaser").waitFor({ timeout: 15000 });
   const afterReload = await portal.evaluate(() => ({
@@ -6300,4 +6352,191 @@ test("Pro機能ゲート＆プレビュー限定: 未認証時はカスタムカ
   assert.equal(afterReload.hasBgLayer, false, "リロード後に背景レイヤーが残らないこと");
   assert.equal(afterReload.hasDashboard, false, "リロード後にダッシュボードが永続表示されないこと");
   assert.equal(afterReload.hasPreviewBar, false, "リロード後にプレビューバーが残らないこと");
+});
+
+test("テスト画面コピペ解除: 選択・copy・paste・cut・contextmenu・selectstart禁止を解除しOFF時は元に戻す", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+
+  await storageSet({
+    "unipa.settings": {
+      ...(saved || {}),
+      extensionEnabled: true,
+      allowTestCopyPasteEnabled: true
+    }
+  });
+  const page = await openFakePortal({ url: FAKE_TEST_COPY_URL });
+  t.after(async () => { await page.close().catch(() => {}); });
+  await page.waitForFunction(() => document.documentElement.dataset.unipaAllowTestCopy === "true", null, { timeout: 10000 });
+
+  const enabledRes = await page.evaluate(() => {
+    const q = document.getElementById("e2e-test-question");
+    const area = document.getElementById("e2e-test-textarea");
+    const fire = (target, name) => {
+      const ev = new Event(name, { bubbles: true, cancelable: true });
+      target.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+    window.stopCopyPasteCut?.();
+    return {
+      userSelect: getComputedStyle(q).userSelect,
+      hasOnCopy: q.hasAttribute("oncopy"),
+      hasOnPaste: area.hasAttribute("onpaste"),
+      preventedCopy: fire(q, "copy"),
+      preventedPaste: fire(area, "paste"),
+      preventedCut: fire(area, "cut"),
+      preventedSelectStart: fire(q, "selectstart"),
+      preventedContextMenu: fire(q, "contextmenu")
+    };
+  });
+  assert.equal(enabledRes.userSelect, "text", "テスト設問の user-select が text に解除されていること");
+  assert.equal(enabledRes.hasOnCopy, false, "oncopy 属性が除去されていること");
+  assert.equal(enabledRes.hasOnPaste, false, "onpaste 属性が除去されていること");
+  assert.equal(enabledRes.preventedCopy, false, "copy イベントが阻止されないこと");
+  assert.equal(enabledRes.preventedPaste, false, "paste イベントが阻止されないこと");
+  assert.equal(enabledRes.preventedCut, false, "cut イベントが阻止されないこと");
+  assert.equal(enabledRes.preventedSelectStart, false, "selectstart イベントが阻止されないこと");
+  assert.equal(enabledRes.preventedContextMenu, false, "contextmenu イベントが阻止されないこと");
+
+  // 設定 OFF にすると即座に制限状態へ戻る
+  await storageSet({
+    "unipa.settings": {
+      ...(saved || {}),
+      extensionEnabled: true,
+      allowTestCopyPasteEnabled: false
+    }
+  });
+  await page.waitForFunction(() => !("unipaAllowTestCopy" in document.documentElement.dataset), null, { timeout: 10000 });
+  const offRes = await page.evaluate(() => {
+    const ev = new Event("contextmenu", { bubbles: true, cancelable: true });
+    document.getElementById("e2e-test-question").dispatchEvent(ev);
+    return { preventedContextMenu: ev.defaultPrevented };
+  });
+  assert.equal(offRes.preventedContextMenu, true, "設定OFF時は元の右クリック制限へ戻ること");
+});
+
+test("提出済み課題検索: 公式提出済みタブ・ダッシュボード提出済みタブで課題名・科目・本文検索できフォーカスが維持される", async (t) => {
+  const savedSettings = await storageGet("unipa.settings");
+  const savedSubmitted = await storageGet("submittedCache");
+  const savedDetails = await storageGet("unipa.assignment.details");
+  t.after(async () => {
+    await storageSet({ "unipa.settings": savedSettings || {} });
+    if (savedSubmitted) await storageSet({ submittedCache: savedSubmitted });
+    else await storageRemove("submittedCache");
+    if (savedDetails) await storageSet({ "unipa.assignment.details": savedDetails });
+    else await storageRemove("unipa.assignment.details");
+  });
+
+  const nowIso = new Date().toISOString();
+  await storageSet({
+    "unipa.settings": { ...(savedSettings || {}), extensionEnabled: true, dashboardEnabled: true },
+    submittedCache: {
+      "assign:1": { id: "assign:1", title: "憲法論レポート課題", lessonName: "憲法論A", date: "2099/11/10 23:59", type: "課題", submittedAt: nowIso },
+      "assign:2": { id: "assign:2", title: "経済統計演習シート", lessonName: "統計学入門", date: "2099/11/12 23:59", type: "課題", submittedAt: nowIso }
+    },
+    "unipa.assignment.details": {
+      "assign:1": { id: "assign:1", title: "憲法論レポート課題", lessonName: "憲法論A", detail: "統治機構と表現の自由に関する2000字考察", attachmentNames: ["kadai_outline.pdf"] }
+    }
+  });
+
+  const portal = await openFakePortal();
+  t.after(async () => { await portal.close().catch(() => {}); });
+  await portal.evaluate(() => {
+    const main = document.querySelector("#portalSchedule2") || document.body;
+    const support = document.createElement("div");
+    support.id = "portalSupport";
+    support.innerHTML = `<div class="ui-tabs"><ul class="ui-tabs-nav"><li class="ui-state-active"><a href="#tab-imp">重要</a></li></ul><div class="ui-tabs-panels"><div id="tab-imp" class="ui-tabs-panel"><ul class="ui-datalist-data"></ul></div></div></div>`;
+    main.parentElement.insertBefore(support, main);
+  });
+  await portal.locator("#unipa-ext-tab-submitted-li a").waitFor({ timeout: 10000 });
+  await portal.locator("#unipa-ext-tab-submitted-li a").click();
+  await portal.locator("#unipa-official-submitted-search").waitFor({ timeout: 10000 });
+
+  // 本文キーワード「表現の自由」で絞り込み＋フォーカス維持確認
+  await portal.locator("#unipa-official-submitted-search").focus();
+  await portal.locator("#unipa-official-submitted-search").fill("表現の自由");
+  const officialRes = await portal.evaluate(() => ({
+    activeId: document.activeElement?.id || "",
+    text: document.querySelector("#unipa-ext-tab-submitted .unipa-submitted-results")?.textContent || "",
+    count: document.querySelector("#unipa-ext-tab-submitted .unipa-submitted-search__count")?.textContent || ""
+  }));
+  assert.equal(officialRes.activeId, "unipa-official-submitted-search", "入力中に公式提出済み検索欄のフォーカスが外れないこと");
+  assert.equal(officialRes.count, "1/2件");
+  assert.ok(officialRes.text.includes("憲法論レポート課題") && !officialRes.text.includes("経済統計演習シート"), "詳細本文キーワードで正しく絞り込まれること");
+
+  // ダッシュボード「提出・回答済み」タブでも検索可能
+  await portal.locator("#unipa-tab-submitted").click();
+  await portal.locator("#unipa-dashboard-submitted-search").waitFor({ timeout: 10000 });
+  await portal.locator("#unipa-dashboard-submitted-search").fill("統計");
+  const dashRes = await portal.evaluate(() => ({
+    count: document.querySelector("#unipa-learning-dashboard .unipa-submitted-search__count")?.textContent || "",
+    titles: Array.from(document.querySelectorAll("#unipa-learning-dashboard .unipa-task-card__title")).map((n) => n.textContent.trim())
+  }));
+  assert.equal(dashRes.count, "1/2件");
+  assert.deepEqual(dashRes.titles, ["経済統計演習シート"]);
+});
+
+test("機能一覧HTMLと初回インストール設定ボタンハイライト: features.html導線・検索・スポットライト表示と1回限り解除", async (t) => {
+  const savedSpotlight = await storageGet("ksmappyon.install.spotlight");
+  const savedSettings = await storageGet("unipa.settings");
+  t.after(async () => {
+    await storageSet({ "unipa.settings": savedSettings || {} });
+    if (savedSpotlight) await storageSet({ "ksmappyon.install.spotlight": savedSpotlight });
+    else await storageRemove("ksmappyon.install.spotlight");
+  });
+
+  // 1) ポップアップ「機能一覧」ボタンから features.html が開き、検索・無料/Proフィルタが動作する
+  const popup = await context.newPage();
+  t.after(async () => { await popup.close().catch(() => {}); });
+  await popup.setViewportSize({ width: 420, height: 640 });
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popup.waitForSelector("#openFeaturesButton", { timeout: 10000 });
+
+  const featuresTabPromise = context.waitForEvent("page", { timeout: 10000 });
+  await popup.locator("#openFeaturesButton").click();
+  const featuresPage = await featuresTabPromise;
+  t.after(async () => { await featuresPage.close().catch(() => {}); });
+  const featuresErrors = [];
+  featuresPage.on("pageerror", (e) => featuresErrors.push(e.message));
+  await featuresPage.waitForLoadState("domcontentloaded");
+  assert.ok(featuresPage.url().includes("src/features/features.html"), "機能一覧HTMLが開くこと");
+  await featuresPage.locator("#featuresCatalog .feature-card").first().waitFor({ timeout: 10000 });
+  await featuresPage.locator("#featuresTierFilter [data-tier='pro']").click();
+  const proCards = await featuresPage.evaluate(() => ({
+    countText: document.getElementById("featuresCount")?.textContent || "",
+    badges: Array.from(document.querySelectorAll("#featuresCatalog .feature-badge")).map((b) => b.textContent.trim())
+  }));
+  assert.ok(proCards.badges.length >= 3 && proCards.badges.every((b) => b === "Pro"), "ProフィルタでPro機能のみ表示されること");
+  await featuresPage.locator("#featuresSearchInput").fill("コピペ");
+  await featuresPage.locator("#featuresTierFilter [data-tier='all']").click();
+  const searchCount = await featuresPage.locator("#featuresCatalog .feature-card").count();
+  assert.ok(searchCount >= 1, "キーワード検索で該当機能が絞り込まれること");
+  assert.deepEqual(featuresErrors, [], "機能一覧HTMLでスクリプトエラーが出ないこと");
+
+  // 2) 初回インストール状態（pending: true）で右上の pyon 設定ボタンだけがハイライトされ、OK 後は二度と出ない
+  await storageSet({
+    "unipa.settings": { ...(savedSettings || {}), extensionEnabled: true, showHeaderActionButtons: true },
+    "ksmappyon.install.spotlight": { pending: true, installedAt: new Date().toISOString() }
+  });
+  const portal = await openFakePortal({ url: FAKE_REAL_LAYOUT_URL });
+  t.after(async () => { await portal.close().catch(() => {}); });
+  await portal.locator("#unipa-settings-spotlight").waitFor({ timeout: 10000 });
+
+  const spotState = await portal.evaluate(() => ({
+    targetMarked: document.getElementById("unipa-ksmappyon-settings-button")?.classList.contains("unipa-install-spotlight-target"),
+    popoverText: document.querySelector("#unipa-settings-spotlight .unipa-settings-spotlight__popover")?.textContent || "",
+    hasOldTour: Boolean(document.getElementById("unipa-onboarding-guide") || document.getElementById("unipa-onboarding-tour"))
+  }));
+  assert.equal(spotState.targetMarked, true, "右上設定ボタンにハイライトクラスが付いていること");
+  assert.ok(spotState.popoverText.includes("k-smappyon の設定はここから開けます"));
+  assert.equal(spotState.hasOldTour, false, "廃止された1分ツアー等は出ないこと");
+
+  await portal.locator("[data-unipa-spotlight-dismiss='true']").click();
+  await portal.waitForFunction(() => !document.getElementById("unipa-settings-spotlight"), null, { timeout: 5000 });
+  const dismissedRec = await storageGet("ksmappyon.install.spotlight");
+  assert.equal(dismissedRec?.pending, false, "確認後は pending: false が記録されること");
+
+  await portal.reload({ waitUntil: "domcontentloaded" });
+  await portal.waitForTimeout(500);
+  assert.equal(await portal.locator("#unipa-settings-spotlight").count(), 0, "リロード後は再表示されないこと");
 });

@@ -10,6 +10,8 @@
   let lastTarget = null;
   let directNavigationLockedUntil = 0;
   let activeOfficialExtTab = null;
+  let officialSubmittedQuery = "";
+  let dashboardSubmittedQuery = "";
 
   function actionGroup(...nodes) {
     const group = el("div", "unipa-action-group");
@@ -520,6 +522,70 @@
     return raw.sort((a, b) => String(b.submittedAt || "").localeCompare(String(a.submittedAt || "")));
   }
 
+  function allSubmittedItems(state) {
+    return Object.values(state?.submittedCache || {})
+      .filter((item) => item && item.title)
+      .sort((a, b) => String(b.submittedAt || "").localeCompare(String(a.submittedAt || "")));
+  }
+
+  function normalizeSubmittedSearch(raw) {
+    return String(raw || "").normalize("NFKC").replace(/[\s\u3000]+/g, " ").trim().toLowerCase();
+  }
+
+  function findDetailForSubmittedItem(item, assignmentDetails) {
+    if (!item || !assignmentDetails || typeof assignmentDetails !== "object") return null;
+    if (item.id && assignmentDetails[item.id]) return assignmentDetails[item.id];
+    const cacheMatches = namespace.dataProcessor?.cacheMatches;
+    if (!cacheMatches) return null;
+    return Object.values(assignmentDetails).find((detail) => detail && cacheMatches(item, detail)) || null;
+  }
+
+  function filterSubmittedEntries(items, rawQuery, assignmentDetails) {
+    const query = normalizeSubmittedSearch(rawQuery);
+    if (!query) return items || [];
+    const terms = query.split(" ").filter(Boolean);
+    return (items || []).filter((item) => {
+      const detail = findDetailForSubmittedItem(item, assignmentDetails);
+      const haystack = [
+        item.title,
+        item.lessonName,
+        item.date,
+        item.submittedAt,
+        item.type,
+        detail?.group,
+        detail?.detail,
+        Array.isArray(detail?.attachmentNames) ? detail.attachmentNames.join(" ") : ""
+      ].filter(Boolean).join(" ").normalize("NFKC").toLowerCase();
+      return terms.every((term) => haystack.includes(term));
+    });
+  }
+
+  function createSubmittedSearchBar({ id, value, totalCount, filteredCount, placeholder, onInput }) {
+    const bar = el("div", "unipa-submitted-search");
+    bar.dataset.unipaExtension = "submitted-search";
+    const input = document.createElement("input");
+    input.type = "search";
+    input.id = id;
+    input.className = "unipa-submitted-search__input";
+    input.value = String(value || "");
+    input.placeholder = placeholder || "提出済み課題を検索（課題名・科目・本文）";
+    input.setAttribute("aria-label", placeholder || "提出済み課題を検索");
+    const count = el("span", "unipa-submitted-search__count", `${filteredCount}/${totalCount}件`);
+    const clearBtn = button("クリア", "unipa-submitted-search__clear", () => {
+      input.value = "";
+      onInput("", count, clearBtn);
+      input.focus();
+    });
+    clearBtn.hidden = !String(value || "").trim();
+    input.addEventListener("input", () => {
+      const q = input.value;
+      clearBtn.hidden = !String(q || "").trim();
+      onInput(q, count, clearBtn);
+    });
+    bar.append(input, count, clearBtn);
+    return { bar, input, count, clearBtn };
+  }
+
   function isQuestionnaireSurveyed(state) {
     return Boolean(state?.questionnaireFetchedAt) || cleanQuestionnaires(state).length > 0;
   }
@@ -677,11 +743,39 @@
       section.append(state.attendance.length ? list : createEmpty("出欠情報が未取得です", "同じタブで出欠状況画面を開くとキャッシュされます。"));
     } else if (activeTab === "submitted") {
       section.append(sectionHeader("提出・回答済み"));
-      const items = Object.values(state.submittedCache || {})
-        .filter((item) => item && item.title)
-        .sort((a, b) => String(b.submittedAt || "").localeCompare(String(a.submittedAt || "")));
-      items.forEach((item) => list.append(createTaskCard(item, state, { submitted: true })));
-      section.append(items.length ? list : createEmpty("完了履歴はありません", "提出完了を検出するか、課題画面で手動登録すると表示されます。"));
+      const items = allSubmittedItems(state);
+      const filtered = filterSubmittedEntries(items, dashboardSubmittedQuery, state.assignmentDetails);
+      const resultsWrap = el("div", "unipa-submitted-results");
+      const renderDashSubmittedResults = (nextFiltered, queryText) => {
+        resultsWrap.textContent = "";
+        if (nextFiltered.length) {
+          const cards = el("div", "unipa-card-list");
+          nextFiltered.forEach((item) => cards.append(createTaskCard(item, state, { submitted: true })));
+          resultsWrap.append(cards);
+        } else if (items.length && String(queryText || "").trim()) {
+          resultsWrap.append(createEmpty("一致する履歴がありません", `「${queryText.trim()}」に一致する提出・回答済み項目はありません。`));
+        } else {
+          resultsWrap.append(createEmpty("完了履歴はありません", "提出完了を検出するか、課題画面で手動登録すると表示されます。"));
+        }
+      };
+      if (items.length) {
+        const { bar } = createSubmittedSearchBar({
+          id: "unipa-dashboard-submitted-search",
+          value: dashboardSubmittedQuery,
+          totalCount: items.length,
+          filteredCount: filtered.length,
+          placeholder: "提出・回答済みを検索（課題名・科目・本文）",
+          onInput: (q, countEl) => {
+            dashboardSubmittedQuery = q;
+            const nextFiltered = filterSubmittedEntries(items, q, state.assignmentDetails);
+            countEl.textContent = `${nextFiltered.length}/${items.length}件`;
+            renderDashSubmittedResults(nextFiltered, q);
+          }
+        });
+        section.append(bar);
+      }
+      renderDashSubmittedResults(filtered, dashboardSubmittedQuery);
+      section.append(resultsWrap);
     }
     return section;
   }
@@ -1690,10 +1784,57 @@
         panel.dataset.unipaExtPanel = spec.key;
         panelsWrap.append(panel);
       }
-      const tabSig = cfg.items.length
+      const buildSig = cfg.items.length
         ? cfg.items.map((item) => `${item.id || item.title}:${item.lessonName || ""}:${item.date || ""}:${item.statusText || ""}:${item.type || ""}`).join("|")
         : `empty:${cfg.empty}`;
-      if (panel.dataset?.unipaTabSig !== tabSig) {
+      if (spec.key === "submitted") {
+        const detailsSig = Object.keys(state?.assignmentDetails || {}).length;
+        const fullSig = `${buildSig}#d${detailsSig}`;
+        let searchInput = panel.querySelector("#unipa-official-submitted-search");
+        let countEl = panel.querySelector(".unipa-submitted-search__count");
+        let resultsHost = panel.querySelector(".unipa-submitted-results");
+        const renderSubmittedRows = (sourceItems, q) => {
+          if (!resultsHost) return;
+          resultsHost.textContent = "";
+          const filtered = filterSubmittedEntries(sourceItems, q, state?.assignmentDetails);
+          if (countEl) countEl.textContent = `${filtered.length}/${sourceItems.length}件`;
+          if (!sourceItems.length) {
+            resultsHost.append(el("div", "unipa-hidden-official-empty", cfg.empty));
+            return;
+          }
+          if (!filtered.length) {
+            resultsHost.append(el("div", "unipa-hidden-official-empty", `「${String(q || "").trim()}」に一致する提出済み課題はありません。`));
+            return;
+          }
+          const list = el("ul", "ui-datalist-data unipa-hidden-official-list");
+          filtered.forEach((item) => list.append(cfg.buildRow(item)));
+          resultsHost.append(list);
+        };
+        if (!searchInput || !resultsHost) {
+          panel.textContent = "";
+          const { bar, input, count } = createSubmittedSearchBar({
+            id: "unipa-official-submitted-search",
+            value: officialSubmittedQuery,
+            totalCount: cfg.items.length,
+            filteredCount: filterSubmittedEntries(cfg.items, officialSubmittedQuery, state?.assignmentDetails).length,
+            placeholder: "提出済み課題を検索（課題名・科目・本文）",
+            onInput: (q) => {
+              officialSubmittedQuery = q;
+              const curState = lastState || state;
+              const curItems = submittedAssignmentItems(curState);
+              renderSubmittedRows(curItems, q);
+            }
+          });
+          searchInput = input;
+          countEl = count;
+          resultsHost = el("div", "unipa-submitted-results");
+          panel.append(bar, resultsHost);
+        }
+        if (panel.dataset?.unipaTabSig !== fullSig) {
+          renderSubmittedRows(cfg.items, officialSubmittedQuery);
+          if (panel.dataset) panel.dataset.unipaTabSig = fullSig;
+        }
+      } else if (panel.dataset?.unipaTabSig !== buildSig) {
         panel.textContent = "";
         if (!cfg.items.length) {
           panel.append(el("div", "unipa-hidden-official-empty", cfg.empty));
@@ -1702,7 +1843,7 @@
           cfg.items.forEach((item) => list.append(cfg.buildRow(item)));
           panel.append(list);
         }
-        if (panel.dataset) panel.dataset.unipaTabSig = tabSig;
+        if (panel.dataset) panel.dataset.unipaTabSig = buildSig;
       }
     });
 
@@ -1721,6 +1862,8 @@
 
   function cleanupOfficialPortal() {
     activeOfficialExtTab = null;
+    officialSubmittedQuery = "";
+    dashboardSubmittedQuery = "";
     const tabsRoot = document.querySelector?.("#portalSupport .ui-tabs");
     if (tabsRoot) {
       activateOfficialExtPanel(tabsRoot, null);

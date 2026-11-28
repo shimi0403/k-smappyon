@@ -4,6 +4,7 @@
   const constants = globalThis.UnipaExt?.constants || {};
   const UPDATE_NOTICE_KEY = constants.storageKeys?.updateNotice || "ksmappyon.update.notice";
   const SETTINGS_KEY = constants.storageKeys?.settings || "unipa.settings";
+  const LICENSE_KEY = constants.storageKeys?.licenseState || "ksmappyon.license.state";
   const RELEASE_NOTES = Object.freeze({
     "2.4": Object.freeze({
       message: "k-smappyon 2.4 を公開しました！<br>ポータル重要タブ・学習ダッシュボードの大幅刷新、カスタム配色・背景画像カスタマイズ、設定画面の全面整理に加え、収集精度・安定性の不具合を多数修正しました。",
@@ -28,7 +29,9 @@
         "バックアップ対象の拡充と設定のみ初期化：バックアップ／復元に非表示項目・カスタム背景画像を追加し、ユーザーデータを残したまま設定のみ戻せる「設定を初期化」ボタン（Undo対応）を追加",
         "ローカル下書き自動保護と未保存離脱ガード：課題・アンケート・テスト記述欄の入力を端末内へ自動退避して復元バーを表示し、未保存のままページを閉じようとした際の離脱確認を追加",
         "ノートPC 2分割画面（狭幅ウィンドウ）対応と学生時間割表強化：画面幅1024px以下での横スクロール解消・縦積みレイアウトに対応し、公式「学生時間割表」の科目色分けとクラスプロファイル直行ボタンを追加",
-        "背景画像の表示位置調整と Pro 機能プレビュー対応：背景画像の横・縦フォーカス位置スライダーに加え、カスタムカラー・背景画像・学習ダッシュボードの Pro ライセンス認証（未認証時は30秒プレビュー試用可）を追加"
+        "テスト画面での文章選択・コピペ有効化：テスト回答画面のコピー・貼り付け・右クリック・選択制限を解除する機能を追加（設定でON/OFF切替可）",
+        "提出済み課題のキーワード検索：公式拡張タブ「提出済み」およびダッシュボード「提出・回答済み」で課題名・科目・本文から絞り込み検索が可能に",
+        "背景画像の表示位置調整・Pro機能プレビュー・機能一覧ページ・初回スポットライト：背景の横・縦位置スライダー、カスタムカラー・背景画像・学習ダッシュボードのPro 30秒プレビュー＆設定上部への簡単ライセンス入力枠、機能一覧HTMLページ、初回インストール時の設定ボタンハイライトを追加"
       ]),
       fixes: Object.freeze([
         "設定画面の3タブ再編・テーマ統合・表示トグル統一：設定を3タブ（基本／授業・入力／公式UI・管理）へ整理し、テーマの色（ダークモード）・科目色分け・カスタムカラー・背景画像を1セクションへ統合。表示・非表示トグルの表記と向きをすべて「〜を表示（ON=表示）」に統一",
@@ -238,9 +241,13 @@
     const themeUtils = globalThis.UnipaExt?.themeUtils;
     if (!themeUtils || !document.body) return;
     let next = settings;
-    if (!next) {
-      const stored = await chrome.storage.local.get(SETTINGS_KEY).catch(() => ({}));
-      next = stored?.[SETTINGS_KEY] || null;
+    let licenseRecord = null;
+    const stored = await chrome.storage.local.get(next ? [LICENSE_KEY] : [SETTINGS_KEY, LICENSE_KEY]).catch(() => ({}));
+    if (!next) next = stored?.[SETTINGS_KEY] || null;
+    licenseRecord = stored?.[LICENSE_KEY] || null;
+    const lic = globalThis.UnipaExt?.license;
+    if (lic?.applyFeatureGate) {
+      next = lic.applyFeatureGate(next || {}, licenseRecord, {}).settings;
     }
     const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
     themeUtils.applyThemeAttributes(document.body, next || {}, prefersDark, { popup: true });
@@ -250,7 +257,7 @@
     // OS設定 (テーマ指定=OS設定のとき) ・他画面での設定変更に追従する
     window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => applyWelcomeTheme());
     chrome.storage?.onChanged?.addListener((changes, area) => {
-      if (area === "local" && changes[SETTINGS_KEY]) applyWelcomeTheme();
+      if (area === "local" && (changes[SETTINGS_KEY] || changes[LICENSE_KEY])) applyWelcomeTheme();
     });
     chrome.runtime?.onMessage?.addListener((message) => {
       if (message?.type === "UNIPA_SETTINGS_CHANGED") applyWelcomeTheme();
@@ -305,6 +312,11 @@
       }
     });
     $("openSettingsAfterUpdateButton")?.addEventListener("click", openSettings);
+    $("openFeaturesAfterUpdateButton")?.addEventListener("click", () => {
+      const url = chrome.runtime.getURL("src/features/features.html");
+      if (chrome.tabs?.create) chrome.tabs.create({ url }).catch(() => window.open(url, "_blank", "noopener"));
+      else window.open(url, "_blank", "noopener");
+    });
     $("closeUpdateButton")?.addEventListener("click", () => window.close());
   }
 

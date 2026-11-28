@@ -19,6 +19,7 @@
   const STYLE_ID = "unipa-early-logo-hide";
   const SNAPSHOT_KEYS = [
     "extensionEnabled",
+    "allowTestCopyPasteEnabled",
     "monospaceFontEnabled",
     "themeMode",
     "customThemeEnabled",
@@ -67,7 +68,7 @@
     const out = {};
     if (!raw || typeof raw !== "object") return out;
     [
-      "extensionEnabled", "monospaceFontEnabled", "customThemeEnabled", "customBgEnabled", "customBgAutoThemeEnabled",
+      "extensionEnabled", "allowTestCopyPasteEnabled", "monospaceFontEnabled", "customThemeEnabled", "customBgEnabled", "customBgAutoThemeEnabled",
       "showTopMenuContainer", "topMenuRefineEnabled",
       "replaceHeaderLogoEnabled", "showHeaderActionButtons", "courseColorCodingEnabled",
       "portalLessonBoxEnabled", "portalLessonButtonIconsEnabled", "profileCountBadgeEnabled",
@@ -590,6 +591,7 @@
     delete document.documentElement?.dataset?.unipaCpRefine;
     delete document.documentElement?.dataset?.unipaTopMenuRefine;
     delete document.documentElement?.dataset?.unipaMonospace;
+    delete document.documentElement?.dataset?.unipaAllowTestCopy;
     document.getElementById(BG_LAYER_ID)?.remove();
     document.getElementById(STYLE_ID)?.remove();
     namespace.themeUtils?.applyCustomBackgroundAttributes?.(document.documentElement, null, { hasImage: false });
@@ -600,6 +602,7 @@
     namespace.headerLogo?.restoreAll?.();
     const settingsBtn = document.getElementById("unipa-ksmappyon-settings-button");
     (settingsBtn?.closest("li") || settingsBtn)?.remove();
+    namespace.headerButton?.removeInstallSpotlight?.();
     namespace.headerButton?.closeOverlay?.();
     namespace.courseColoring?.clearForeignCourseColors?.();
   }
@@ -615,6 +618,8 @@
     else delete html.dataset.unipaCpAutoExpand;
     if (enabled && settings?.classProfileRefineEnabled !== false) html.dataset.unipaCpRefine = "true";
     else delete html.dataset.unipaCpRefine;
+    if (enabled && settings?.allowTestCopyPasteEnabled !== false) html.dataset.unipaAllowTestCopy = "true";
+    else delete html.dataset.unipaAllowTestCopy;
     if (enabled && settings?.showTopMenuContainer !== false && settings?.topMenuRefineEnabled !== false) {
       html.dataset.unipaTopMenuRefine = "true";
     } else {
