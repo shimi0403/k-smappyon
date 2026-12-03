@@ -3,7 +3,7 @@
 
   "manifest_version": 3,
   "name": "k-smappyon",
-  "version": "2.4",
+  "version": "2.5",
   "description": "K-SMAPYⅡの表示改善、学習ダッシュボード、ショートカットを提供する非公式学習支援拡張です。",
   "permissions": [
     "alarms",

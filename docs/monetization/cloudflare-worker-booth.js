@@ -60,29 +60,70 @@ export default {
       }, 200, cors);
     }
 
-    // 2. 管理者用キー登録 (POST /admin/issue, Authorization: Bearer <ADMIN_TOKEN>)
+    // 2. 端末側の認証解除（POST /deactivate — 機種変更時の枠返却）
+    if (request.method === "POST" && url.pathname === "/deactivate") {
+      const body = await request.json().catch(() => null);
+      const key = String(body?.key || "").trim().toUpperCase();
+      const instanceId = String(body?.instanceId || "").trim();
+      if (!key || !instanceId) {
+        return json({ ok: false, message: "キーまたは端末識別子が不足しています。" }, 400, cors);
+      }
+      const raw = await env.LICENSES.get(key);
+      if (!raw) {
+        return json({ ok: true, removed: false }, 200, cors);
+      }
+      const record = JSON.parse(raw);
+      const prev = Array.isArray(record.instances) ? record.instances : [];
+      const next = prev.filter((item) => item?.id !== instanceId);
+      if (next.length !== prev.length) {
+        record.instances = next;
+        await env.LICENSES.put(key, JSON.stringify(record));
+      }
+      return json({ ok: true, removed: next.length !== prev.length, remainingSlots: Math.max(0, Number(record.maxInstances || 3) - next.length) }, 200, cors);
+    }
+
+    // 3. 管理者用キー登録（POST /admin/issue, Authorization: Bearer <ADMIN_TOKEN>, count で一括生成対応）
     if (request.method === "POST" && url.pathname === "/admin/issue") {
       const auth = request.headers.get("Authorization") || "";
-      if (!env.ADMIN_TOKEN || auth !== `Bearer ${env.ADMIN_TOKEN}`) {
+      const expected = env.ADMIN_TOKEN ? `Bearer ${env.ADMIN_TOKEN}` : "";
+      if (!expected || !safeEqual(auth, expected)) {
         return json({ ok: false, message: "Unauthorized" }, 401, cors);
       }
       const body = await request.json().catch(() => ({}));
-      const key = String(body.key || generateSerialKey()).trim().toUpperCase();
-      const record = {
-        plan: String(body.plan || "Pro"),
-        active: true,
-        maxInstances: Number(body.maxInstances || 3),
-        instances: [],
-        expiresAt: String(body.expiresAt || ""),
-        createdAt: new Date().toISOString()
-      };
-      await env.LICENSES.put(key, JSON.stringify(record));
-      return json({ ok: true, key, record }, 200, cors);
+      const count = body.key ? 1 : Math.min(50, Math.max(1, Number(body.count || 1)));
+      const issued = [];
+      let lastRecord = null;
+      for (let i = 0; i < count; i += 1) {
+        const key = String(count === 1 && body.key ? body.key : generateSerialKey()).trim().toUpperCase();
+        const record = {
+          plan: String(body.plan || "Pro"),
+          active: true,
+          maxInstances: Number(body.maxInstances || 3),
+          instances: [],
+          expiresAt: String(body.expiresAt || ""),
+          createdAt: new Date().toISOString()
+        };
+        await env.LICENSES.put(key, JSON.stringify(record));
+        issued.push(key);
+        lastRecord = record;
+      }
+      return json({ ok: true, count: issued.length, keys: issued, key: issued[0], record: lastRecord }, 200, cors);
     }
 
     return json({ ok: false, message: "Not Found" }, 404, cors);
   }
 };
+
+function safeEqual(a, b) {
+  const strA = String(a || "");
+  const strB = String(b || "");
+  if (strA.length !== strB.length) return false;
+  let diff = 0;
+  for (let i = 0; i < strA.length; i += 1) {
+    diff |= strA.charCodeAt(i) ^ strB.charCodeAt(i);
+  }
+  return diff === 0;
+}
 
 function generateSerialKey() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

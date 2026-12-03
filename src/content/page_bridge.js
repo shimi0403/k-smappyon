@@ -425,7 +425,8 @@
 
   // テスト画面 (Jga00703 等) での選択・コピペ・右クリック禁止を解除する。
   // data-unipa-allow-test-copy="true" のあいだだけ有効化し、OFF 時は即座に元の公式動作へ戻す。
-  const TEST_COPY_ROOT_SELECTOR = ".quePanel, .queContentPanel, .queSelPanel, .allQueDispDiv, .oneQueDispDiv, .ansTextArea, [id$='dispTestTime']";
+  // selectors.js が data-unipa-test-answer-root へ正規セレクタを設定する。
+  const testCopyRootSelector = () => document.documentElement?.dataset?.unipaTestAnswerRoot || "";
   const COPY_BLOCK_ATTRS = ["oncopy", "oncut", "onpaste", "ondrop", "oncontextmenu", "onselectstart", "ondragstart"];
   const rawCopyHandlers = {
     stopCopyPasteCut: null,
@@ -441,7 +442,8 @@
     if (typeof rawCopyHandlers.stopCopyPasteCut === "function" || typeof rawCopyHandlers.removeClipboardData === "function") {
       return true;
     }
-    return Boolean(document.querySelector?.(TEST_COPY_ROOT_SELECTOR));
+    const rootSelector = testCopyRootSelector();
+    return Boolean(rootSelector && document.querySelector?.(rootSelector));
   }
 
   function isTestCopyUnlockActive() {

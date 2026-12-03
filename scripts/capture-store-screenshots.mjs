@@ -8,6 +8,8 @@ import { launchBrowser, waitForServiceWorker } from "../tests/e2e/browser.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "dist", "store-screenshots");
 fs.mkdirSync(outDir, { recursive: true });
+const manifestVersion = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8")).version || "2.5";
+fs.rmSync(path.join(outDir, "05-release-notes-1280x800.png"), { force: true });
 
 const MOCK_PORTAL_HTML = `<!doctype html>
 <html lang="ja">
@@ -114,7 +116,7 @@ async function main() {
         verifiedAt: new Date().toISOString(),
         expiresAt: ""
       },
-      "ksmappyon.update.notice": { version: "2.4", dismissedAt: new Date().toISOString() }
+      "ksmappyon.update.notice": { version: manifestVersion, dismissedAt: new Date().toISOString() }
     });
 
     const page = await context.newPage();
@@ -155,10 +157,10 @@ async function main() {
     await page.waitForTimeout(800);
     await page.screenshot({ path: path.join(outDir, "04-settings-full-1280x800.png") });
 
-    // 5. 更新履歴画面
-    await page.goto(`chrome-extension://${extId}/src/welcome/welcome.html?mode=update`, { waitUntil: "domcontentloaded" });
+    // 5. 機能一覧ページ
+    await page.goto(`chrome-extension://${extId}/src/features/features.html`, { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(800);
-    await page.screenshot({ path: path.join(outDir, "05-release-notes-1280x800.png") });
+    await page.screenshot({ path: path.join(outDir, "05-features-catalog-1280x800.png") });
 
     console.log("Generated 5 CWS screenshots in:", outDir);
   } finally {

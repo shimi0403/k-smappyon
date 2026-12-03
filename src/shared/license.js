@@ -3,8 +3,11 @@
 
   const namespace = globalThis.UnipaExt || {};
 
-  // 本番課金を有効化するときは provider と接続先を設定し、
-  // manifest.json の optional_host_permissions / host_permissions に検証先ドメインを追記する。
+  // BOOTH + Cloudflare Workers で本番課金を有効化するときの切替例:
+  //   provider: "booth_worker",
+  //   boothVerifyEndpoint: "https://<your-worker>.workers.dev/verify",
+  //   purchaseUrl: "https://<your-shop>.booth.pm/items/<id>",
+  // manifest.json の host_permissions にも検証先ドメインを追記してください。
   // proFeatures に列挙された機能は未認証時はプレビューのみ利用可能（認証で常時適用・全操作を解放）。
   const PRO_FEATURE_IDS = Object.freeze({
     customTheme: "custom_theme",
@@ -234,6 +237,14 @@
     }
   }
 
+  function resolveBoothDeactivateUrl(config) {
+    const explicit = String(config?.boothDeactivateEndpoint || "").trim();
+    if (/^https:\/\/[^\s]+$/i.test(explicit)) return explicit;
+    const verifyUrl = String(config?.boothVerifyEndpoint || "").trim();
+    if (!/^https:\/\/[^\s]+$/i.test(verifyUrl)) return "";
+    return verifyUrl.replace(/\/verify\/?$/i, "/deactivate");
+  }
+
   async function deactivateLicenseRemote(record, options = {}) {
     const config = { ...DEFAULT_CONFIG, ...(options.config || {}) };
     const fetchImpl = options.fetchImpl || globalThis.fetch;
@@ -253,6 +264,22 @@
         });
       } catch (_error) {
         /* ネットワーク失敗時も端末側の解除は続行する */
+      }
+    } else if (config.provider === "booth_worker" && record?.key && record?.instanceId && typeof fetchImpl === "function") {
+      const endpoint = resolveBoothDeactivateUrl(config);
+      if (endpoint && endpoint !== String(config.boothVerifyEndpoint || "").trim()) {
+        try {
+          await fetchImpl(endpoint, {
+            method: "POST",
+            headers: {
+              Accept: "application/json",
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ key: record.key, instanceId: record.instanceId })
+          });
+        } catch (_error) {
+          /* ネットワーク失敗時も端末側の解除は続行する */
+        }
       }
     }
     return { ok: true };

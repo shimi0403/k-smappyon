@@ -1,6 +1,7 @@
 (function () {
   const namespace = globalThis.UnipaExt || {};
   const { el, button } = namespace.utils;
+  const domSelectors = namespace.selectors?.DOM || {};
   let activeTab = "overview";
   let pendingFocusTab = null;
   let questionnaireFilter = "pending";
@@ -760,7 +761,7 @@
       };
       if (items.length) {
         const { bar } = createSubmittedSearchBar({
-          id: "unipa-dashboard-submitted-search",
+          id: (domSelectors.dashboardSubmittedSearch || "#unipa-dashboard-submitted-search").replace(/^#/, ""),
           value: dashboardSubmittedQuery,
           totalCount: items.length,
           filteredCount: filtered.length,
@@ -1788,9 +1789,16 @@
         ? cfg.items.map((item) => `${item.id || item.title}:${item.lessonName || ""}:${item.date || ""}:${item.statusText || ""}:${item.type || ""}`).join("|")
         : `empty:${cfg.empty}`;
       if (spec.key === "submitted") {
-        const detailsSig = Object.keys(state?.assignmentDetails || {}).length;
+        const detailsSig = Object.entries(state?.assignmentDetails || {})
+          .map(([key, detail]) => [
+            key,
+            detail?.updatedAt || detail?.submittedAt || "",
+            detail?.detail || "",
+            Array.isArray(detail?.attachmentNames) ? detail.attachmentNames.join(",") : ""
+          ].join(":"))
+          .join("|");
         const fullSig = `${buildSig}#d${detailsSig}`;
-        let searchInput = panel.querySelector("#unipa-official-submitted-search");
+        let searchInput = panel.querySelector(domSelectors.officialSubmittedSearch || "#unipa-official-submitted-search");
         let countEl = panel.querySelector(".unipa-submitted-search__count");
         let resultsHost = panel.querySelector(".unipa-submitted-results");
         const renderSubmittedRows = (sourceItems, q) => {
@@ -1813,7 +1821,7 @@
         if (!searchInput || !resultsHost) {
           panel.textContent = "";
           const { bar, input, count } = createSubmittedSearchBar({
-            id: "unipa-official-submitted-search",
+            id: (domSelectors.officialSubmittedSearch || "#unipa-official-submitted-search").replace(/^#/, ""),
             value: officialSubmittedQuery,
             totalCount: cfg.items.length,
             filteredCount: filterSubmittedEntries(cfg.items, officialSubmittedQuery, state?.assignmentDetails).length,

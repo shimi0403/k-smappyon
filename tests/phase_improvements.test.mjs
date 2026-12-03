@@ -190,6 +190,23 @@ test("Phase4: license.js の形式検証・マスク・未構成時安全動作�
     })
   });
   assert.equal(lsMismatch.ok, false);
+
+  // BOOTH Worker 端末解除: /verify から /deactivate へ { key, instanceId } を POST すること
+  let deactReq = null;
+  const boothDeact = await lic.deactivateLicenseRemote(
+    { key: "KSMP-A1B2-C3D4-E5F6", instanceId: "inst-42", provider: "booth_worker" },
+    {
+      config: { provider: "booth_worker", boothVerifyEndpoint: "https://example.workers.dev/verify" },
+      fetchImpl: async (url, init) => {
+        deactReq = { url, method: init?.method, body: JSON.parse(init?.body || "{}") };
+        return { ok: true, json: async () => ({ ok: true }) };
+      }
+    }
+  );
+  assert.equal(boothDeact.ok, true);
+  assert.equal(deactReq?.url, "https://example.workers.dev/deactivate");
+  assert.equal(deactReq?.method, "POST");
+  assert.deepEqual(deactReq?.body, { key: "KSMP-A1B2-C3D4-E5F6", instanceId: "inst-42" });
 });
 
 test("構造ガード: 分割モジュール・レスポンシブCSS・サブ画面透過/ダーク・CWS提出テンプレートが完備されている", () => {
@@ -237,5 +254,8 @@ test("構造ガード: 分割モジュール・レスポンシブCSS・サブ画
   assert.ok(fs.existsSync(path.join(root, "docs", "store", "PRIVACY_POLICY.md")));
   assert.ok(fs.existsSync(path.join(root, "docs", "store", "CWS_SUBMISSION_TEMPLATE.md")));
   assert.ok(fs.existsSync(path.join(root, "docs", "monetization", "cloudflare-worker-booth.js")));
+  assert.ok(fs.existsSync(path.join(root, "docs", "monetization", "wrangler.toml.example")));
   assert.ok(fs.existsSync(path.join(root, "scripts", "capture-store-screenshots.mjs")));
+  const manifestObj = JSON.parse(manifest);
+  assert.ok(readSrc("src", "welcome", "welcome.js").includes(`"${manifestObj.version}":`), "welcome.js に現行バージョンの RELEASE_NOTES が存在すること");
 });

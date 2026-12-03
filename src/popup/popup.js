@@ -233,8 +233,13 @@
     const themeUtils = globalThis.UnipaExt?.themeUtils;
     if (!themeUtils || !document.body) return;
     const lic = globalThis.UnipaExt?.license;
+    const previewFlags = {
+      customTheme: popupPreview.features.has("customTheme"),
+      customBg: popupPreview.features.has("customBg"),
+      dashboard: popupPreview.features.has("dashboard")
+    };
     const effective = lic?.applyFeatureGate
-      ? lic.applyFeatureGate(latestSettings, currentLicenseRecord, { customTheme: popupPreview.active }).settings
+      ? lic.applyFeatureGate(latestSettings, currentLicenseRecord, previewFlags).settings
       : latestSettings;
     const prefersDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
     themeUtils.applyThemeAttributes(document.body, effective, prefersDark, { popup: true });
@@ -1401,6 +1406,14 @@
         statusEl.textContent = "未認証（無料プラン：カスタムカラー・背景画像・ダッシュボードはプレビューのみ）";
       }
       if (deactivateBtn) deactivateBtn.hidden = !active;
+      const buyLink = $("quickLicensePurchaseLink");
+      if (buyLink) {
+        const purchaseUrl = String(res?.purchaseUrl || lic?.DEFAULT_CONFIG?.purchaseUrl || "").trim();
+        const showBuy = !active && /^https:\/\/[^\s]+$/i.test(purchaseUrl);
+        buyLink.hidden = !showBuy;
+        if (showBuy) buyLink.href = purchaseUrl;
+        else buyLink.removeAttribute("href");
+      }
       if (noteEl && res?.provider === "lemonsqueezy") {
         noteEl.textContent = "Lemon Squeezy で発行されたライセンスキーを上の簡単認証枠へ入力すると、Pro 機能の常時適用が解放されます。";
       } else if (noteEl && res?.provider === "booth_worker") {

@@ -66,12 +66,12 @@
 
     const card = el("div", "unipa-update-notice__card");
     const title = el("strong", "unipa-update-notice__title", `k-smappyon v${version} に更新されました`);
-    const body = el("span", "unipa-update-notice__text", "ポータル重要タブ・ダッシュボード刷新、カスタム配色・背景画像を追加し、設定画面と収集精度を大幅に改善しました。");
+    const body = el("span", "unipa-update-notice__text", "テスト画面でのコピペ有効化、提出済み課題のキーワード検索、機能一覧ページ、Pro 機能プレビュー＆簡単ライセンス認証を追加しました。");
     const highlights = el("ul", "unipa-update-notice__highlights");
     [
-      "重要タブの直行ボタン・拡張タブ・ゴミ箱非表示、ダッシュボード刷新＆未受験テスト統合",
-      "カスタムカラー・背景画像（半透明・自動配色）と公式「テーマ設定」タブ統合を追加",
-      "設定画面のテーマ統合・表示トグル統一（ON=表示）、不要機能撤去と多数の不具合修正"
+      "テスト画面で文章の選択・コピー・貼り付けが可能に（設定「授業・入力」で ON/OFF 可）",
+      "「提出済み」タブ・ダッシュボードにキーワード検索欄を追加（課題名・科目・本文対応）",
+      "機能一覧ページの新設と Pro 機能（テーマ・背景・ダッシュボード）の 30 秒プレビュー対応"
     ].forEach((text) => {
       highlights.append(el("li", "", text));
     });

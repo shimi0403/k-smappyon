@@ -810,10 +810,27 @@ body.is-full-page .data-actions { grid-template-columns: repeat(3, minmax(0, 1fr
   flex-shrink: 0;
 }
 .quick-license-bar__title {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 11.5px;
   font-weight: 700;
   color: var(--text);
   line-height: 1.35;
+}
+.quick-license-buy {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid var(--primary);
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.quick-license-buy:hover {
+  opacity: .9;
 }
 .license-manage-actions {
   display: flex;

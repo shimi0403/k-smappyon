@@ -92,5 +92,11 @@
     DOM
   };
 
+  // MAIN world の page_bridge.js はこのモジュールを直接読めない。
+  // document_start の isolated world から DOM 経由で正規セレクタを渡す。
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.dataset.unipaTestAnswerRoot = DOM.testAnswerRoot;
+  }
+
   globalThis.UnipaExt = namespace;
 })();

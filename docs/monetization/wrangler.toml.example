@@ -1,0 +1,14 @@
+# Cloudflare Workers デプロイ設定例（コピーして wrangler.toml として使用）
+# 手順:
+#   1. npx wrangler kv namespace create LICENSES
+#   2. 出力された id を下の id に貼り付け
+#   3. npx wrangler secret put ADMIN_TOKEN
+#   4. npx wrangler deploy
+
+name = "k-smappyon-license-worker"
+main = "cloudflare-worker-booth.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "LICENSES"
+id = "<YOUR_KV_NAMESPACE_ID>"
