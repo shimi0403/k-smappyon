@@ -38,11 +38,11 @@ v2.5 更新内容:
   ```
   授業資料の一括ダウンロード機能において、ダウンロードされる添付ファイル名を「K-SMAPY資料/<科目名>/<資料名>_<ファイル名>」形式へ自動整理・リネーム（chrome.downloads.onDeterminingFilename）するために使用します。
   ```
-- **`host_permissions` (`*://ksmapy.kokugakuin.ac.jp/*`)**
+- **`host_permissions` (`*://ksmapy.kokugakuin.ac.jp/*`, `https://k-smappyon-license-worker.kaitokaitoshi.workers.dev/*`)**
   ```
-  本拡張機能の対象サイトである國學院大學学生ポータル K-SMAPYⅡ のページ上でのみ、表示整形・ダッシュボード統合・下書き保護・タイマー／クリップボード制御を行うために必要です。他サイトへは一切注入しません。
+  本拡張機能の対象サイトである國學院大學学生ポータル K-SMAPYⅡ のページ上でのみ、表示整形・ダッシュボード統合・下書き保護・タイマー／クリップボード制御を行うために必要です。また、Pro ライセンスキーの認証・端末紐付け解除（Cloudflare Workers）にのみ専用認証ドメインへ通信します。他サイトへは一切注入・通信しません。
   ```
-  ※BOOTH + Cloudflare Workers で本番ライセンス認証を有効化する際は、`"https://<your-worker>.workers.dev/*"` を `host_permissions` に追記し、ストア申請画面で任意有料機能（アプリ内購入あり）を選択してください。
+  ※ストア申請画面で任意有料機能（アプリ内購入あり）を選択してください。
 - **MAIN world スクリプト（`src/content/page_bridge.js`）**
   ```
   ページ側の公式 JavaScript 関数（JSF 遷移制御・アンケート回答タイマー制御・テスト画面コピペ制御・公式通知確認呼び出し）と安全に連携するため、最小限の CustomEvent ブリッジのみを MAIN world で実行します。
@@ -52,10 +52,10 @@ v2.5 更新内容:
   本拡張機能はすべての JavaScript / CSS / アイコンをパッケージ内に同梱しており、外部サーバーから実行コードを取得・評価（eval 等）する処理は一切含みません。
   ```
 
-## 5. プライバシーポリシー URL（GitHub Public リポジトリ公開後）
+## 5. プライバシーポリシー URL
 
 ```
-https://github.com/Shimi0403/<リポジトリ名>/blob/main/docs/store/PRIVACY_POLICY.md
+https://github.com/shimi0403/k-smappyon/blob/main/docs/store/PRIVACY_POLICY.md
 ```
 
 ## 6. スクリーンショット生成コマンド（1280×800 自動撮影）

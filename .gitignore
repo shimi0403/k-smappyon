@@ -40,3 +40,8 @@ docs/recon/*
 
 # superpowers scratch workspace
 .superpowers/
+
+# monetization local secrets / wrangler state
+docs/monetization/wrangler.toml
+docs/monetization/.wrangler/
+docs/monetization/ID.txt

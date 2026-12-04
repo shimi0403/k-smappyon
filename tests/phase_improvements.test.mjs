@@ -118,9 +118,18 @@ test("Phase4: license.js の形式検証・マスク・未構成時安全動作�
   assert.equal(lic.isValidKeyFormat("short"), false);
   assert.match(lic.maskLicenseKey("KSMP-A1B2-C3D4-E5F6"), /\*+-E5F6$/);
 
+  // DEFAULT_CONFIG は本番 BOOTH Worker と購入URLが構成済み
+  assert.equal(lic.DEFAULT_CONFIG.provider, "booth_worker");
+  assert.equal(
+    lic.DEFAULT_CONFIG.boothVerifyEndpoint,
+    "https://k-smappyon-license-worker.kaitokaitoshi.workers.dev/verify"
+  );
+  assert.equal(lic.DEFAULT_CONFIG.purchaseUrl, "https://k-smappyon.booth.pm/");
+
   // 未構成時は外部通信せず安全応答＆全機能開放
   let called = 0;
   const unconf = await lic.verifyLicenseRemote("KSMP-A1B2-C3D4-E5F6", {
+    config: { provider: "unconfigured" },
     fetchImpl: async () => { called += 1; throw new Error("should not call"); }
   });
   assert.equal(called, 0);

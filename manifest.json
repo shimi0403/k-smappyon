@@ -11,7 +11,8 @@
     "storage"
   ],
   "host_permissions": [
-    "*://ksmapy.kokugakuin.ac.jp/*"
+    "*://ksmapy.kokugakuin.ac.jp/*",
+    "https://k-smappyon-license-worker.kaitokaitoshi.workers.dev/*"
   ],
   "background": {
     "service_worker": "src/background/service_worker.js"

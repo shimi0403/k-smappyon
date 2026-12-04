@@ -18,10 +18,10 @@
   const PRO_PREVIEW_DURATION_MS = 30 * 1000;
 
   const DEFAULT_CONFIG = Object.freeze({
-    provider: "unconfigured", // "unconfigured" | "lemonsqueezy" | "booth_worker"
+    provider: "booth_worker", // "unconfigured" | "lemonsqueezy" | "booth_worker"
     lemonSqueezyStoreId: "",
-    boothVerifyEndpoint: "",
-    purchaseUrl: "",
+    boothVerifyEndpoint: "https://k-smappyon-license-worker.kaitokaitoshi.workers.dev/verify",
+    purchaseUrl: "https://k-smappyon.booth.pm/",
     proFeatures: Object.freeze([
       PRO_FEATURE_IDS.customTheme,
       PRO_FEATURE_IDS.customBg,
