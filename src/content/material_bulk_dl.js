@@ -89,7 +89,7 @@
         const run = namespace.updateWizard?.downloadMaterials?.([], { materials: selected });
         Promise.resolve(run)
           .then((res) => {
-            if (res !== false && res?.ok !== false) recordDlHistory(courseName, selected);
+            if (res && res.ok !== false && !res.cancelled) recordDlHistory(courseName, selected);
           })
           .catch((error) => console.error("[k-smappyon] material download failed", error));
       } catch (error) {

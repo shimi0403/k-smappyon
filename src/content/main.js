@@ -426,7 +426,12 @@
     const hadPending = Boolean(pendingSettings);
     pendingSettings = null;
     if (effectiveSettings.extensionEnabled !== false) {
-      if (pageSeenResult?.startUpdateGuide) await namespace.updateWizard?.start?.({ source: "automatic-login" });
+      let startGuide = Boolean(pageSeenResult?.startUpdateGuide);
+      if (startGuide) {
+        const noticePending = await namespace.updateNotice?.shouldShow?.().catch?.(() => false);
+        if (noticePending) startGuide = false;
+      }
+      if (startGuide) await namespace.updateWizard?.start?.({ source: "automatic-login" });
       else await namespace.updateWizard?.resume?.();
       // DL実行中の遷移で文脈が死ぬため、再読込後に再開する
       await namespace.updateWizard?.resumeDownload?.();

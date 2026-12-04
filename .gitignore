@@ -42,6 +42,7 @@ docs/recon/*
 .superpowers/
 
 # monetization local secrets / wrangler state
+config/pro.local.json
 docs/monetization/wrangler.toml
 docs/monetization/.wrangler/
 docs/monetization/ID.txt

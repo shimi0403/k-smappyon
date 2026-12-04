@@ -1,5 +1,4 @@
 {
-"update_url": "https://clients2.google.com/service/update2/crx",
 
   "manifest_version": 3,
   "name": "k-smappyon",
@@ -11,8 +10,7 @@
     "storage"
   ],
   "host_permissions": [
-    "*://ksmapy.kokugakuin.ac.jp/*",
-    "https://k-smappyon-license-worker.kaitokaitoshi.workers.dev/*"
+    "*://ksmapy.kokugakuin.ac.jp/*"
   ],
   "background": {
     "service_worker": "src/background/service_worker.js"
@@ -123,7 +121,7 @@
       "matches": ["*://ksmapy.kokugakuin.ac.jp/*"]
     },
     {
-      "resources": ["src/welcome/welcome.html", "src/welcome/welcome.css", "src/welcome/welcome.js"],
+      "resources": ["src/welcome/welcome.html", "src/welcome/welcome.css", "src/welcome/welcome.js", "src/shared/license.js"],
       "matches": ["*://ksmapy.kokugakuin.ac.jp/*"]
     },
     {

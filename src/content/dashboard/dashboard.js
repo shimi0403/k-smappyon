@@ -477,7 +477,10 @@
     let cacheDirty = false;
     completedScanned.forEach((item) => {
       if (!item?.id || revertedTasks[item.id]) return;
-      if (!submittedCache[item.id]) {
+      const alreadyMatched = Boolean(submittedCache[item.id]) || Object.values(submittedCache).some((entry) =>
+        namespace.dataProcessor?.cacheMatches?.(item, entry)
+      );
+      if (!alreadyMatched) {
         submittedCache[item.id] = {
           id: item.id,
           title: item.title,
@@ -894,11 +897,13 @@
       if (route !== "portal" && namespace.uiRenderer?.enhanceOfficialPortal) {
         const keys = namespace.constants.storageKeys;
         const snap = await storageGet([keys.submittedCache, keys.questionnaireEntries, keys.hiddenPortalItems, keys.questionnaireCourseMap]);
-        namespace.uiRenderer.enhanceOfficialPortal({
-          submittedCache: snap[keys.submittedCache] || {},
-          questionnaires: normalizeStoredList(snap[keys.questionnaireEntries]),
-          hiddenItems: snap[keys.hiddenPortalItems] || {},
-          courseMap: snap[keys.questionnaireCourseMap] || {}
+        withPausedObserver(() => {
+          namespace.uiRenderer.enhanceOfficialPortal({
+            submittedCache: snap[keys.submittedCache] || {},
+            questionnaires: normalizeStoredList(snap[keys.questionnaireEntries]),
+            hiddenItems: snap[keys.hiddenPortalItems] || {},
+            courseMap: snap[keys.questionnaireCourseMap] || {}
+          });
         });
       }
     } catch (error) {
@@ -939,17 +944,19 @@
 
   function isExtensionNode(node) {
     if (!node) return false;
+    if (namespace.utils?.isExtensionNode) return namespace.utils.isExtensionNode(node);
     const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
     if (!element) return false;
-    const selector = `#${namespace.constants.PANEL_ID}, #unipa-dashboard-pro-teaser, #unipa-pro-preview-bar, #unipa-update-wizard, #unipa-syllabus-refine, #unipa-syllabus-deep, #unipa-auto-save-banner, #unipa-auto-save-toast, #unipa-character-counter, .unipa-questionnaire-counter, [data-unipa-extension]`;
+    const selector = `#${namespace.constants.PANEL_ID}, #unipa-dashboard-pro-teaser, #unipa-pro-preview-bar, #unipa-update-wizard, #unipa-syllabus-refine, #unipa-syllabus-deep, #unipa-auto-save-banner, #unipa-auto-save-toast, #unipa-character-counter, .unipa-questionnaire-counter, [data-unipa-extension], [data-unipa-cp-part]`;
     return Boolean(element.matches?.(selector) || element.closest?.(selector));
   }
 
   function mutationIsOnlyExtension(mutations) {
+    if (namespace.utils?.isExtensionMutationOnly) return namespace.utils.isExtensionMutationOnly(mutations);
     return mutations.every((mutation) => {
       if (isExtensionNode(mutation.target)) return true;
       const changedNodes = [...mutation.addedNodes, ...mutation.removedNodes];
-      return changedNodes.length > 0 && changedNodes.every(isExtensionNode);
+      return !changedNodes.length || changedNodes.every((node) => node.nodeType !== 1 || isExtensionNode(node));
     });
   }
 

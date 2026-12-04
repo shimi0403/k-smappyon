@@ -733,7 +733,7 @@ body[data-unipa-theme-mode="dark"] {
   color-scheme: dark;
 }
 
-body[data-unipa-theme-mode="dark"] .shell :is(h1, h2, h3, p, li, label, summary) {
+body[data-unipa-theme-mode="dark"] .shell :where(h1, h2, h3, p, li, label, summary) {
   color: var(--text);
 }
 body[data-unipa-theme-mode="dark"] .settings-section.is-primary-group > summary { color: var(--primary); }
@@ -747,7 +747,7 @@ body[data-unipa-theme-mode="dark"] .nested-settings .group-reason,
 body[data-unipa-theme-mode="dark"] .setting-reason { color: var(--warning); }
 body[data-unipa-theme-mode="dark"] input[type="checkbox"]:checked::before { background: #0b1c30; }
 body[data-unipa-custom-theme="true"] input[type="checkbox"]:checked::before { background: var(--on-primary, #ffffff); }
-body[data-unipa-custom-theme="true"] .shell :is(h1, h2, h3, p, li, label, summary) { color: var(--text); }
+body[data-unipa-custom-theme="true"] .shell :where(h1, h2, h3, p, li, label, summary) { color: var(--text); }
 body[data-unipa-custom-theme="true"] .settings-section.is-primary-group > summary { color: var(--primary); }
 body[data-unipa-custom-theme="true"] .group-divider,
 body[data-unipa-custom-theme="true"] .data-note,

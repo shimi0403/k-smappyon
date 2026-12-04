@@ -162,6 +162,7 @@
     }
     if (stopped) {
       stopped = false;
+      started = true;
       if (!observer) observeMutations();
     }
     // 設定が確定したのでロゴ状態を反映 (無効なら元に戻し、隠しフラグも解除)
@@ -649,6 +650,7 @@
   }
 
   function observeMutations() {
+    observer?.disconnect?.();
     observer = new MutationObserver((mutations) => {
       if (stopped) return;
       if (currentSettings?.customBgEnabled === true && cachedBgImageDataUrl && !document.getElementById(BG_LAYER_ID)) {

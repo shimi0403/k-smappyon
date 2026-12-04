@@ -13,7 +13,22 @@
   let scanTimer = null;
   let autoAdvanceTimer = null;
   let enqFallbackTimer = null;
+  const pendingRetryTimers = new Set();
   let transitionPending = false;
+
+  function scheduleRetryTimer(fn, delay) {
+    const id = setTimeout(() => {
+      pendingRetryTimers.delete(id);
+      fn();
+    }, delay);
+    pendingRetryTimers.add(id);
+    return id;
+  }
+
+  function clearRetryTimers() {
+    pendingRetryTimers.forEach((id) => clearTimeout(id));
+    pendingRetryTimers.clear();
+  }
   const AUTO_ADVANCE_DELAY_MS = 20;
   // セッション切れで自動確認をやり直す上限
   const SESSION_RETRY_LIMIT = 2;
@@ -68,12 +83,16 @@
     const started = Date.now();
     let sawLogin = false;
     while (Date.now() - started < timeoutMs) {
+      const latest = await readState().catch(() => null);
+      if (latest && latest.tabToken === tabToken() && latest.active === false) return "stopped";
       const route = namespace.pageContext?.detectPageType?.() || document.documentElement?.dataset?.unipaPage || "";
       if (route === "login") sawLogin = true;
       else if (sawLogin) return true;
       else if (route) return true;
       await sleep(500);
     }
+    const after = await readState().catch(() => null);
+    if (after && after.tabToken === tabToken() && after.active === false) return "stopped";
     return false;
   }
 
@@ -146,7 +165,11 @@
     if (!state || state.tabToken !== tabToken()) return state;
     // 完了・停止済みの書込で復活させない (完了パネル後のゾンビ化防止)
     if (state.active === false) return state;
+    const before = await readState().catch(() => null);
+    if (before && before.tabToken === tabToken() && before.active === false) return before;
     await scanPagesWithPaginator();
+    const after = await readState().catch(() => null);
+    if (after && after.tabToken === tabToken() && after.active === false) return after;
     const route = namespace.pageContext?.detectPageType?.() || "unknown";
     const completed = { ...(state.completed || {}), [route]: new Date().toISOString() };
     return writeState({ ...state, completed, updatedAt: new Date().toISOString() });
@@ -195,7 +218,7 @@
       if (!result?.ok && result?.reason !== "navigation-in-progress") {
         // 次へ自動進行できる状態は異常停止ではないため、赤エラー(.is-error)を出さない。
         render(state, `「${step.label}」を確認して次へ進みます。`, false);
-        setTimeout(() => next(state).catch(() => null), AUTO_ADVANCE_DELAY_MS);
+        scheduleRetryTimer(() => next(state).catch(() => null), AUTO_ADVANCE_DELAY_MS);
       }
       return Boolean(result?.ok);
     } finally {
@@ -264,23 +287,23 @@
     }
     if (transitionPending) {
       namespace.utils.debugLog?.("wizard", "次へ待機", { reason: "遷移中" });
-      setTimeout(() => readState().then((fresh) => next(fresh || state)).catch(() => null), TRANSITION_UNLOCK_MS);
+      scheduleRetryTimer(() => readState().then((fresh) => next(fresh || state)).catch(() => null), TRANSITION_UNLOCK_MS);
       return;
     }
     // ロック取得失敗は再試行する (戻り値無視の二重進行を防ぐ)
     if (!lockTransition()) {
       namespace.utils.debugLog?.("wizard", "次へ待機", { reason: "遷移中" });
-      setTimeout(() => readState().then((fresh) => next(fresh || state)).catch(() => null), TRANSITION_UNLOCK_MS);
+      scheduleRetryTimer(() => readState().then((fresh) => next(fresh || state)).catch(() => null), TRANSITION_UNLOCK_MS);
       return;
     }
     let ownsLock = true;
     try {
       const steps = stepsOf(state);
-      // 並行next()の二重進行を抑止。読直しで他者が進行済みなら何もしない。
+      // 並行next()の二重進行・中止後ゾンビ復活を抑止。
       const myIndex = Number(state.stepIndex || 0);
       const freshCheck = await readState().catch(() => null);
-      if (freshCheck && freshCheck.tabToken === tabToken() && Number(freshCheck.stepIndex || 0) !== myIndex) {
-        namespace.utils.debugLog?.("wizard", "次へ抑止", { reason: "進行済み", myIndex, current: freshCheck.stepIndex });
+      if (freshCheck && freshCheck.tabToken === tabToken() && (freshCheck.active === false || Number(freshCheck.stepIndex || 0) !== myIndex)) {
+        namespace.utils.debugLog?.("wizard", "次へ抑止", { reason: freshCheck.active === false ? "inactive" : "進行済み", myIndex, current: freshCheck.stepIndex });
         return;
       }
       namespace.utils.debugLog?.("wizard", "次へ", { stepIndex: state?.stepIndex, steps: steps.map((s) => s.route), completed: Object.keys(state?.completed || {}), build: namespace.build });
@@ -340,6 +363,7 @@
     clearTimeout(autoAdvanceTimer);
     clearTimeout(scanTimer);
     clearTimeout(enqFallbackTimer);
+    clearRetryTimers();
     enqFallbackTimer = null;
     document.getElementById(WIZARD_ID)?.remove();
   }
@@ -440,6 +464,7 @@
     clearTimeout(autoAdvanceTimer);
     clearTimeout(scanTimer);
     clearTimeout(enqFallbackTimer);
+    clearRetryTimers();
 
     // 資料DL実行中は開始しない (並行遷移による操作無効防止)
     try {
@@ -478,6 +503,10 @@
       namespace.utils.debugLog?.("wizard", "起動待機 (自動ログイン完了待ち)", { route: startRoute });
       render(state, "セッションが切れています。ログインの完了を待っています。");
       const settled = await waitForLoginSettled();
+      if (settled === "stopped") {
+        clearActiveFlag();
+        return { ok: false, reason: "stopped" };
+      }
       if (!settled) {
         clearActiveFlag();
         const stopped = { ...state, active: false, stoppedAt: new Date().toISOString(), stopReason: "login-timeout" };
@@ -546,16 +575,24 @@
     if (sessionBroken) {
       const retries = Number(state.sessionRetries) || 0;
       if (retries < SESSION_RETRY_LIMIT) {
+        const loginUrl = namespace.loginSessionHelper?.resolveLoginReturnUrl?.() || "";
         const nextRetry = { ...state, sessionRetries: retries + 1, updatedAt: new Date().toISOString() };
         await writeState(nextRetry);
         namespace.utils.debugLog?.("wizard", "セッションエラー: 再試行", { retries: retries + 1, route: currentRoute });
         render(nextRetry, `セッションを再確認しています (${retries + 1}/${SESSION_RETRY_LIMIT})。`, false);
+        scheduleRetryTimer(() => {
+          if (loginUrl) {
+            try { location.replace(loginUrl); } catch (_error) { location.href = loginUrl; }
+          } else {
+            resume().catch(() => null);
+          }
+        }, loginUrl ? 600 : 1200);
         return;
       }
       clearActiveFlag();
       const stopped = { ...state, active: false, stoppedAt: new Date().toISOString(), stopReason: "error-page" };
       await writeState(stopped);
-      render(stopped, "セッションが繰り返し切れました。K-SMAPYIIにログインし直してから再度実行してください。", true);
+      render(stopped, "セッションが切れました。K-SMAPYIIにログインし直してから再度実行してください。", true);
       return;
     }
     // 正常なページが読めたので再試行枠を戻す
@@ -590,14 +627,14 @@
       await writeState({ ...state, lastNavIndex: index, lastNavAt: Date.now(), navStuck, unknownAttempts: attempts, updatedAt: new Date().toISOString() });
       if (attempts <= 3) {
         render(state, "画面を確認しています。");
-        setTimeout(() => resume().catch(() => null), 400);
+        scheduleRetryTimer(() => resume().catch(() => null), 400);
         return;
       }
     } else {
       await writeState({ ...state, lastNavIndex: index, lastNavAt: Date.now(), navStuck, updatedAt: new Date().toISOString() });
     }
     render({ ...state, autoAdvance: true }, "自動確認を続けています。");
-    setTimeout(() => navigateExpected(state).catch(() => null), 10);
+    scheduleRetryTimer(() => navigateExpected(state).catch(() => null), 10);
   }
 
   function hasValidEnqCourse(value) {
@@ -712,7 +749,7 @@
         if (name) known.add(name);
       });
       const current = normalizeCourseName(namespace.scanner.getCourseContext?.() || "");
-      const last = normalizeCourseName(courseState.lastCourse || "");
+      const last = courseState.lastRunId === runId ? normalizeCourseName(courseState.lastCourse || "") : "";
       const all = namespace.scanner.findCourseLinks?.() || [];
       const links = all
         // 全科目確認ONなら既知集合で絞らない (表記揺れで全滅するため)。未取得・未対応残ありも絞らない (対応科目不明のため)。
@@ -811,10 +848,11 @@
       const scheduleFallbackTick = () => {
         clearTimeout(enqFallbackTimer);
         enqFallbackTimer = setTimeout(() => {
+          if (transitionPending) return;
           readState().then((fresh) => {
             if (fresh?.active && fresh.tabToken === tabToken()) finishProfileTick(fresh);
           }).catch(() => null);
-        }, 1200);
+        }, 6000);
       };
       const enqButton = findFuncButton("アンケート回答");
       const onCourseTopWithEnqPanel = Boolean(enqButton && enqButton.matches?.("a.cpFuncPanel"));
@@ -876,8 +914,8 @@
       return false;
     }
     // 未対応ゼロかつ全科目記録済みなら新規発見不要。巡回せず手順を進める (全科目確認ON・未取得時を除く)。
-    const neverFetched = Object.keys(courses).length === 0;
-    if (!unmapped.length && !forceCheckAll && !neverFetched && courses[normalizeCourseName(nextLinks[0].label)]) {
+    const neverFetchedEntries = !stored[keys.questionnaireEntries]?.fetchedAt;
+    if (!unmapped.length && !forceCheckAll && !neverFetchedEntries && courses[normalizeCourseName(nextLinks[0].label)]) {
       debug("終了", { reason: "対応済み", unmapped: 0 });
       await saveCourses({});
       return false;

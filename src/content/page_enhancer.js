@@ -1193,6 +1193,9 @@
     if (document.querySelector(overlaySel)) {
       return true;
     }
+    if (document.querySelector("#unipa-settings-spotlight, #unipa-update-wizard, #unipa-material-download, #unipa-material-group-dialog, #unipa-outage-confirm")) {
+      return true;
+    }
     return Array.from(document.querySelectorAll(".ui-dialog")).some((dialog) => {
       const style = getComputedStyle(dialog);
       return style.display !== "none" && style.visibility !== "hidden";
@@ -1224,12 +1227,6 @@
         match.select?.();
         return true;
       }
-    }
-    const panelId = namespace.constants?.PANEL_ID || "unipa-learning-dashboard";
-    const taskSearchBtn = document.querySelector(`#${panelId} .is-task-search-cta`);
-    if (taskSearchBtn && getComputedStyle(taskSearchBtn).display !== "none") {
-      taskSearchBtn.click();
-      return true;
     }
     return false;
   }
@@ -1325,6 +1322,7 @@
 
       const panelHeader = event.target.closest?.("#funcLeftContent .yobiContArea > .ui-panel-titlebar");
       if (panelHeader && !event.target.closest("a, button")) {
+        if (currentSettings?.extensionEnabled === false || document.documentElement.dataset.unipaExtensionEnabled === "false") return;
         const panel = panelHeader.closest(".yobiContArea");
         const headerToggler = panelHeader.querySelector(".ui-panel-titlebar-icon");
         if (!headerToggler) return;
@@ -1339,6 +1337,7 @@
 
       const toggler = event.target.closest?.("#funcLeftContent .yobiContArea .ui-panel-titlebar-icon");
       if (toggler) {
+        if (currentSettings?.extensionEnabled === false || document.documentElement.dataset.unipaExtensionEnabled === "false") return;
         const panel = toggler.closest(".yobiContArea");
         const content = sidebarPanelContent(toggler);
         const wasVisible = content ? getComputedStyle(content).display !== "none" : false;
@@ -1876,6 +1875,7 @@
       applyFunctionHeaderVisibility();
     } finally {
       applying = false;
+      observer?.takeRecords?.();
       observeDocument();
     }
   }

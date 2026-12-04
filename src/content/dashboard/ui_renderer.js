@@ -760,7 +760,7 @@
         }
       };
       if (items.length) {
-        const { bar } = createSubmittedSearchBar({
+        const { bar, input } = createSubmittedSearchBar({
           id: (domSelectors.dashboardSubmittedSearch || "#unipa-dashboard-submitted-search").replace(/^#/, ""),
           value: dashboardSubmittedQuery,
           totalCount: items.length,
@@ -773,6 +773,7 @@
             renderDashSubmittedResults(nextFiltered, q);
           }
         });
+        input.dataset.unipaControl = "dashboard-submitted-search";
         section.append(bar);
       }
       renderDashSubmittedResults(filtered, dashboardSubmittedQuery);
@@ -1105,6 +1106,8 @@
     const active = document.activeElement;
     const restoreTab = prevPanel && active && prevPanel.contains(active) ? active.dataset?.unipaTab || null : null;
     const restoreControl = prevPanel && active && prevPanel.contains(active) ? active.dataset?.unipaControl || null : null;
+    const restoreSelStart = restoreControl && typeof active?.selectionStart === "number" ? active.selectionStart : null;
+    const restoreSelEnd = restoreControl && typeof active?.selectionEnd === "number" ? active.selectionEnd : null;
     const targetTabFocus = pendingFocusTab || restoreTab;
     pendingFocusTab = null;
     prevPanel?.remove();
@@ -1222,7 +1225,11 @@
     if (targetTabFocus) {
       Array.from(panel.querySelectorAll("[data-unipa-tab]")).find((n) => n.dataset.unipaTab === targetTabFocus)?.focus({ preventScroll: true });
     } else if (restoreControl) {
-      panel.querySelector(`[data-unipa-control='${restoreControl}']`)?.focus({ preventScroll: true });
+      const restored = panel.querySelector(`[data-unipa-control='${restoreControl}']`);
+      restored?.focus({ preventScroll: true });
+      if (restored && restoreSelStart !== null && restoreSelEnd !== null && typeof restored.setSelectionRange === "function") {
+        try { restored.setSelectionRange(restoreSelStart, restoreSelEnd); } catch (_error) {}
+      }
     }
   }
 
@@ -1801,10 +1808,10 @@
         let searchInput = panel.querySelector(domSelectors.officialSubmittedSearch || "#unipa-official-submitted-search");
         let countEl = panel.querySelector(".unipa-submitted-search__count");
         let resultsHost = panel.querySelector(".unipa-submitted-results");
-        const renderSubmittedRows = (sourceItems, q) => {
+        const renderSubmittedRows = (sourceItems, q, activeState = lastState || state) => {
           if (!resultsHost) return;
           resultsHost.textContent = "";
-          const filtered = filterSubmittedEntries(sourceItems, q, state?.assignmentDetails);
+          const filtered = filterSubmittedEntries(sourceItems, q, activeState?.assignmentDetails);
           if (countEl) countEl.textContent = `${filtered.length}/${sourceItems.length}件`;
           if (!sourceItems.length) {
             resultsHost.append(el("div", "unipa-hidden-official-empty", cfg.empty));
@@ -1830,7 +1837,7 @@
               officialSubmittedQuery = q;
               const curState = lastState || state;
               const curItems = submittedAssignmentItems(curState);
-              renderSubmittedRows(curItems, q);
+              renderSubmittedRows(curItems, q, curState);
             }
           });
           searchInput = input;
@@ -1839,7 +1846,7 @@
           panel.append(bar, resultsHost);
         }
         if (panel.dataset?.unipaTabSig !== fullSig) {
-          renderSubmittedRows(cfg.items, officialSubmittedQuery);
+          renderSubmittedRows(cfg.items, officialSubmittedQuery, state);
           if (panel.dataset) panel.dataset.unipaTabSig = fullSig;
         }
       } else if (panel.dataset?.unipaTabSig !== buildSig) {

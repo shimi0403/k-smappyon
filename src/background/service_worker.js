@@ -31,7 +31,10 @@ chrome.runtime.onInstalled.addListener((details) => {
     storageKeys.attendanceEntries,
     storageKeys.assignmentDetails,
     storageKeys.courseServerCounts,
-    storageKeys.menuMap
+    storageKeys.menuMap,
+    storageKeys.updateWizard,
+    storageKeys.directNav,
+    storageKeys.materialDownload
   ];
 
   const task = (async () => {
@@ -122,26 +125,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 const MATERIAL_DL_EXPECT_KEY = "unipa.material.dl.expect";
 const MATERIAL_DL_TTL_MS = 90 * 1000;
-const WINDOWS_RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+const WINDOWS_RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 let dlExpectQueue = [];
 let dlQueueChain = Promise.resolve();
 
-function sanitizeFilePart(raw, fallback = "material") {
+function sanitizeFilePart(raw, fallback = "material", maxLen = 100) {
+  const limit = Math.max(1, Number(maxLen) || 100);
   const cleaned = String(raw || "")
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_")
     .replace(/[\s\u3000]+/g, " ")
     .replace(/[. ]+$/g, "")
     .trim();
-  const base = (cleaned || fallback).slice(0, 100);
-  return WINDOWS_RESERVED_NAME.test(base) ? `_${base}` : base;
+  let base = (cleaned || fallback).slice(0, limit).replace(/[. ]+$/g, "").trim();
+  if (!base) base = String(fallback || "material").slice(0, limit);
+  return WINDOWS_RESERVED_NAME.test(base) ? `_${base}`.slice(0, limit) : base;
 }
 
 function splitFileExtension(filename) {
   const base = String(filename || "").split(/[\\/]/).pop() || "";
   const dotIdx = base.lastIndexOf(".");
-  if (dotIdx <= 0 || dotIdx === base.length - 1) return { base, ext: "" };
+  if (dotIdx <= 0 || dotIdx === base.length - 1) return { stem: base, base, ext: "" };
   const ext = base.slice(dotIdx);
-  return /^[.][A-Za-z0-9]{1,10}$/.test(ext) ? { base, ext } : { base, ext: "" };
+  return /^[.][A-Za-z0-9]{1,10}$/.test(ext)
+    ? { stem: base.slice(0, dotIdx), base, ext }
+    : { stem: base, base, ext: "" };
 }
 
 function pruneExpectQueue(list) {
@@ -199,11 +206,13 @@ function isUnipaDownloadItem(item) {
 }
 
 function buildSuggestedMaterialPath(entry, origFilename) {
-  const { base, ext } = splitFileExtension(origFilename);
+  const { stem, ext } = splitFileExtension(origFilename);
   const safeTitle = sanitizeFilePart(entry.materialTitle, "授業資料");
-  const safeOrig = sanitizeFilePart(base || `file${ext || ""}`, "material");
+  const safeStem = sanitizeFilePart(stem || "material", "material", Math.max(1, 100 - ext.length));
+  const safeOrig = `${safeStem}${ext}`;
   if (Number(entry.totalFiles) === 1 && ext) {
-    return `${safeTitle}${ext}`;
+    const singleStem = sanitizeFilePart(entry.materialTitle, "授業資料", Math.max(1, 100 - ext.length));
+    return `${singleStem}${ext}`;
   }
   return `${safeTitle}/${safeOrig}`;
 }
@@ -235,6 +244,7 @@ chrome.downloads?.onDeterminingFilename?.addListener((downloadItem, suggest) => 
     .catch(() => null)
     .then(() => loadDlExpectQueue())
     .then(async (queue) => {
+      if (finished) return;
       const { filename, next } = consumeFrom(queue);
       await saveDlExpectQueue(next);
       clearTimeout(guardTimer);
@@ -321,10 +331,21 @@ function decideAutomaticUpdateGuide(context, sender, settings) {
     let shouldStart = false;
 
     if (route === "login") {
-      tabs[String(tabId)] = { route, seenAt: now, loginSeenAt: now };
+      tabs[String(tabId)] = {
+        route,
+        seenAt: now,
+        loginSeenAt: now,
+        lastTriggeredAt: Number(previous?.lastTriggeredAt) || 0
+      };
     } else {
+      const noticeBag = await read([storageKeys.updateNotice]).catch(() => ({}));
+      const noticeRec = noticeBag?.[storageKeys.updateNotice] || null;
+      const currentVer = chrome.runtime.getManifest?.().version || "";
+      const updateNoticePending = Boolean(
+        noticeRec && (noticeRec.version || noticeRec.dismissedAt) && currentVer && noticeRec.version !== currentVer
+      );
       const isLoggedInPage = route !== "unknown" && isAllowedUrl(sender.tab?.url);
-      const safeToStart = settings.extensionEnabled !== false && isLoggedInPage && await hasSingleUnipaTab(tabId);
+      const safeToStart = settings.extensionEnabled !== false && !updateNoticePending && isLoggedInPage && await hasSingleUnipaTab(tabId);
       if (safeToStart && mode === "browser-start" && state.browserTriggered !== true) {
         shouldStart = true;
         state.browserTriggered = true;
@@ -451,14 +472,51 @@ async function runKeepalive() {
   }
 }
 
+const LICENSE_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
+let licenseRefreshInFlight = "";
+
+async function refreshLicenseInBackground(record, keyName) {
+  const license = namespace.license;
+  if (!license?.isLicensingEnabled?.() || !record?.key || record.status !== "active") return;
+  const verifiedAt = Date.parse(record.verifiedAt || "");
+  if (Number.isFinite(verifiedAt) && Date.now() - verifiedAt < LICENSE_REFRESH_INTERVAL_MS) return;
+  if (licenseRefreshInFlight === record.key) return;
+  licenseRefreshInFlight = record.key;
+  try {
+    const res = await license.verifyLicenseRemote(record.key, { instanceId: record.instanceId });
+    if (res?.ok && res.record) {
+      await write({ [keyName]: res.record });
+    }
+  } catch (_error) {
+    /* オフライン・一時障害時は猶予期間キャッシュを維持 */
+  } finally {
+    if (licenseRefreshInFlight === record.key) licenseRefreshInFlight = "";
+  }
+}
+
 async function handleLicenseStatus() {
   const license = namespace.license;
+  if (!license?.isLicensingEnabled?.()) {
+    return {
+      ok: true,
+      active: true,
+      licensingEnabled: false,
+      provider: license?.DEFAULT_CONFIG?.provider || "none",
+      purchaseUrl: "",
+      record: license?.sanitizePublicRecord?.(null) || { status: "inactive" }
+    };
+  }
   const key = storageKeys.licenseState || "ksmappyon.license.state";
   const bag = await read(key);
   const record = bag?.[key] || null;
+  const active = Boolean(license?.isProActive?.(record));
+  if (active && record?.key) {
+    refreshLicenseInBackground(record, key).catch(() => null);
+  }
   return {
     ok: true,
-    active: Boolean(license?.isProActive?.(record)),
+    active,
+    licensingEnabled: true,
     provider: license?.DEFAULT_CONFIG?.provider || "unconfigured",
     purchaseUrl: license?.DEFAULT_CONFIG?.purchaseUrl || "",
     record: license?.sanitizePublicRecord?.(record) || { status: "inactive" }
@@ -467,14 +525,24 @@ async function handleLicenseStatus() {
 
 async function handleLicenseVerify(rawKey) {
   const license = namespace.license;
-  const keyName = storageKeys.licenseState || "ksmappyon.license.state";
   if (!license) return { ok: false, message: "ライセンスモジュールが読み込まれていません。" };
+  if (!license.isLicensingEnabled?.()) {
+    return {
+      ok: true,
+      active: true,
+      licensingEnabled: false,
+      record: license.sanitizePublicRecord(null),
+      message: "このビルドではライセンス認証は不要です（全機能が利用可能です）。"
+    };
+  }
+  const keyName = storageKeys.licenseState || "ksmappyon.license.state";
   const result = await license.verifyLicenseRemote(rawKey);
   if (result.ok && result.record) {
     await write({ [keyName]: result.record });
     return {
       ok: true,
       active: true,
+      licensingEnabled: true,
       record: license.sanitizePublicRecord(result.record),
       message: "ライセンスを認証しました。"
     };
@@ -488,12 +556,20 @@ async function handleLicenseVerify(rawKey) {
 
 async function handleLicenseDeactivate() {
   const license = namespace.license;
+  if (!license?.isLicensingEnabled?.()) {
+    return {
+      ok: true,
+      active: true,
+      licensingEnabled: false,
+      record: license?.sanitizePublicRecord?.(null)
+    };
+  }
   const keyName = storageKeys.licenseState || "ksmappyon.license.state";
   const bag = await read(keyName);
   const record = bag?.[keyName] || null;
   await license?.deactivateLicenseRemote?.(record);
   await remove(keyName);
-  return { ok: true, active: false, record: license?.sanitizePublicRecord?.(null) };
+  return { ok: true, active: false, licensingEnabled: true, record: license?.sanitizePublicRecord?.(null) };
 }
 
 namespace.serviceWorkerHelpers = {

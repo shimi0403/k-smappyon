@@ -479,6 +479,7 @@
   }
 
   function clampInt(value, min, max, fallback) {
+    if (value === null || value === "" || typeof value === "boolean") return fallback;
     const number = Math.round(Number(value));
     if (!Number.isFinite(number)) return fallback;
     return Math.min(max, Math.max(min, number));

@@ -187,6 +187,41 @@
   let selectedCategory = "all";
   let selectedTier = "all";
   let queryText = "";
+  const licensingEnabled = Boolean(globalThis.UnipaExt?.license?.isLicensingEnabled?.());
+
+  function isProCatalogItem(item) {
+    return item?.tier === "pro";
+  }
+
+  function formatItemTitle(item) {
+    if (licensingEnabled) return item.title;
+    return String(item.title || "").replace(/（Pro\s*\/\s*30秒プレビュー対応）$/u, "");
+  }
+
+  function formatCategoryName(name) {
+    if (licensingEnabled) return name;
+    return name === "データ管理・バックアップ・ライセンス" ? "データ管理・バックアップ" : name;
+  }
+
+  function getVisibleGroups() {
+    return FEATURE_CATALOG.map((group) => ({
+      category: formatCategoryName(group.category),
+      rawCategory: group.category,
+      items: licensingEnabled
+        ? group.items
+        : group.items.filter((item) => !String(item.title || "").includes("Pro ライセンス"))
+    })).filter((group) => group.items.length > 0);
+  }
+
+  function syncLicensingUiCopy() {
+    if (licensingEnabled) return;
+    const tierFilter = $("featuresTierFilter");
+    if (tierFilter) tierFilter.hidden = true;
+    const lead = $("featuresLead");
+    if (lead) lead.textContent = "K-SMAPYⅡ で使えるすべての拡張機能と設定場所を一覧で確認できます。";
+    const search = $("featuresSearchInput");
+    if (search) search.placeholder = "機能を検索（例: コピペ、提出済み、背景、時間割）";
+  }
 
   function makeEl(tag, className, textContent) {
     const node = document.createElement(tag);
@@ -211,12 +246,13 @@
   function renderCategoryChips() {
     const host = $("featuresCategoryFilter");
     if (!host) return;
+    const groups = getVisibleGroups();
     const allChip = makeEl("button", `features-chip${selectedCategory === "all" ? " is-active" : ""}`, "全カテゴリー");
     allChip.type = "button";
     allChip.dataset.category = "all";
     allChip.setAttribute("aria-pressed", String(selectedCategory === "all"));
     const chips = [allChip];
-    FEATURE_CATALOG.forEach((cat) => {
+    groups.forEach((cat) => {
       const btn = makeEl("button", `features-chip${selectedCategory === cat.category ? " is-active" : ""}`, cat.category);
       btn.type = "button";
       btn.dataset.category = cat.category;
@@ -247,12 +283,14 @@
     let totalMatched = 0;
     const sections = [];
 
-    FEATURE_CATALOG.forEach((group) => {
+    getVisibleGroups().forEach((group) => {
       if (selectedCategory !== "all" && group.category !== selectedCategory) return;
       const matchedItems = group.items.filter((item) => {
-        if (selectedTier !== "all" && item.tier !== selectedTier) return false;
+        if (licensingEnabled && selectedTier !== "all" && item.tier !== selectedTier) return false;
         if (!terms.length) return true;
-        const hay = `${group.category} ${item.title} ${item.desc} ${item.location} ${item.tier === "pro" ? "pro 有料 プレミア プレビュー" : "無料 free"}`
+        const displayTitle = formatItemTitle(item);
+        const tierTerms = licensingEnabled ? (isProCatalogItem(item) ? "pro 有料 プレミア プレビュー" : "無料 free") : "";
+        const hay = `${group.category} ${displayTitle} ${item.desc} ${item.location} ${tierTerms}`
           .normalize("NFKC")
           .toLowerCase();
         return terms.every((t) => hay.includes(t));
@@ -267,9 +305,13 @@
       matchedItems.forEach((item) => {
         const card = makeEl("article", "feature-card");
         const top = makeEl("div", "feature-card__top");
-        const title = makeEl("h3", "feature-card__title", item.title);
-        const badge = makeEl("span", `feature-badge${item.tier === "pro" ? " is-pro" : ""}`, item.tier === "pro" ? "Pro" : "無料");
-        top.append(title, badge);
+        const title = makeEl("h3", "feature-card__title", formatItemTitle(item));
+        if (licensingEnabled) {
+          const badge = makeEl("span", `feature-badge${item.tier === "pro" ? " is-pro" : ""}`, item.tier === "pro" ? "Pro" : "無料");
+          top.append(title, badge);
+        } else {
+          top.append(title);
+        }
         card.append(
           top,
           makeEl("p", "feature-card__desc", item.desc),
@@ -329,6 +371,7 @@
     return false;
   });
 
+  syncLicensingUiCopy();
   applyTheme();
   renderCategoryChips();
   renderCatalog();

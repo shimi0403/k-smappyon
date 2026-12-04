@@ -371,6 +371,7 @@
     if ((!desc || desc.get !== timerSubmitGetter) && rawSubmitAns) {
       try { globalThis.submitAns = rawSubmitAns; } catch (_error) {}
     }
+    rawSubmitAns = undefined;
     if (rawSetRemainingTime) {
       try { globalThis.setRemainingTime = rawSetRemainingTime; } catch (_error) {}
       rawSetRemainingTime = null;
@@ -401,7 +402,10 @@
       respond(TIMER_RESPONSE_ATTRIBUTE, TIMER_RESPONSE_EVENT, { id: request.id, ok: true, action: "resume" });
       return;
     }
-    const detected = typeof globalThis.submitAns === "function"
+    const hasSubmitAns = answerTimerStopped
+      ? typeof rawSubmitAns === "function"
+      : (typeof globalThis.submitAns === "function" && globalThis.submitAns !== blockedSubmitAns);
+    const detected = hasSubmitAns
       || typeof globalThis.setRemainingTime === "function"
       || typeof globalThis.remainingTestSec === "number"
       || Boolean(document.querySelector("[id$='dispTestTime']"));
@@ -474,23 +478,47 @@
     } catch (_error) {}
   }
 
+  const savedCopyAttrs = new WeakMap();
+  const modifiedCopyNodes = new Set();
+
   function cleanupTestCopyRestrictions() {
     copyCleanupScheduled = false;
-    if (!isTestCopyUnlockActive()) return;
+    if (!isTestCopyUnlockActive()) {
+      restoreTestCopyRestrictions();
+      return;
+    }
     try {
       document.querySelectorAll(COPY_BLOCK_ATTRS.map((attr) => `[${attr}]`).join(", ")).forEach((node) => {
+        let stash = savedCopyAttrs.get(node);
         COPY_BLOCK_ATTRS.forEach((attr) => {
-          if (node.hasAttribute(attr)) node.removeAttribute(attr);
+          if (node.hasAttribute(attr)) {
+            if (!stash) {
+              stash = {};
+              savedCopyAttrs.set(node, stash);
+            }
+            if (!(attr in stash)) stash[attr] = node.getAttribute(attr);
+            modifiedCopyNodes.add(node);
+            node.removeAttribute(attr);
+          }
         });
       });
     } catch (_error) {}
-    try {
-      const jq = globalThis.jQuery || globalThis.$;
-      if (typeof jq === "function") {
-        jq(document).off("contextmenu dragstart selectstart");
-        jq("input[type=text], textarea").off("copy paste cut drop");
+  }
+
+  function restoreTestCopyRestrictions() {
+    if (!modifiedCopyNodes.size) return;
+    for (const node of Array.from(modifiedCopyNodes)) {
+      const stash = savedCopyAttrs.get(node);
+      if (stash && node?.isConnected) {
+        Object.entries(stash).forEach(([attr, val]) => {
+          try {
+            if (!node.hasAttribute(attr)) node.setAttribute(attr, val);
+          } catch (_error) {}
+        });
       }
-    } catch (_error) {}
+      savedCopyAttrs.delete(node);
+      modifiedCopyNodes.delete(node);
+    }
   }
 
   function scheduleCopyCleanup() {
@@ -511,7 +539,12 @@
 
   if (document.documentElement) {
     new MutationObserver((mutations) => {
-      if (!isTestCopyUnlockActive()) return;
+      if (!isTestCopyUnlockActive()) {
+        if (mutations.some((m) => m.attributeName === "data-unipa-allow-test-copy")) {
+          restoreTestCopyRestrictions();
+        }
+        return;
+      }
       const shouldClean = mutations.some((m) =>
         m.type === "attributes" || Array.from(m.addedNodes || []).some((n) => n.nodeType === 1)
       );

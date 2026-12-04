@@ -55,8 +55,26 @@
     }
   }
 
+  function isWizardOrOverlayBlocking() {
+    try {
+      if (sessionStorage.getItem("unipa.update.wizard.active") === "1") return true;
+    } catch (_error) {}
+    return Boolean(
+      document.getElementById("unipa-update-wizard")
+      || document.getElementById("unipa-material-download")
+      || document.getElementById("unipa-settings-overlay")
+    );
+  }
+
+  async function shouldShow() {
+    const version = currentVersion();
+    const record = await readRecord();
+    return decideNotice(record, version).show;
+  }
+
   function renderNotice(version) {
     removeNotice();
+    const licensingEnabled = Boolean(namespace.license?.isLicensingEnabled?.());
     const rootElement = el("div", "unipa-update-notice");
     rootElement.id = NOTICE_ID;
     rootElement.setAttribute("data-unipa-extension", "true");
@@ -66,13 +84,19 @@
 
     const card = el("div", "unipa-update-notice__card");
     const title = el("strong", "unipa-update-notice__title", `k-smappyon v${version} に更新されました`);
-    const body = el("span", "unipa-update-notice__text", "テスト画面でのコピペ有効化、提出済み課題のキーワード検索、機能一覧ページ、Pro 機能プレビュー＆簡単ライセンス認証を追加しました。");
+    const bodyText = licensingEnabled
+      ? "テスト画面での文章選択・コピペ有効化、提出済み課題のキーワード検索、機能一覧ページ、Pro 機能プレビュー＆簡単ライセンス認証を追加しました。"
+      : "テスト画面での文章選択・コピペ有効化、提出済み課題のキーワード検索、機能一覧ページ、初回設定スポットライトを追加しました。";
+    const body = el("span", "unipa-update-notice__text", bodyText);
     const highlights = el("ul", "unipa-update-notice__highlights");
-    [
+    const highlightItems = [
       "テスト画面で文章の選択・コピー・貼り付けが可能に（設定「授業・入力」で ON/OFF 可）",
       "「提出済み」タブ・ダッシュボードにキーワード検索欄を追加（課題名・科目・本文対応）",
-      "機能一覧ページの新設と Pro 機能（テーマ・背景・ダッシュボード）の 30 秒プレビュー対応"
-    ].forEach((text) => {
+      licensingEnabled
+        ? "機能一覧ページの新設と Pro 機能（テーマ・背景・ダッシュボード）の 30 秒プレビュー対応"
+        : "全機能を標準で利用できるほか、新設の「機能一覧」ページから全機能と設定場所を検索可能"
+    ];
+    highlightItems.forEach((text) => {
       highlights.append(el("li", "", text));
     });
     const actions = el("div", "unipa-update-notice__actions");
@@ -86,6 +110,7 @@
       event.preventDefault();
       event.stopPropagation();
       try {
+        saveRecord({ version: currentVersion(), dismissedAt: new Date().toISOString() }).catch(() => null);
         namespace.headerButton?.openOverlay?.({
           title: "更新履歴",
           frameUrl: chrome.runtime.getURL("src/welcome/welcome.html?mode=update&embed=1"),
@@ -112,6 +137,7 @@
     escHandler = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        event.stopImmediatePropagation();
         dismiss();
       }
     };
@@ -137,7 +163,7 @@
       await saveRecord({ version });
       return;
     }
-    if (decision.show) renderNotice(version);
+    if (decision.show && !isWizardOrOverlayBlocking()) renderNotice(version);
   }
 
   function stop() {
@@ -145,6 +171,6 @@
     removeNotice();
   }
 
-  namespace.updateNotice = { decideNotice, start, stop };
+  namespace.updateNotice = { decideNotice, shouldShow, start, stop };
   globalThis.UnipaExt = namespace;
 })();

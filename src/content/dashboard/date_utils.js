@@ -14,7 +14,7 @@
 
   function extractDueDate(input) {
     const text = String(input || "");
-    const matches = Array.from(text.matchAll(/(\d{4})[\/-年](\d{1,2})[\/-月](\d{1,2})日?(?:[（(][^）)]*[）)])?(?:\s+(\d{1,2}):(\d{2}))?/g));
+    const matches = Array.from(text.matchAll(/(\d{4})[\/-年](\d{1,2})[\/-月](\d{1,2})(?:(?:日?[（(][^）)]*[）)]\s*|日\s*|日?\s+)(\d{1,2}):(\d{2})|日?(?:[（(][^）)]*[）)])?)/g));
     for (let i = matches.length - 1; i >= 0; i -= 1) {
       const match = matches[i];
       const date = buildValidatedDate(
@@ -27,19 +27,24 @@
       if (date) return date;
     }
 
-    const partial = text.match(/(?:^|[^\d])(\d{1,2})[\/月](\d{1,2})(?![\d\/])日?(?:[（(][^）)]*[）)])?(?:\s+(\d{1,2}):(\d{2}))?/);
-    if (!partial) return null;
+    const partialMatches = Array.from(text.matchAll(/(?:^|[^\d])(\d{1,2})[\/月](\d{1,2})(?![\d\/])(?:(?:日?[（(][^）)]*[）)]\s*|日\s*|日?\s+)(\d{1,2}):(\d{2})|日?(?:[（(][^）)]*[）)])?)/g));
+    if (!partialMatches.length) return null;
     const now = new Date();
-    const month = Number(partial[1]);
-    const day = Number(partial[2]);
-    const hour = partial[3] === undefined ? 23 : Number(partial[3]);
-    const minute = partial[4] === undefined ? 59 : Number(partial[4]);
-    let date = buildValidatedDate(now.getFullYear(), month, day, hour, minute);
-    if (!date) return null;
-    if (date.getTime() < now.getTime() - 2 * 86400000) {
-      date = buildValidatedDate(now.getFullYear() + 1, month, day, hour, minute) || date;
+    for (let i = partialMatches.length - 1; i >= 0; i -= 1) {
+      const partial = partialMatches[i];
+      const month = Number(partial[1]);
+      const day = Number(partial[2]);
+      const hour = partial[3] === undefined ? 23 : Number(partial[3]);
+      const minute = partial[4] === undefined ? 59 : Number(partial[4]);
+      let date = buildValidatedDate(now.getFullYear(), month, day, hour, minute);
+      if (!date) continue;
+      // 年跨ぎ（現在より約半年以上過去の月日）のみ来年扱いとし、直近の期限切れ課題が来年に化けるのを防ぐ
+      if (date.getTime() < now.getTime() - 180 * 86400000) {
+        date = buildValidatedDate(now.getFullYear() + 1, month, day, hour, minute) || date;
+      }
+      return date;
     }
-    return date;
+    return null;
   }
 
   function sortDeadlinesByDate(deadlines) {
@@ -55,7 +60,7 @@
 
   function formatRelative(input) {
     const due = input instanceof Date ? input : extractDueDate(input);
-    if (!due) return "期限未定";
+    if (!due || Number.isNaN(due.getTime())) return "期限未定";
     const now = new Date();
     if (due.getTime() < now.getTime()) return "期限切れ";
     // 残り時間ではなく暦日で数える。当日23:59の期限を「明日」と誤表示しない。

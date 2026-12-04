@@ -43,10 +43,7 @@
         "設定画面の操作性向上：設定検索・ON件数表示・下部保存バー＆元に戻す（Undo）・ストレージ使用量メーターを追加",
         "バックアップ対象の拡充と設定のみ初期化：バックアップ／復元に非表示項目・カスタム背景画像を追加し、ユーザーデータを残したまま設定のみ戻せる「設定を初期化」ボタン（Undo対応）を追加",
         "ローカル下書き自動保護と未保存離脱ガード：課題・アンケート・テスト記述欄の入力を端末内へ自動退避して復元バーを表示し、未保存のままページを閉じようとした際の離脱確認を追加",
-        "ノートPC 2分割画面（狭幅ウィンドウ）対応と学生時間割表強化：画面幅1024px以下での横スクロール解消・縦積みレイアウトに対応し、公式「学生時間割表」の科目色分けとクラスプロファイル直行ボタンを追加",
-        "テスト画面での文章選択・コピペ有効化：テスト回答画面のコピー・貼り付け・右クリック・選択制限を解除する機能を追加（設定でON/OFF切替可）",
-        "提出済み課題のキーワード検索：公式拡張タブ「提出済み」およびダッシュボード「提出・回答済み」で課題名・科目・本文から絞り込み検索が可能に",
-        "背景画像の表示位置調整・Pro機能プレビュー・機能一覧ページ・初回スポットライト：背景の横・縦位置スライダー、カスタムカラー・背景画像・学習ダッシュボードのPro 30秒プレビュー＆設定上部への簡単ライセンス入力枠、機能一覧HTMLページ、初回インストール時の設定ボタンハイライトを追加"
+        "ノートPC 2分割画面（狭幅ウィンドウ）対応と学生時間割表強化：画面幅1024px以下での横スクロール解消・縦積みレイアウトに対応し、公式「学生時間割表」の科目色分けとクラスプロファイル直行ボタンを追加"
       ]),
       fixes: Object.freeze([
         "設定画面の3タブ再編・テーマ統合・表示トグル統一：設定を3タブ（基本／授業・入力／公式UI・管理）へ整理し、テーマの色（ダークモード）・科目色分け・カスタムカラー・背景画像を1セクションへ統合。表示・非表示トグルの表記と向きをすべて「〜を表示（ON=表示）」に統一",
@@ -220,7 +217,11 @@
   const $ = (id) => document.getElementById(id);
 
   async function openSettings() {
-    await chrome.runtime.openOptionsPage();
+    try {
+      await chrome.runtime.openOptionsPage();
+    } catch (_error) {
+      location.href = chrome.runtime.getURL("src/popup/popup.html?view=full");
+    }
   }
 
   function renderNoteList(list, items) {
@@ -288,6 +289,14 @@
   }
 
   async function initializeUpdate() {
+    $("openSettingsAfterUpdateButton")?.addEventListener("click", openSettings);
+    $("openFeaturesAfterUpdateButton")?.addEventListener("click", () => {
+      const url = chrome.runtime.getURL("src/features/features.html");
+      if (chrome.tabs?.create) chrome.tabs.create({ url }).catch(() => window.open(url, "_blank", "noopener"));
+      else window.open(url, "_blank", "noopener");
+    });
+    $("closeUpdateButton")?.addEventListener("click", () => window.close());
+
     $("welcomeEyebrow").textContent = "アップデート";
     // オーバーレイに埋め込むときはページ側の操作ボタンを出さない
     if (params.get("embed") === "1") {
@@ -298,8 +307,14 @@
     $("welcomeLead").textContent = "更新が完了しました。新しくなった内容をご確認ください。";
     const updateContent = $("updateContent");
     if (updateContent) updateContent.hidden = false;
-    const stored = await chrome.storage.local.get(UPDATE_NOTICE_KEY);
-    const notice = stored[UPDATE_NOTICE_KEY] || {};
+
+    let notice = {};
+    try {
+      const stored = await chrome.storage.local.get(UPDATE_NOTICE_KEY);
+      notice = stored?.[UPDATE_NOTICE_KEY] || {};
+    } catch (_error) {
+      notice = {};
+    }
     const current = manifest.version;
     // 前バージョンは更新通知の記録から取る (未記録なら「以前のバージョン」)
     const previous = params.get("previous")
@@ -308,31 +323,45 @@
       || "以前のバージョン";
     $("previousVersion").textContent = previous;
     $("currentVersion").textContent = manifest.version;
-    const notes = RELEASE_NOTES[manifest.version];
+
+    const licensingEnabled = Boolean(globalThis.UnipaExt?.license?.isLicensingEnabled?.());
+    const rawNotes = RELEASE_NOTES[manifest.version];
+    const notes = (() => {
+      if (!rawNotes) return null;
+      if (licensingEnabled || manifest.version !== "2.5") return rawNotes;
+      return {
+        message: "k-smappyon 2.5 を公開しました！<br>テスト画面での文章選択・コピペ有効化、提出済み課題のキーワード検索、機能一覧ページ、初回設定スポットライトを追加しました。",
+        features: rawNotes.features
+          .filter((item) => !String(item).includes("Pro 機能プレビュー"))
+          .concat(["初回インストール時の設定ボタン位置ハイライト（重複表示防止済み）"]),
+        fixes: [
+          "設定画面やテーマ適用の表示安定性を改善",
+          "「等幅フォント」の設定項目を「テーマ配色・背景画像・色分け」詳細設定の下部へ移動",
+          "正規セレクタの集約強化・提出済み詳細キャッシュの更新反映改善を追加"
+        ]
+      };
+    })();
+    const messageEl = document.querySelector(".release-message");
     if (notes?.message) {
-      const messageEl = document.querySelector(".release-message");
       renderReleaseMessage(messageEl, notes.message);
+    } else if (messageEl) {
+      renderReleaseMessage(messageEl, `k-smappyon ${manifest.version} に更新されました。`);
     }
     renderNoteList($("releaseFeatures"), Array.isArray(notes) ? notes : (notes?.features || []));
     renderNoteList($("releaseFixes"), Array.isArray(notes) ? [] : (notes?.fixes || ["機能改善と安定性向上を行いました。"]));
     if (!Array.isArray(notes) && !notes) {
       renderNoteList($("releaseFeatures"), ["機能改善と安定性向上を行いました。"]);
     }
-    await chrome.storage.local.set({
-      [UPDATE_NOTICE_KEY]: {
-        ...notice,
-        version: current,
-        previousVersion: previous !== "以前のバージョン" ? previous : (notice.previousVersion || ""),
-        dismissedAt: new Date().toISOString()
-      }
-    });
-    $("openSettingsAfterUpdateButton")?.addEventListener("click", openSettings);
-    $("openFeaturesAfterUpdateButton")?.addEventListener("click", () => {
-      const url = chrome.runtime.getURL("src/features/features.html");
-      if (chrome.tabs?.create) chrome.tabs.create({ url }).catch(() => window.open(url, "_blank", "noopener"));
-      else window.open(url, "_blank", "noopener");
-    });
-    $("closeUpdateButton")?.addEventListener("click", () => window.close());
+    try {
+      await chrome.storage.local.set({
+        [UPDATE_NOTICE_KEY]: {
+          ...notice,
+          version: current,
+          previousVersion: previous !== "以前のバージョン" ? previous : (notice.previousVersion || ""),
+          dismissedAt: new Date().toISOString()
+        }
+      });
+    } catch (_error) {}
   }
 
   bindWelcomeThemeListeners();

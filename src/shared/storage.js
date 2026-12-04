@@ -66,9 +66,17 @@
     };
   }
 
+  let settingsChain = Promise.resolve();
+
+  function enqueueSettingsTask(fn) {
+    const next = settingsChain.catch(() => null).then(fn);
+    settingsChain = next;
+    return next;
+  }
+
   function getSettings() {
     const { storageKeys, defaults } = namespace.constants;
-    return read(storageKeys.settings).then(async (result) => {
+    return enqueueSettingsTask(() => read(storageKeys.settings).then(async (result) => {
       const stored = { ...(result[storageKeys.settings] || {}) };
       const hasStored = Object.keys(result?.[storageKeys.settings] || {}).length > 0;
       let modeMigrated = false;
@@ -91,17 +99,17 @@
         await write({ [storageKeys.settings]: plan.next });
       }
       return settings;
-    });
+    }));
   }
   function setSettings(patch) {
     const { storageKeys, defaults } = namespace.constants;
-    return read(storageKeys.settings).then(async (result) => {
+    return enqueueSettingsTask(() => read(storageKeys.settings).then(async (result) => {
       const stored = { ...(result[storageKeys.settings] || {}) };
       const plan = namespace.utils.computeSmartSettings({ stored, defaults, patch });
       const next = withMigrationFlags(plan.next);
       await write({ [storageKeys.settings]: next });
       return next;
-    });
+    }));
   }
   function sendMessage(message, options = {}) {
     if (!globalThis.chrome || !chrome.runtime || !chrome.runtime.sendMessage) {

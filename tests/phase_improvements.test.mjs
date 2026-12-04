@@ -118,34 +118,64 @@ test("Phase4: license.js の形式検証・マスク・未構成時安全動作�
   assert.equal(lic.isValidKeyFormat("short"), false);
   assert.match(lic.maskLicenseKey("KSMP-A1B2-C3D4-E5F6"), /\*+-E5F6$/);
 
-  // DEFAULT_CONFIG は本番 BOOTH Worker と購入URLが構成済み
-  assert.equal(lic.DEFAULT_CONFIG.provider, "booth_worker");
-  assert.equal(
-    lic.DEFAULT_CONFIG.boothVerifyEndpoint,
-    "https://k-smappyon-license-worker.kaitokaitoshi.workers.dev/verify"
-  );
-  assert.equal(lic.DEFAULT_CONFIG.purchaseUrl, "https://k-smappyon.booth.pm/");
+  // DEFAULT_CONFIG は GitHub 公開版（ライセンス認証なし・全機能無料）構成
+  assert.equal(lic.DEFAULT_CONFIG.provider, "none");
+  assert.equal(lic.DEFAULT_CONFIG.boothVerifyEndpoint, "");
+  assert.equal(lic.DEFAULT_CONFIG.purchaseUrl, "");
+  assert.equal(lic.isLicensingEnabled(), false);
+  assert.deepEqual([...lic.DEFAULT_CONFIG.proFeatures], []);
+  assert.equal(lic.isProActive(null), true);
+  assert.equal(lic.isFeatureUnlocked("custom_theme", null), true);
+  assert.equal(lic.isFeatureUnlocked("custom_bg", null), true);
+  assert.equal(lic.isFeatureUnlocked("dashboard", null), true);
 
-  // 未構成時は外部通信せず安全応答＆全機能開放
+  const freeBuildGate = lic.applyFeatureGate(
+    { customThemeEnabled: true, customBgEnabled: true, customBgAutoThemeEnabled: true, dashboardEnabled: true },
+    null,
+    { customTheme: true }
+  );
+  assert.equal(freeBuildGate.access.licensingEnabled, false);
+  assert.equal(freeBuildGate.access.proActive, true);
+  assert.equal(freeBuildGate.settings.customThemeEnabled, true);
+  assert.equal(freeBuildGate.settings.customBgEnabled, true);
+  assert.equal(freeBuildGate.settings.dashboardEnabled, true);
+  assert.equal(freeBuildGate.previewing.customTheme, false);
+
+  // provider="none" / "unconfigured" は形式不正キーでも外部通信せず即応答する
   let called = 0;
-  const unconf = await lic.verifyLicenseRemote("KSMP-A1B2-C3D4-E5F6", {
-    config: { provider: "unconfigured" },
+  const disabledRes = await lic.verifyLicenseRemote("short", {
+    config: { provider: "none" },
+    fetchImpl: async () => { called += 1; throw new Error("should not call"); }
+  });
+  assert.equal(called, 0);
+  assert.equal(disabledRes.ok, true);
+  assert.equal(disabledRes.disabled, true);
+
+  const proConfig = {
+    provider: "booth_worker",
+    boothVerifyEndpoint: "https://example.workers.dev/verify",
+    proFeatures: ["custom_theme", "custom_bg", "dashboard"]
+  };
+  const unconf = await lic.verifyLicenseRemote("short", {
+    config: { ...proConfig, provider: "unconfigured" },
     fetchImpl: async () => { called += 1; throw new Error("should not call"); }
   });
   assert.equal(called, 0);
   assert.equal(unconf.ok, false);
   assert.equal(unconf.unconfigured, true);
-  assert.equal(lic.isFeatureUnlocked("any_feature", null), true);
-  // 既定の Pro 対象3機能（カスタムカラー・背景画像・学習ダッシュボード）は未認証でロックされ、プレビューフラグで一時解放される
-  assert.deepEqual([...lic.DEFAULT_CONFIG.proFeatures], ["custom_theme", "custom_bg", "dashboard"]);
-  assert.equal(lic.isFeatureUnlocked("custom_theme", null), false);
-  assert.equal(lic.isFeatureUnlocked("custom_bg", null), false);
-  assert.equal(lic.isFeatureUnlocked("dashboard", null), false);
+  assert.equal(lic.isFeatureUnlocked("any_feature", null, Date.now(), proConfig), true);
+  // 明示 Pro 構成時は3機能（カスタムカラー・背景画像・学習ダッシュボード）が未認証でロックされ、プレビューフラグで一時解放される
+  assert.equal(lic.isLicensingEnabled(proConfig), true);
+  assert.equal(lic.isFeatureUnlocked("custom_theme", null, Date.now(), proConfig), false);
+  assert.equal(lic.isFeatureUnlocked("custom_bg", null, Date.now(), proConfig), false);
+  assert.equal(lic.isFeatureUnlocked("dashboard", null, Date.now(), proConfig), false);
 
   const gatedFree = lic.applyFeatureGate(
     { customThemeEnabled: true, customBgEnabled: true, customBgAutoThemeEnabled: true, dashboardEnabled: true },
     null,
-    {}
+    {},
+    Date.now(),
+    proConfig
   );
   assert.equal(gatedFree.settings.customThemeEnabled, false);
   assert.equal(gatedFree.settings.customBgEnabled, false);
@@ -156,7 +186,9 @@ test("Phase4: license.js の形式検証・マスク・未構成時安全動作�
   const gatedPreview = lic.applyFeatureGate(
     { customThemeEnabled: false, customBgEnabled: false, dashboardEnabled: false },
     null,
-    { customTheme: true, dashboard: true }
+    { customTheme: true, dashboard: true },
+    Date.now(),
+    proConfig
   );
   assert.equal(gatedPreview.settings.customThemeEnabled, true);
   assert.equal(gatedPreview.settings.customBgEnabled, false);
@@ -169,7 +201,9 @@ test("Phase4: license.js の形式検証・マスク・未構成時安全動作�
   const gatedPro = lic.applyFeatureGate(
     { customThemeEnabled: true, customBgEnabled: true, dashboardEnabled: true },
     activeRec,
-    {}
+    {},
+    Date.now(),
+    proConfig
   );
   assert.equal(gatedPro.access.proActive, true);
   assert.equal(gatedPro.settings.customThemeEnabled, true);
@@ -187,10 +221,10 @@ test("Phase4: license.js の形式検証・マスク・未構成時安全動作�
   });
   assert.equal(boothRes.ok, true);
   assert.equal(boothRes.record.status, "active");
-  assert.equal(lic.isFeatureUnlocked("pro_bg", boothRes.record, Date.now(), { proFeatures: ["pro_bg"] }), true);
-  assert.equal(lic.isFeatureUnlocked("pro_bg", null, Date.now(), { proFeatures: ["pro_bg"] }), false);
+  assert.equal(lic.isFeatureUnlocked("pro_bg", boothRes.record, Date.now(), { provider: "booth_worker", proFeatures: ["pro_bg"] }), true);
+  assert.equal(lic.isFeatureUnlocked("pro_bg", null, Date.now(), { provider: "booth_worker", proFeatures: ["pro_bg"] }), false);
 
-  // Lemon Squeezy ストアID不一致拒否
+  // Lemon Squeezy ストアID不一致拒否（meta.store_id 欠落時もバイパスさせない）
   const lsMismatch = await lic.verifyLicenseRemote("12345678-90AB-CDEF-1234-567890ABCDEF", {
     config: { provider: "lemonsqueezy", lemonSqueezyStoreId: "9999" },
     fetchImpl: async () => ({
@@ -199,6 +233,14 @@ test("Phase4: license.js の形式検証・マスク・未構成時安全動作�
     })
   });
   assert.equal(lsMismatch.ok, false);
+  const lsMissingStore = await lic.verifyLicenseRemote("12345678-90AB-CDEF-1234-567890ABCDEF", {
+    config: { provider: "lemonsqueezy", lemonSqueezyStoreId: "9999" },
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ activated: true, meta: {}, license_key: { status: "active" } })
+    })
+  });
+  assert.equal(lsMissingStore.ok, false);
 
   // BOOTH Worker 端末解除: /verify から /deactivate へ { key, instanceId } を POST すること
   let deactReq = null;
@@ -267,4 +309,59 @@ test("構造ガード: 分割モジュール・レスポンシブCSS・サブ画
   assert.ok(fs.existsSync(path.join(root, "scripts", "capture-store-screenshots.mjs")));
   const manifestObj = JSON.parse(manifest);
   assert.ok(readSrc("src", "welcome", "welcome.js").includes(`"${manifestObj.version}":`), "welcome.js に現行バージョンの RELEASE_NOTES が存在すること");
+  assert.equal("update_url" in manifestObj, false, "GitHub公開版 manifest.json に update_url が含まれないこと");
+});
+
+test("レビュー修正回帰: date_utils・theme_utils・utils・service_workerファイル名サニタイズ・更新通知時の自動巡回抑止", async () => {
+  // 1) date_utils: Invalid Date / 曜日直後スペース無し時刻 / 年なし期間表記 / 直近過去日付の非来年化
+  const dateSb = loadInSandbox(["src/content/dashboard/date_utils.js"]);
+  const du = dateSb.UnipaExt.dateUtils;
+  assert.equal(du.formatRelative(new Date("invalid")), "期限未定");
+  const noSpaceTime = du.extractDueDate("2026/05/10（日）17:00");
+  assert.equal(noSpaceTime.getHours(), 17);
+  assert.equal(noSpaceTime.getMinutes(), 0);
+  const rangeEnd = du.extractDueDate("5/1 09:00 ～ 5/10 17:00");
+  assert.equal(rangeEnd.getMonth(), 4);
+  assert.equal(rangeEnd.getDate(), 10);
+  assert.equal(rangeEnd.getHours(), 17);
+  const threeDaysAgo = new Date(Date.now() - 3 * 86400000);
+  const expiredShort = du.extractDueDate(`${threeDaysAgo.getMonth() + 1}/${threeDaysAgo.getDate()} 12:00`);
+  assert.equal(du.formatRelative(expiredShort), "期限切れ");
+
+  // 2) theme_utils.clampLessonColumns: null / "" / false で min ではなく fallback を返す
+  const themeSb = loadInSandbox(["src/shared/theme_utils.js"]);
+  assert.equal(themeSb.UnipaExt.themeUtils.clampLessonColumns(null, 3), 3);
+  assert.equal(themeSb.UnipaExt.themeUtils.clampLessonColumns("", 3), 3);
+  assert.equal(themeSb.UnipaExt.themeUtils.clampLessonColumns(false, 4), 4);
+
+  // 3) utils: SVGAnimatedString / ViewState プレフィックス付き ID (postPartialForm 経由)
+  const utilsSb = loadInSandbox(["src/shared/constants.js", "src/shared/utils.js"]);
+  const u = utilsSb.UnipaExt.utils;
+  const vsInput = { value: "OLD_VS" };
+  const mockForm = {
+    id: "funcForm",
+    action: "https://ksmapy.kokugakuin.ac.jp/uprx/test.xhtml",
+    querySelectorAll: () => [vsInput]
+  };
+  utilsSb.FormData = class MockFormData {
+    constructor() { this.map = new Map(); }
+    set(k, v) { this.map.set(k, v); }
+    has(k) { return this.map.has(k); }
+  };
+  utilsSb.fetch = async () => ({
+    ok: true,
+    status: 200,
+    text: async () => '<partial-response><changes><update id="j_id1:javax.faces.ViewState:0"><![CDATA[VS_TOKEN_123]]></update></changes></partial-response>'
+  });
+  const pfRes = await u.postPartialForm({ id: "btn", closest: () => mockForm });
+  assert.equal(pfRes.ok, true);
+  assert.equal(vsInput.value, "VS_TOKEN_123");
+  const svgTarget = { nodeType: 1, className: { baseVal: "icon ui-state-hover" }, getAttribute: (n) => (n === "class" ? "icon ui-state-hover" : null), closest: () => null };
+  assert.equal(u.isExtensionMutationOnly([{ type: "attributes", attributeName: "class", oldValue: "icon", target: svgTarget }], { ignoreHoverFocus: true }), true);
+
+  // 4) service_worker: ファイル名サニタイズ (Windows予約名+拡張子 / 100文字切り詰め時の拡張子保持) & 未読更新通知時の自動巡回抑止
+  const swSrc = readSrc("src", "background", "service_worker.js");
+  assert.ok(swSrc.includes("updateNoticePending"), "service_worker.js が未読更新通知時に自動巡回を抑止すること");
+  const matchReserve = swSrc.match(/const WINDOWS_RESERVED_NAME = (\/.*\/[gimsuy]*);/);
+  assert.ok(matchReserve && new RegExp(matchReserve[1].slice(1, -2), "i").test("CON.pdf"), "CON.pdf を予約名として検出できること");
 });

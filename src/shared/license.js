@@ -18,17 +18,19 @@
   const PRO_PREVIEW_DURATION_MS = 30 * 1000;
 
   const DEFAULT_CONFIG = Object.freeze({
-    provider: "booth_worker", // "unconfigured" | "lemonsqueezy" | "booth_worker"
+    provider: "none", // "none" | "unconfigured" | "lemonsqueezy" | "booth_worker"
     lemonSqueezyStoreId: "",
-    boothVerifyEndpoint: "https://k-smappyon-license-worker.kaitokaitoshi.workers.dev/verify",
-    purchaseUrl: "https://k-smappyon.booth.pm/",
-    proFeatures: Object.freeze([
-      PRO_FEATURE_IDS.customTheme,
-      PRO_FEATURE_IDS.customBg,
-      PRO_FEATURE_IDS.dashboard
-    ]),
+    boothVerifyEndpoint: "",
+    purchaseUrl: "",
+    proFeatures: Object.freeze([]),
     cacheGraceMs: 7 * 24 * 60 * 60 * 1000
   });
+
+  function isLicensingEnabled(config = DEFAULT_CONFIG) {
+    const provider = String(config?.provider || "none");
+    const gated = Array.isArray(config?.proFeatures) ? config.proFeatures : DEFAULT_CONFIG.proFeatures;
+    return provider !== "none" && gated.length > 0;
+  }
 
   const LEMONSQUEEZY_ACTIVATE_URL = "https://api.lemonsqueezy.com/v1/licenses/activate";
   const LEMONSQUEEZY_VALIDATE_URL = "https://api.lemonsqueezy.com/v1/licenses/validate";
@@ -57,6 +59,7 @@
   }
 
   function isProActive(record, now = Date.now(), config = DEFAULT_CONFIG) {
+    if (!isLicensingEnabled(config)) return true;
     if (!record || record.status !== "active") return false;
     if (record.expiresAt) {
       const exp = Date.parse(record.expiresAt);
@@ -69,6 +72,7 @@
   }
 
   function isFeatureUnlocked(featureId, record, now = Date.now(), config = DEFAULT_CONFIG) {
+    if (!isLicensingEnabled(config)) return true;
     const gated = Array.isArray(config?.proFeatures) ? config.proFeatures : DEFAULT_CONFIG.proFeatures;
     if (!gated.includes(featureId)) return true;
     return isProActive(record, now, config);
@@ -76,6 +80,7 @@
 
   function getFeatureAccess(record, now = Date.now(), config = DEFAULT_CONFIG) {
     return {
+      licensingEnabled: isLicensingEnabled(config),
       proActive: isProActive(record, now, config),
       customTheme: isFeatureUnlocked(PRO_FEATURE_IDS.customTheme, record, now, config),
       customBg: isFeatureUnlocked(PRO_FEATURE_IDS.customBg, record, now, config),
@@ -88,6 +93,17 @@
   function applyFeatureGate(settings, record, preview = {}, now = Date.now(), config = DEFAULT_CONFIG) {
     const base = { ...(settings || {}) };
     const access = getFeatureAccess(record, now, config);
+    if (!access.licensingEnabled) {
+      return {
+        settings: base,
+        access,
+        previewing: {
+          customTheme: false,
+          customBg: false,
+          dashboard: false
+        }
+      };
+    }
     const previewTheme = !access.customTheme && Boolean(preview?.customTheme);
     const previewBg = !access.customBg && Boolean(preview?.customBg);
     const previewDashboard = !access.dashboard && Boolean(preview?.dashboard);
@@ -153,7 +169,7 @@
     }
     const expectedStore = String(config?.lemonSqueezyStoreId || "").trim();
     const actualStore = String(data?.meta?.store_id ?? "");
-    if (expectedStore && actualStore && actualStore !== expectedStore) {
+    if (expectedStore && actualStore !== expectedStore) {
       return { ok: false, message: "この拡張機能向けのライセンスキーではありません。" };
     }
     const valid = Boolean(data.activated || data.valid) && data?.license_key?.status !== "disabled" && data?.license_key?.status !== "expired";
@@ -175,19 +191,25 @@
     };
   }
 
-  async function verifyViaBoothWorker(key, { config, fetchImpl, instanceName }) {
+  async function verifyViaBoothWorker(key, { config, fetchImpl, instanceId, instanceName }) {
     const endpoint = String(config?.boothVerifyEndpoint || "").trim();
     if (!/^https:\/\/[^\s]+$/i.test(endpoint)) {
       return { ok: false, message: "BOOTH 認証エンドポイント（HTTPS）が正しく設定されていません。" };
     }
-    const response = await fetchImpl(endpoint, {
+    const payload = { key, instanceName: instanceName || "k-smappyon-chrome" };
+    if (instanceId) payload.instanceId = instanceId;
+    const fetchOptions = {
       method: "POST",
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ key, instanceName: instanceName || "k-smappyon-chrome" })
-    });
+      body: JSON.stringify(payload)
+    };
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal?.timeout === "function") {
+      fetchOptions.signal = AbortSignal.timeout(12000);
+    }
+    const response = await fetchImpl(endpoint, fetchOptions);
     const data = await response.json().catch(() => null);
     if (!response.ok || !data?.valid) {
       return { ok: false, message: String(data?.message || "ライセンスキーが確認できませんでした。") };
@@ -210,9 +232,12 @@
   async function verifyLicenseRemote(rawKey, options = {}) {
     const config = { ...DEFAULT_CONFIG, ...(options.config || {}) };
     const fetchImpl = options.fetchImpl || globalThis.fetch;
-    const key = normalizeLicenseKey(rawKey);
-    if (!isValidKeyFormat(key)) {
-      return { ok: false, message: "ライセンスキーの形式が正しくありません。" };
+    if (config.provider === "none") {
+      return {
+        ok: true,
+        disabled: true,
+        message: "このビルドではライセンス認証は不要です（全機能が利用可能です）。"
+      };
     }
     if (config.provider === "unconfigured") {
       return {
@@ -220,6 +245,10 @@
         unconfigured: true,
         message: "ライセンス認証サーバーは現在未接続です（Pro 機能はプレビューのみご利用いただけます）。"
       };
+    }
+    const key = normalizeLicenseKey(rawKey);
+    if (!isValidKeyFormat(key)) {
+      return { ok: false, message: "ライセンスキーの形式が正しくありません。" };
     }
     if (typeof fetchImpl !== "function") {
       return { ok: false, message: "通信機能が利用できません。" };
@@ -289,6 +318,7 @@
     PRO_FEATURE_IDS,
     PRO_PREVIEW_DURATION_MS,
     DEFAULT_CONFIG,
+    isLicensingEnabled,
     normalizeLicenseKey,
     isValidKeyFormat,
     maskLicenseKey,

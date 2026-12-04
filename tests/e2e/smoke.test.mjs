@@ -6202,7 +6202,7 @@ test("課題提出画面・アンケート回答画面でカスタム背景の�
   }
 });
 
-test("Pro機能ゲート＆プレビュー限定: 未認証時はカスタムカラー・背景画像・ダッシュボードを常時適用せず30秒プレビューのみ許可する", async (t) => {
+test("認証なし版（全機能開放）: ライセンス未保存でもカスタムカラー・背景画像・ダッシュボードが常時有効でPro認証UIが非表示であること", async (t) => {
   const savedSettings = await storageGet("unipa.settings");
   const savedBg = await storageGet("unipa.custom.bg-image");
   const savedLicense = await storageGet("ksmappyon.license.state");
@@ -6217,7 +6217,7 @@ test("Pro機能ゲート＆プレビュー限定: 未認証時はカスタムカ
     else await storageRemove("unipa.custom.bg-image");
   });
 
-  // 未認証（無料）状態＋設定上はカスタムカラー・背景画像・ダッシュボードON
+  // ライセンス情報削除済み＋カスタムカラー・背景画像・ダッシュボードON
   await storageRemove("ksmappyon.license.state");
   await storageSet({
     "unipa.settings": {
@@ -6237,121 +6237,52 @@ test("Pro機能ゲート＆プレビュー限定: 未認証時はカスタムカ
 
   const portal = await openFakePortal();
   t.after(async () => { await portal.close().catch(() => {}); });
-  await portal.locator("#unipa-dashboard-pro-teaser").waitFor({ timeout: 15000 });
+  await portal.locator("#unipa-learning-dashboard").waitFor({ timeout: 15000 });
 
-  const freeState = await portal.evaluate(() => ({
+  const portalState = await portal.evaluate(() => ({
     extActive: document.documentElement.classList.contains("unipa-ext-active"),
     customTheme: document.documentElement.dataset.unipaCustomTheme || null,
     customBg: document.documentElement.dataset.unipaCustomBg || null,
     hasBgLayer: Boolean(document.getElementById("unipa-custom-bg-layer")),
     hasDashboard: Boolean(document.getElementById("unipa-learning-dashboard")),
     hasTeaser: Boolean(document.getElementById("unipa-dashboard-pro-teaser")),
+    hasPreviewBar: Boolean(document.getElementById("unipa-pro-preview-bar")),
     hasDateBadges: Boolean(document.getElementById("unipa-portal-date-badges"))
   }));
-  assert.equal(freeState.extActive, true, "未認証でも拡張機能自体は有効であること");
-  assert.equal(freeState.customTheme, null, "未認証時にカスタムカラーが常時適用されないこと");
-  assert.equal(freeState.customBg, null, "未認証時に背景画像が常時適用されないこと");
-  assert.equal(freeState.hasBgLayer, false, "未認証時に背景レイヤーが常時生成されないこと");
-  assert.equal(freeState.hasDashboard, false, "未認証時にフルダッシュボードが常時表示されないこと");
-  assert.equal(freeState.hasTeaser, true, "未認証時にダッシュボードのプレビュー導線が表示されること");
-  assert.equal(freeState.hasDateBadges, true, "未認証でも無料機能（日付横件数バッジ）は動作すること");
+  assert.equal(portalState.extActive, true);
+  assert.equal(portalState.customTheme, "true", "認証なし版ではカスタムカラーが常時適用されること");
+  assert.equal(portalState.customBg, "true", "認証なし版では背景画像が常時適用されること");
+  assert.equal(portalState.hasBgLayer, true, "認証なし版では背景レイヤーが生成されること");
+  assert.equal(portalState.hasDashboard, true, "認証なし版では学習ダッシュボードが常時表示されること");
+  assert.equal(portalState.hasTeaser, false, "認証なし版ではProティーザーが表示されないこと");
+  assert.equal(portalState.hasPreviewBar, false, "認証なし版ではプレビューバーが表示されないこと");
+  assert.equal(portalState.hasDateBadges, true);
 
-  // 1) ティーザーから学習ダッシュボードの30秒プレビューを開始
-  await portal.locator("[data-unipa-pro-preview-trigger='dashboard']").click();
-  await portal.locator("#unipa-learning-dashboard.is-pro-preview").waitFor({ timeout: 10000 });
-  await portal.locator("#unipa-pro-preview-bar").waitFor({ timeout: 10000 });
-
-  // タブ切替はでき、実操作（課題検索ボタン・出力）はPro案内のみで抑止される
-  await portal.locator("#unipa-tab-tasks").click();
-  await portal.waitForFunction(() => document.querySelector("#unipa-tab-tasks")?.getAttribute("aria-selected") === "true", null, { timeout: 5000 });
-  await portal.locator("#unipa-learning-dashboard [data-unipa-control='task-search']").click();
-  await portal.waitForFunction(() => {
-    const txt = document.querySelector("#unipa-learning-dashboard .unipa-navigation-status")?.textContent || "";
-    return txt.includes("Pro プレビュー表示中") && !document.getElementById("unipa-update-wizard");
-  }, null, { timeout: 5000 });
-
-  // プレビュー終了でティーザーへ戻る
-  await portal.locator("#unipa-learning-dashboard [data-unipa-pro-preview-stop='true']").click();
-  await portal.locator("#unipa-dashboard-pro-teaser").waitFor({ timeout: 10000 });
-  assert.equal(await portal.locator("#unipa-learning-dashboard").count(), 0, "プレビュー終了後はダッシュボードが閉じること");
-  assert.equal(await portal.locator("#unipa-pro-preview-bar").count(), 0, "プレビュー終了後はプレビューバーが消えること");
-
-  // 2) ポップアップで未認証時の簡単認証枠・3機能のプレビューボタンを確認し、設定画面のプレビュー戻りも検証
+  // ポップアップでも認証UI・Proバッジ・プレビューバーが非表示であること
   const popup = await context.newPage();
   t.after(async () => { await popup.close().catch(() => {}); });
   await popup.setViewportSize({ width: 420, height: 640 });
   await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
-  await popup.waitForFunction(() => (document.getElementById("licenseStatusText")?.textContent || "").includes("未認証"), null, { timeout: 10000 });
+  await popup.waitForSelector("#dashboardEnabled", { timeout: 10000 });
+  await popup.waitForTimeout(300);
 
-  const popupPro = await popup.evaluate(() => ({
+  const popupState = await popup.evaluate(() => ({
     quickBarHidden: document.getElementById("quickLicenseBar")?.hidden,
-    quickInputVisible: Boolean(document.getElementById("licenseKeyInput")?.offsetParent),
     licenseHidden: document.getElementById("licenseSection")?.hidden,
+    buyLinkHidden: document.getElementById("quickLicensePurchaseLink")?.hidden,
     popupCustomThemeOnOpen: document.body.dataset.unipaCustomTheme || null,
     scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth,
-    previewButtons: Array.from(document.querySelectorAll("[data-pro-preview]")).map((b) => ({
-      key: b.dataset.proPreview,
-      barHidden: Boolean(b.closest(".pro-inline-bar")?.hidden)
-    }))
+    visibleProPills: Array.from(document.querySelectorAll(".pro-pill[data-pro-badge]")).filter((n) => !n.hidden).length,
+    visiblePreviewBars: Array.from(document.querySelectorAll(".pro-inline-bar[data-pro-feature]")).filter((n) => !n.hidden).length
   }));
-  assert.equal(popupPro.quickBarHidden, false, "未認証時は設定画面上部に簡単ライセンス入力枠が常時表示されること");
-  assert.equal(popupPro.quickInputVisible, true, "詳細を開かなくても #licenseKeyInput が即入力できること");
-  assert.equal(popupPro.licenseHidden, false, "未認証時もライセンス管理セクションが表示されること");
-  assert.equal(popupPro.popupCustomThemeOnOpen, null, "未認証で設定画面を開いた直後にカスタムカラーが常時適用されないこと");
-  assert.ok(popupPro.scrollWidth <= popupPro.clientWidth, `Pro UI追加後も横スクロールしないこと: ${popupPro.scrollWidth} > ${popupPro.clientWidth}`);
-  assert.deepEqual(
-    popupPro.previewButtons,
-    [
-      { key: "dashboard", barHidden: false },
-      { key: "customTheme", barHidden: false },
-      { key: "customBg", barHidden: false }
-    ],
-    "未認証時に3つのProプレビューボタンが表示されること"
-  );
-
-  // ポップアップからテーマ設定詳細を開いてカスタムカラー＆背景画像のプレビューを起動すると設定画面・K-SMAPY両方へ一時反映される
-  await popup.locator("summary", { hasText: "テーマ配色・背景画像・色分け" }).click();
-  await popup.locator("[data-pro-preview='customTheme']").click();
-  await popup.locator("[data-pro-preview='customBg']").click();
-  await popup.waitForFunction(() => document.body.dataset.unipaCustomTheme === "true", null, { timeout: 10000 });
-  await portal.waitForFunction(() => (
-    document.documentElement.dataset.unipaCustomTheme === "true"
-    && document.documentElement.dataset.unipaCustomBg === "true"
-    && Boolean(document.getElementById("unipa-custom-bg-layer"))
-    && Boolean(document.getElementById("unipa-pro-preview-bar"))
-  ), null, { timeout: 10000 });
-
-  // プレビュー終了するとポータル側だけでなく設定画面 (popup) も確実に標準テーマへ戻る
-  await popup.locator("[data-pro-preview-stop='customTheme']").click();
-  await popup.waitForFunction(() => !("unipaCustomTheme" in document.body.dataset), null, { timeout: 10000 });
-  await portal.waitForFunction(() => !("unipaCustomTheme" in document.documentElement.dataset), null, { timeout: 10000 });
-
-  // Pro 認証すると簡単ライセンス入力枠は非表示になる
-  await storageSet({ "ksmappyon.license.state": E2E_PRO_LICENSE });
-  await popup.waitForFunction(() => document.getElementById("quickLicenseBar")?.hidden === true, null, { timeout: 10000 });
-  await storageRemove("ksmappyon.license.state");
-  await popup.waitForFunction(() => document.getElementById("quickLicenseBar")?.hidden === false, null, { timeout: 10000 });
-
-  // 再度プレビューを起動したあと、リロードするとプレビューは永続化されず無料状態へ戻る
-  await popup.locator("[data-pro-preview='customTheme']").click();
-  await popup.locator("[data-pro-preview='customBg']").click();
-  await portal.waitForFunction(() => document.documentElement.dataset.unipaCustomTheme === "true", null, { timeout: 10000 });
-
-  await portal.reload({ waitUntil: "domcontentloaded" });
-  await portal.locator("#unipa-dashboard-pro-teaser").waitFor({ timeout: 15000 });
-  const afterReload = await portal.evaluate(() => ({
-    customTheme: document.documentElement.dataset.unipaCustomTheme || null,
-    customBg: document.documentElement.dataset.unipaCustomBg || null,
-    hasBgLayer: Boolean(document.getElementById("unipa-custom-bg-layer")),
-    hasDashboard: Boolean(document.getElementById("unipa-learning-dashboard")),
-    hasPreviewBar: Boolean(document.getElementById("unipa-pro-preview-bar"))
-  }));
-  assert.equal(afterReload.customTheme, null, "リロード後にカスタムカラーが永続適用されないこと");
-  assert.equal(afterReload.customBg, null, "リロード後に背景画像が永続適用されないこと");
-  assert.equal(afterReload.hasBgLayer, false, "リロード後に背景レイヤーが残らないこと");
-  assert.equal(afterReload.hasDashboard, false, "リロード後にダッシュボードが永続表示されないこと");
-  assert.equal(afterReload.hasPreviewBar, false, "リロード後にプレビューバーが残らないこと");
+  assert.equal(popupState.quickBarHidden, true, "認証なし版では簡単認証枠が非表示であること");
+  assert.equal(popupState.licenseHidden, true, "認証なし版ではライセンス管理セクションが非表示であること");
+  assert.equal(popupState.buyLinkHidden, true, "認証なし版では購入リンクが非表示であること");
+  assert.equal(popupState.popupCustomThemeOnOpen, "true", "認証なし版では設定画面にもカスタムカラーが反映されること");
+  assert.equal(popupState.visibleProPills, 0, "認証なし版ではProバッジが表示されないこと");
+  assert.equal(popupState.visiblePreviewBars, 0, "認証なし版ではProプレビューバーが表示されないこと");
+  assert.ok(popupState.scrollWidth <= popupState.clientWidth, `横スクロールしないこと: ${popupState.scrollWidth} > ${popupState.clientWidth}`);
 });
 
 test("テスト画面コピペ解除: 選択・copy・paste・cut・contextmenu・selectstart禁止を解除しOFF時は元に戻す", async (t) => {
@@ -6485,7 +6416,7 @@ test("機能一覧HTMLと初回インストール設定ボタンハイライト:
     else await storageRemove("ksmappyon.install.spotlight");
   });
 
-  // 1) ポップアップ「機能一覧」ボタンから features.html が開き、検索・無料/Proフィルタが動作する
+  // 1) ポップアップ「機能一覧」ボタンから features.html が開き、認証なし版ではプランフィルタ非表示＆キーワード検索が動作する
   const popup = await context.newPage();
   t.after(async () => { await popup.close().catch(() => {}); });
   await popup.setViewportSize({ width: 420, height: 640 });
@@ -6501,14 +6432,15 @@ test("機能一覧HTMLと初回インストール設定ボタンハイライト:
   await featuresPage.waitForLoadState("domcontentloaded");
   assert.ok(featuresPage.url().includes("src/features/features.html"), "機能一覧HTMLが開くこと");
   await featuresPage.locator("#featuresCatalog .feature-card").first().waitFor({ timeout: 10000 });
-  await featuresPage.locator("#featuresTierFilter [data-tier='pro']").click();
-  const proCards = await featuresPage.evaluate(() => ({
-    countText: document.getElementById("featuresCount")?.textContent || "",
-    badges: Array.from(document.querySelectorAll("#featuresCatalog .feature-badge")).map((b) => b.textContent.trim())
+  const featuresFreeUi = await featuresPage.evaluate(() => ({
+    tierHidden: Boolean(document.getElementById("featuresTierFilter")?.hidden),
+    badgeCount: document.querySelectorAll("#featuresCatalog .feature-badge").length,
+    leadText: document.getElementById("featuresLead")?.textContent || ""
   }));
-  assert.ok(proCards.badges.length >= 3 && proCards.badges.every((b) => b === "Pro"), "ProフィルタでPro機能のみ表示されること");
+  assert.equal(featuresFreeUi.tierHidden, true, "認証なし版では無料/Proプランフィルタが非表示であること");
+  assert.equal(featuresFreeUi.badgeCount, 0, "認証なし版ではPro/無料バッジが付かないこと");
+  assert.equal(featuresFreeUi.leadText.includes("Pro"), false, "認証なし版ではリード文にPro表記が含まれないこと");
   await featuresPage.locator("#featuresSearchInput").fill("コピペ");
-  await featuresPage.locator("#featuresTierFilter [data-tier='all']").click();
   const searchCount = await featuresPage.locator("#featuresCatalog .feature-card").count();
   assert.ok(searchCount >= 1, "キーワード検索で該当機能が絞り込まれること");
   assert.deepEqual(featuresErrors, [], "機能一覧HTMLでスクリプトエラーが出ないこと");
@@ -6539,4 +6471,49 @@ test("機能一覧HTMLと初回インストール設定ボタンハイライト:
   await portal.reload({ waitUntil: "domcontentloaded" });
   await portal.waitForTimeout(500);
   assert.equal(await portal.locator("#unipa-settings-spotlight").count(), 0, "リロード後は再表示されないこと");
+});
+
+test("更新通知表示中は自動課題検索が同時発火せず、ホーム画面の / キーでも課題検索が誤起動しない", async (t) => {
+  const savedSettings = await storageGet("unipa.settings");
+  const savedNotice = await storageGet("ksmappyon.update.notice");
+  const savedWizard = await storageGet("unipa.update.wizard");
+  t.after(async () => {
+    await storageSet({ "unipa.settings": savedSettings || {} });
+    if (savedNotice) await storageSet({ "ksmappyon.update.notice": savedNotice });
+    else await storageRemove("ksmappyon.update.notice");
+    if (savedWizard) await storageSet({ "unipa.update.wizard": savedWizard });
+    else await storageRemove("unipa.update.wizard");
+  });
+
+  await storageRemove("unipa.update.wizard");
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      autoQuestionnaireRefreshMode: "browser-start"
+    },
+    "ksmappyon.update.notice": { version: "0.0" }
+  });
+
+  const portal = await openFakePortal();
+  t.after(async () => { await portal.close().catch(() => {}); });
+  await portal.locator("#unipa-update-notice").waitFor({ timeout: 10000 });
+  await portal.waitForTimeout(700);
+
+  const duringNotice = await portal.evaluate(() => ({
+    hasNotice: Boolean(document.getElementById("unipa-update-notice")),
+    hasWizard: Boolean(document.getElementById("unipa-update-wizard")),
+    wizardActiveFlag: sessionStorage.getItem("unipa.update.wizard.active")
+  }));
+  assert.equal(duringNotice.hasNotice, true, "更新案内モーダルが表示されること");
+  assert.equal(duringNotice.hasWizard, false, "更新案内と同時に課題検索ウィザードが自動起動しないこと");
+  assert.equal(duringNotice.wizardActiveFlag, null, "sessionStorageの巡回フラグも立っていないこと");
+
+  // 更新案内を閉じた状態で検索欄の無いホーム画面で '/' を押しても課題検索が起動しないこと
+  await portal.locator("#unipa-update-notice .unipa-update-notice__button--ghost").click();
+  await portal.locator("#unipa-update-notice").waitFor({ state: "detached", timeout: 5000 });
+  await portal.keyboard.press("/");
+  await portal.waitForTimeout(400);
+  assert.equal(await portal.locator("#unipa-update-wizard").count(), 0, "検索欄のないホーム画面で / キーを押しても課題検索が起動しないこと");
 });

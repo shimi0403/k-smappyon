@@ -20,6 +20,7 @@
   let failureHookInstalled = false;
   let renderingMaintenance = false;
   const pendingTimers = new Set();
+  const exhaustedPageKeys = new Set();
 
   function trackTimeout(fn, delay) {
     const id = window.setTimeout(() => {
@@ -729,6 +730,7 @@
 
   async function tryRestoreMaintenanceDraft(attempt = 1) {
     if (!started || isMaintenancePage() || !isRestoreTargetPage()) return;
+    if (attempt === 1 && exhaustedPageKeys.has(pageKey())) return;
     const queue = await readQueue();
     const drafts = readMaintenanceDrafts(queue);
     // 処理済み扱いでも欄に本文がなければ再試行する (再読み込みで消失した場合)
@@ -746,8 +748,11 @@
     const draft = matchMaintenanceDraft(pending, identity);
     if (!draft) {
       // Ajax遅延描画に備えて最大3回再試行する
-      if (attempt < 3) window.setTimeout(() => tryRestoreMaintenanceDraft(attempt + 1).catch(() => {}), 5000);
-      else namespace.utils.debugLog?.("outage", "復元不一致", { identity });
+      if (attempt < 3) trackTimeout(() => tryRestoreMaintenanceDraft(attempt + 1).catch(() => {}), 5000);
+      else {
+        exhaustedPageKeys.add(pageKey());
+        namespace.utils.debugLog?.("outage", "復元不一致", { identity });
+      }
       return;
     }
     const itemDrafts = pending.filter((entry) => entry.itemId === draft.itemId);
@@ -792,7 +797,7 @@
     namespace.utils.debugLog?.("outage", "貼り付けボタンを表示", { title: legacy.title });
     // 遅延描画の欄にも追従する (貼り付け済みなら何もしない)
     [5000, 10000].forEach((delay) => {
-      window.setTimeout(() => {
+      trackTimeout(() => {
         if (!started || isMarkedRestored(draftMarkKey(legacy))) return;
         renderPasteButtons(legacy);
       }, delay);
@@ -1063,6 +1068,7 @@
     pollTimer = null;
     pendingTimers.forEach((id) => clearTimeout(id));
     pendingTimers.clear();
+    exhaustedPageKeys.clear();
     hideBanner();
     document.getElementById(MAINT_PANEL_ID)?.remove();
     document.getElementById("unipa-outage-confirm")?.remove();

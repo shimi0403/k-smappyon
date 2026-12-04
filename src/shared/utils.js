@@ -72,7 +72,7 @@
   // 発火中だけhrefを外して既定動作の遷移を抑止する (紐付きハンドラは通常通り実行される)
   function safeClick(node) {
     if (!node?.click) return;
-    const anchor = node.closest?.("a[href^='javascript:']");
+    const anchor = node.closest?.("a[href^='javascript:' i]");
     if (!anchor) {
       node.click();
       return;
@@ -132,7 +132,7 @@
       const clean = match[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
       if (clean) errors.push(clean);
     }
-    const viewState = text.match(/<update id="javax\.faces\.ViewState"[^>]*><!\[CDATA\[([\s\S]*?)\]\]><\/update>/);
+    const viewState = text.match(/<update\b[^>]*\bid=["'][^"']*javax\.faces\.ViewState[^"']*["'][^>]*><!\[CDATA\[([\s\S]*?)\]\]><\/update>/);
     return { ok: errors.length === 0, errors, viewState: viewState ? viewState[1] : "" };
   }
   // ボタンクリック無反応時の予備経路。生フォーム (ViewState・トークン含む) を直接POSTする。
@@ -263,7 +263,11 @@
         }
         if (ignoreHoverFocus && mutation.type === "attributes" && mutation.attributeName === "class" && typeof mutation.oldValue === "string") {
           const prev = new Set(mutation.oldValue.split(/\s+/).filter(Boolean));
-          const next = new Set(String(mutation.target?.className || "").split(/\s+/).filter(Boolean));
+          const clsAttr = mutation.target?.getAttribute?.("class");
+          const rawNext = typeof clsAttr === "string"
+            ? clsAttr
+            : (typeof mutation.target?.className === "string" ? mutation.target.className : String(mutation.target?.className?.baseVal || ""));
+          const next = new Set(rawNext.split(/\s+/).filter(Boolean));
           for (const cls of prev) if (!next.has(cls) && !transient.has(cls)) return false;
           for (const cls of next) if (!prev.has(cls) && !transient.has(cls)) return false;
           return true;

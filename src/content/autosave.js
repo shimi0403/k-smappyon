@@ -272,10 +272,6 @@
     const text = String(target.innerText || target.textContent || target.value || "").replace(/\s+/g, "").trim();
     if (/^(?:提出|回答|登録|一時保存|保存|確認|次へ|確定|送信|完了)/.test(text)) {
       bypassBeforeUnloadUntil = Date.now() + 6000;
-      if (/^(?:提出|回答|登録|確定|送信)/.test(text)) {
-        dirty = false;
-        clearCurrentLocalDraft().catch(() => {});
-      }
     }
   }
 

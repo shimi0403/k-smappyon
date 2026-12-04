@@ -80,8 +80,16 @@
       if (!title || !type) return;
 
       const lesson = badge.closest(selectors.lessonMain);
-      const lessonName = text(lesson?.querySelector(selectors.lessonTitle)) || namespace.constants.OTHER_LESSON_NAME;
-      if (lessonName === namespace.constants.OTHER_LESSON_NAME) return;
+      let lessonName = text(lesson?.querySelector(selectors.lessonTitle));
+      if (!lesson) {
+        if (type !== "課題" || badge.classList?.contains?.("signPortalKeiji")) return;
+        const fromText = Array.from(container.querySelectorAll(selectors.textFrom))
+          .map((node) => text(node))
+          .find(Boolean) || "";
+        const m = fromText.match(/\[([^\]]+)\]/);
+        lessonName = m ? m[1].trim() : fromText.replace(/^[\[\(]|[\]\)]$/g, "").trim();
+      }
+      if (!lessonName || lessonName === namespace.constants.OTHER_LESSON_NAME) return;
 
       const id = makeId(type, title, lessonName, date);
       found.set(id, {
@@ -263,15 +271,16 @@
       const rowCourse = cols.course >= 0 ? cleanCourseLabel(text(cells[cols.course])) : "";
       const course = rowCourse || pageCourse || "";
 
-      const pendingByText = /受付中|未受験|未提出|解答中|回答中|受験中|受付前|未実施|実施前|準備中/.test(statusText);
+      const preOpenByText = /受付開始前|受付前|実施前|準備中/.test(statusText);
+      const pendingByText = /受付中|未受験|未提出|解答中|回答中|受験中/.test(statusText);
       const hasPendingMark = /○/.test(mjsText);
       const missingUnsubmitted = cols.unsubmitted >= 0 && !hasPendingMark && Boolean(conductedAt);
-      const completed = !pendingByText && (
+      const completed = !pendingByText && !preOpenByText && (
         /テスト完了|結果公開中|採点済|受験済|提出済|実施済/.test(statusText) ||
         missingUnsubmitted
       );
-      const closed = !completed && !pendingByText && /受付終了|期間外|終了|締切/.test(statusText);
-      const status = completed ? "submitted" : closed ? "closed" : "unsubmitted";
+      const closed = !completed && !pendingByText && !preOpenByText && /受付終了|期間外|終了|締切/.test(statusText);
+      const status = completed ? "submitted" : preOpenByText ? "upcoming" : closed ? "closed" : "unsubmitted";
 
       const id = makeId("test", title, course, date);
       const paginator = getPaginatorState(row);
@@ -658,7 +667,8 @@
       const rawTitle = text(subjectCell).replace(/^\d+\s*/, "");
       const match = rawTitle.match(/^(.*)（(.*)）$/);
       const rateText = text(rateCell);
-      const rateValue = Number.parseInt(rateText.replace(/[^\d]/g, ""), 10);
+      const parsedRate = Number.parseFloat(rateText.replace(/[^\d.]/g, ""));
+      const rateValue = Number.isFinite(parsedRate) ? parsedRate : Number.NaN;
       const sessionCells = Array.from(row.querySelectorAll("td.colSizeFixed"));
       // 休講セルは日付を持っても実施回数に数えない。
       let cancelledSessions = 0;

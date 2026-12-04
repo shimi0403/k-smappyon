@@ -46,7 +46,7 @@
       officialThemeStatusTimer = setTimeout(() => {
         if (elStatus.isConnected) {
           const access = getOfficialProAccess();
-          elStatus.textContent = (!access.customTheme || !access.customBg)
+          elStatus.textContent = access.licensingEnabled && (!access.customTheme || !access.customBg)
             ? "Pro 限定機能はプレビューのみ反映されます"
             : "変更は自動保存されます";
           elStatus.dataset.tone = "muted";
@@ -70,10 +70,13 @@
 
   async function persistOfficialThemePatch(patch, { statusText = "保存しました", immediate = true } = {}) {
     const run = async () => {
+      const previewTargets = detectProPreviewTargetsForPatch(patch);
+      if (previewTargets.length && (patch.customThemeEnabled === true || patch.customBgEnabled === true || currentSettings?.customThemeEnabled === true || currentSettings?.customBgEnabled === true)) {
+        namespace.proPreview?.start?.(previewTargets);
+      }
       const next = await namespace.storage.setSettings(patch);
       currentSettings = next;
       namespace.storage?.sendMessage?.({ type: "UNIPA_SETTINGS_CHANGED" }).catch?.(() => {});
-      const previewTargets = detectProPreviewTargetsForPatch(patch);
       if (previewTargets.length && (next.customThemeEnabled === true || next.customBgEnabled === true)) {
         namespace.proPreview?.start?.(previewTargets);
       }
@@ -545,7 +548,7 @@
     const access = getOfficialProAccess();
     const previewBtn = root.querySelector("[data-official-action='pro-preview']");
     if (previewBtn) {
-      previewBtn.hidden = access.customTheme && access.customBg;
+      previewBtn.hidden = !access.licensingEnabled || (access.customTheme && access.customBg);
     }
     syncOfficialThemeBgPreview();
   }

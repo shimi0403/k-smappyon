@@ -82,7 +82,11 @@
   }
 
   function closeOverlayOnEscape(event) {
-    if (event.key === "Escape") closeOverlay();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      closeOverlay();
+    }
   }
 
   // 設定ボタンを押したときの既定表示 (全画面設定)
@@ -159,7 +163,10 @@
       const title = document.createElement("strong");
       title.textContent = "k-smappyon の設定はここから開けます";
       const desc = document.createElement("p");
-      desc.textContent = "テーマ・ダッシュボード・各機能の設定や Pro 認証は右上の「pyon」ボタン（またはツールバーアイコン）から開けます。";
+      const licensingOn = Boolean(namespace.license?.isLicensingEnabled?.());
+      desc.textContent = licensingOn
+        ? "テーマ・ダッシュボード・各機能の設定や Pro 認証は右上の「pyon」ボタン（またはツールバーアイコン）から開けます。"
+        : "テーマ・ダッシュボード・各機能の設定は右上の「pyon」ボタン（またはツールバーアイコン）からいつでも開けます。";
       const actions = document.createElement("div");
       actions.className = "unipa-settings-spotlight__actions";
       const openBtn = document.createElement("button");

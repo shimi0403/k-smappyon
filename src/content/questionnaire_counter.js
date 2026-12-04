@@ -125,7 +125,10 @@
     counter.setAttribute("role", "status");
     counter.setAttribute("aria-live", "polite");
     const anchor = counterAnchor(field);
-    anchor.insertAdjacentElement("afterend", counter);
+    const insertTarget = field === field.ownerDocument?.body && field.ownerDocument?.defaultView?.frameElement
+      ? field.ownerDocument.defaultView.frameElement
+      : anchor;
+    insertTarget.insertAdjacentElement("afterend", counter);
     const refresh = () => updateCounter(field, counter);
     field.addEventListener("input", refresh);
     field.addEventListener("change", refresh);
@@ -134,6 +137,8 @@
       cleanup: () => {
         field.removeEventListener("input", refresh);
         field.removeEventListener("change", refresh);
+        counter.remove();
+        delete field.dataset.unipaCounterAttached;
       }
     });
     refresh();

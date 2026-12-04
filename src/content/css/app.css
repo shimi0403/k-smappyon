@@ -3478,3 +3478,7 @@ html.unipa-ext-active .unipa-install-spotlight-target {
   z-index: 2147483205 !important;
   outline: 2px solid var(--unipa-primary) !important;
 }
+
+html.unipa-ext-active [data-unipa-extension] [hidden] {
+  display: none !important;
+}

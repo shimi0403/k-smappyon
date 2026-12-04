@@ -9,6 +9,7 @@
     "test:e2e": "node --test --test-isolation=none tests/e2e/smoke.test.mjs",
     "test:all": "npm run check && npm test && npm run test:e2e",
     "pack": "node scripts/package.mjs",
+    "pack:pro": "node scripts/package.mjs --pro",
     "cws:screenshots": "node scripts/capture-store-screenshots.mjs",
     "fallback": "node scripts/fallback.mjs",
     "e2e:login": "node tests/e2e/login-once.mjs",
