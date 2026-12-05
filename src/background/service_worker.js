@@ -431,7 +431,7 @@ async function syncActionAppearance(settings) {
   await chrome.action.setTitle({ title: enabled ? "k-smappyon（ON）" : "k-smappyon（OFF）" }).catch(() => null);
 }
 
-const KEEPALIVE_INTERVAL_MINUTES = 5;
+const KEEPALIVE_INTERVAL_MINUTES = 4;
 
 async function syncAlarms(settings) {
   if (settings?.extensionEnabled === false) {
@@ -445,16 +445,31 @@ async function syncAlarms(settings) {
   }
 }
 
+function selectKeepaliveTab(tabs) {
+  const candidates = (Array.isArray(tabs) ? tabs : []).filter((candidate) => (
+    candidate
+    && candidate.id != null
+    && isAllowedUrl(candidate.url)
+    && !isLoginUrl(candidate.url)
+    && (!candidate.status || candidate.status === "complete")
+    && !candidate.discarded
+  ));
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => (
+    (Number(Boolean(b.active)) - Number(Boolean(a.active)))
+    || (Number(b.lastAccessed || 0) - Number(a.lastAccessed || 0))
+    || (Number(b.id || 0) - Number(a.id || 0))
+  ));
+  return candidates[0];
+}
+
 async function runKeepalive() {
   const settings = await getSettings();
   if (settings.extensionEnabled === false) return { ok: true };
 
-  const openUnipaTabs = (await chrome.tabs.query({ url: "*://ksmapy.kokugakuin.ac.jp/*" }))
-    .filter((candidate) => candidate.id != null && isAllowedUrl(candidate.url) && !isLoginUrl(candidate.url));
-  if (openUnipaTabs.length !== 1) return { ok: true };
-
-  const tab = openUnipaTabs[0];
-  if (tab.status && tab.status !== "complete") return { ok: true };
+  const allUnipaTabs = await chrome.tabs.query({ url: "*://ksmapy.kokugakuin.ac.jp/*" }).catch(() => []);
+  const tab = selectKeepaliveTab(allUnipaTabs);
+  if (!tab) return { ok: true };
 
   // 自動更新・資料DLの実行中は並行通信を避ける (ViewState競合による操作無効防止)
   try {
@@ -577,6 +592,7 @@ namespace.serviceWorkerHelpers = {
   isKnownLoggedInUrl,
   isLoginUrl,
   closeStaleLoginTabs,
+  selectKeepaliveTab,
   decideAutomaticUpdateGuide,
   handlePageSeen,
   handleLicenseStatus,

@@ -7,23 +7,21 @@
   const SESSION_RESPONSE_EVENT = "unipa-ui-helper:session-response";
   const SESSION_REQUEST_ATTRIBUTE = "data-unipa-session-request";
   const SESSION_RESPONSE_ATTRIBUTE = "data-unipa-session-response";
-  const ACTIVITY_GRACE_MS = 90 * 1000;
+  const ACTIVITY_GRACE_MS = 3 * 1000;
   const DUPLICATE_GUARD_MS = 60 * 1000;
+  const RETRY_DELAY_MS = 15 * 1000;
+  const STALE_RESUME_MS = 4 * 60 * 1000;
 
   let listenersInstalled = false;
   let active = false;
   let inFlight = false;
   let lastAttemptAt = 0;
+  let lastServerTouchAt = Date.now();
   let lastActivityAt = Date.now();
-  const dirtyEditables = new WeakSet();
-  const markActivity = (event) => {
+  let retryTimer = null;
+
+  const markActivity = () => {
     lastActivityAt = Date.now();
-    if (event?.type === "input") {
-      const target = event.target?.closest?.("[contenteditable='true']");
-      if (target && !target.closest?.("[data-unipa-extension], #unipa-learning-dashboard")) {
-        dirtyEditables.add(target);
-      }
-    }
   };
 
   function currentRoute() {
@@ -49,39 +47,39 @@
     return /別の画面で操作|他の画面で操作|別画面で操作/.test(scopeText);
   }
 
-  function hasVisibleDialog() {
-    return Array.from(document.querySelectorAll(".ui-dialog, [role='dialog'], .ui-blockui, .ui-widget-overlay")).some((dialog) => {
+  function isExtensionNode(node) {
+    return Boolean(node?.closest?.("[data-unipa-extension], #unipa-learning-dashboard"));
+  }
+
+  function hasBlockingOfficialDialog() {
+    return Array.from(document.querySelectorAll(".ui-blockui, .ui-confirm-dialog")).some((dialog) => {
+      if (isExtensionNode(dialog)) return false;
       if (namespace.utils?.isElementHidden) return !namespace.utils.isElementHidden(dialog);
       const style = getComputedStyle(dialog);
-      return !dialog.hidden && dialog.getAttribute("aria-hidden") !== "true" && style.display !== "none" && style.visibility !== "hidden";
+      return !dialog.hidden
+        && dialog.getAttribute("aria-hidden") !== "true"
+        && !dialog.classList.contains("ui-helper-hidden")
+        && style.display !== "none"
+        && style.visibility !== "hidden";
     });
   }
 
-  function isExtensionField(element) {
-    return Boolean(element?.closest?.("[data-unipa-extension], #unipa-learning-dashboard"));
-  }
-
-  function isEditable(element) {
-    if (!element || isExtensionField(element)) return false;
-    return Boolean(element?.matches?.("textarea, input:not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']), [contenteditable='true'], .fr-element[contenteditable='true'], .CodeMirror"));
-  }
-
-  function hasUnsavedInput() {
-    if (isEditable(document.activeElement)) return true;
-    return Array.from(document.querySelectorAll("textarea, input[type='text'], input[type='search'], input[type='email'], input[type='number'], input[type='password']"))
-      .some((field) => !isExtensionField(field) && !field.disabled && String(field.value || "") !== String(field.defaultValue || "")) ||
-      Array.from(document.querySelectorAll("input[type='file']")).some((field) => !isExtensionField(field) && field.files?.length) ||
-      Array.from(document.querySelectorAll("[contenteditable='true']")).some((field) => !isExtensionField(field) && dirtyEditables.has(field) && Boolean(String(field.textContent || "").trim()));
-  }
-
-  const WINDOW_ACTIVITY_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart", "focusin"];
+  const WINDOW_ACTIVITY_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart"];
   const DOC_ACTIVITY_EVENTS = ["input", "change"];
+
+  function onVisibilityChange() {
+    if (!active || document.visibilityState !== "visible") return;
+    if (Date.now() - lastServerTouchAt >= STALE_RESUME_MS) {
+      ping({ allowRetry: true }).catch(() => {});
+    }
+  }
 
   function installActivityTracking() {
     if (listenersInstalled) return;
     listenersInstalled = true;
-    WINDOW_ACTIVITY_EVENTS.forEach((type) => window.addEventListener(type, markActivity, { capture: true, passive: type !== "keydown" }));
+    WINDOW_ACTIVITY_EVENTS.forEach((type) => window.addEventListener(type, markActivity, { capture: true, passive: true }));
     DOC_ACTIVITY_EVENTS.forEach((type) => document.addEventListener(type, markActivity, true));
+    document.addEventListener("visibilitychange", onVisibilityChange);
   }
 
   function removeActivityTracking() {
@@ -89,6 +87,22 @@
     listenersInstalled = false;
     WINDOW_ACTIVITY_EVENTS.forEach((type) => window.removeEventListener(type, markActivity, { capture: true }));
     DOC_ACTIVITY_EVENTS.forEach((type) => document.removeEventListener(type, markActivity, true));
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+  }
+
+  function clearRetryTimer() {
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  }
+
+  function scheduleRetry() {
+    if (!active || retryTimer) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (active) ping({ allowRetry: false }).catch(() => {});
+    }, RETRY_DELAY_MS);
   }
 
   function requestOfficialPoll() {
@@ -120,21 +134,34 @@
     });
   }
 
-  async function ping({ force = false } = {}) {
+  async function ping({ force = false, allowRetry = true } = {}) {
     if (isLoginLike() || !location.hostname.endsWith("kokugakuin.ac.jp") || containsConflictError()) {
       return { ok: false };
     }
     if (namespace.utils.isJstMaintenanceWindow()) return { ok: true };
     if (inFlight) return { ok: true };
-    if (!force && lastAttemptAt && Date.now() - lastAttemptAt < DUPLICATE_GUARD_MS) return { ok: true };
-    if (hasVisibleDialog() || hasUnsavedInput()) return { ok: true };
-    if (!force && Date.now() - lastActivityAt < ACTIVITY_GRACE_MS) return { ok: true };
+    if (!force && Date.now() - lastServerTouchAt < DUPLICATE_GUARD_MS) {
+      return { ok: true, skipped: "fresh" };
+    }
+    if (hasBlockingOfficialDialog() || (!force && Date.now() - lastActivityAt < ACTIVITY_GRACE_MS)) {
+      if (allowRetry) scheduleRetry();
+      return { ok: true, deferred: true };
+    }
 
+    clearRetryTimer();
     inFlight = true;
     lastAttemptAt = Date.now();
     try {
       const result = await requestOfficialPoll();
-      return { ok: Boolean(result?.ok) };
+      if (result?.state === "維持") {
+        lastServerTouchAt = Date.now();
+        return { ok: true, state: "維持" };
+      }
+      if (result?.state === "待機" && allowRetry) {
+        scheduleRetry();
+        return { ok: true, deferred: true, state: "待機" };
+      }
+      return { ok: Boolean(result?.ok), state: result?.state || "" };
     } catch (_error) {
       return { ok: false };
     } finally {
@@ -144,11 +171,13 @@
 
   function start() {
     active = true;
+    lastServerTouchAt = Date.now();
     installActivityTracking();
   }
 
   function stop() {
     active = false;
+    clearRetryTimer();
     removeActivityTracking();
   }
 
@@ -164,6 +193,6 @@
     return true;
   });
 
-  namespace.sessionKeeper = { start, stop };
+  namespace.sessionKeeper = { start, stop, ping };
   globalThis.UnipaExt = namespace;
 })();

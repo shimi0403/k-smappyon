@@ -246,11 +246,17 @@
     const hasNav = hasLoggedInNavShell(doc);
     const errFormEl = doc.getElementById?.("errForm") || null;
     const errFormText = readVisibleText(errFormEl);
+    const extraErrText = Array.from(doc.querySelectorAll?.("form[id*='err' i], .errMessage, .ui-messages-error, #messageDialogArea") || [])
+      .filter((node) => node !== errFormEl && !node.closest?.("[data-unipa-extension]"))
+      .map(readVisibleText)
+      .filter(Boolean)
+      .join(" ");
+    const errContainerText = [errFormText, extraErrText].filter(Boolean).join(" ").trim();
     const isErrorTitle = /error\s*page|エラーページ|エラー|システムエラー|セッションエラー/i.test(titleText);
     const isErrorShell = isErrorTitle || !hasNav;
-    // ログイン済みナビ/フォームシェルが存在し、かつ可視の #errForm も無い通常画面は対象外
-    if (hasNav && !errFormText) return false;
-    const targetText = errFormText || (isErrorShell ? bodyText : "");
+    // ログイン済みナビ/フォームシェルが存在し、かつ可視のエラーコンテナも無い通常画面は対象外
+    if (hasNav && !errContainerText) return false;
+    const targetText = errContainerText || (isErrorShell ? bodyText : "");
     if (!targetText) return false;
 
     // 複数タブ競合エラーは元タブのセッションを壊さないため自動復帰対象外とする
@@ -359,22 +365,10 @@
       return;
     }
 
-    if (!sessionReturnUserTouched && !sessionReturnTouchBound) {
-      sessionReturnTouchBound = true;
-      const markTouched = () => { sessionReturnUserTouched = true; };
-      document.addEventListener("pointerdown", markTouched, { capture: true, once: true });
-      document.addEventListener("keydown", markTouched, { capture: true, once: true });
-    }
-
     namespace.utils?.debugLog?.("login", "セッション切れ自動復帰予約", { targetUrl });
     showSessionTimeoutBanner(targetUrl, { suppressed: false });
     clearTimeout(sessionReturnTimer);
     sessionReturnTimer = setTimeout(() => {
-      if (sessionReturnUserTouched) {
-        document.getElementById(SESSION_TIMEOUT_BANNER_ID)?.remove();
-        namespace.utils?.debugLog?.("login", "セッション切れ自動復帰中止", { reason: "待機中のユーザー操作" });
-        return;
-      }
       writeSessionReturnState();
       try {
         location.replace(targetUrl);

@@ -6373,11 +6373,12 @@ test("提出済み課題検索: 公式提出済みタブ・ダッシュボード
   const portal = await openFakePortal();
   t.after(async () => { await portal.close().catch(() => {}); });
   await portal.evaluate(() => {
-    const main = document.querySelector("#portalSchedule2") || document.body;
+    const main = document.querySelector("#portalSchedule2");
     const support = document.createElement("div");
     support.id = "portalSupport";
     support.innerHTML = `<div class="ui-tabs"><ul class="ui-tabs-nav"><li class="ui-state-active"><a href="#tab-imp">重要</a></li></ul><div class="ui-tabs-panels"><div id="tab-imp" class="ui-tabs-panel"><ul class="ui-datalist-data"></ul></div></div></div>`;
-    main.parentElement.insertBefore(support, main);
+    if (main?.parentElement) main.parentElement.insertBefore(support, main);
+    else document.body.insertBefore(support, document.body.firstChild);
   });
   await portal.locator("#unipa-ext-tab-submitted-li a").waitFor({ timeout: 10000 });
   await portal.locator("#unipa-ext-tab-submitted-li a").click();

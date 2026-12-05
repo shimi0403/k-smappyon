@@ -365,3 +365,133 @@ test("レビュー修正回帰: date_utils・theme_utils・utils・service_worke
   const matchReserve = swSrc.match(/const WINDOWS_RESERVED_NAME = (\/.*\/[gimsuy]*);/);
   assert.ok(matchReserve && new RegExp(matchReserve[1].slice(1, -2), "i").test("CON.pdf"), "CON.pdf を予約名として検出できること");
 });
+
+test("自動ログアウト対策: selectKeepaliveTab・session_keeper継続・拡張エラーコンテナでのタイムアウト検知", async () => {
+  // 1) service_worker.selectKeepaliveTab: 複数タブ存在時でも安全な最新ログイン済みタブを1件選ぶ
+  const swSb = {
+    importScripts: () => {},
+    self: null,
+    chrome: {
+      runtime: { onInstalled: { addListener() {} }, onStartup: { addListener() {} }, onMessage: { addListener() {} }, getManifest: () => ({ version: "2.5" }) },
+      alarms: { onAlarm: { addListener() {} }, get: async () => null, clear: async () => {}, create: async () => {} },
+      downloads: { onDeterminingFilename: { addListener() {} } }
+    }
+  };
+  swSb.self = swSb;
+  const swContext = loadInSandbox([
+    "src/shared/constants.js",
+    "src/shared/storage.js",
+    "src/shared/utils.js",
+    "src/shared/license.js"
+  ], swSb);
+  swContext.self = swContext;
+  swContext.importScripts = () => {};
+  vm.runInContext(readSrc("src/background/service_worker.js"), swContext);
+  const { selectKeepaliveTab } = swContext.UnipaExt.serviceWorkerHelpers;
+  const picked = selectKeepaliveTab([
+    { id: 1, url: "https://ksmapy.kokugakuin.ac.jp/uprx/up/pk/pky001/Pky00101.xhtml", active: true, lastAccessed: 9999, status: "complete" },
+    { id: 2, url: "https://ksmapy.kokugakuin.ac.jp/uprx/up/pk/pky001/Pky00102.xhtml", active: false, lastAccessed: 2000, status: "complete", discarded: true },
+    { id: 3, url: "https://ksmapy.kokugakuin.ac.jp/uprx/up/pk/pky001/Pky00102.xhtml", active: false, lastAccessed: 3000, status: "complete" },
+    { id: 4, url: "https://ksmapy.kokugakuin.ac.jp/uprx/up/jg/jga007/Jga00703.xhtml", active: false, lastAccessed: 5000, status: "complete" }
+  ]);
+  assert.equal(picked?.id, 4, "複数タブでもログイン除外・discarded除外の上で最新タブを選ぶこと");
+  const pickedActive = selectKeepaliveTab([
+    { id: 3, url: "https://ksmapy.kokugakuin.ac.jp/uprx/up/pk/pky001/Pky00102.xhtml", active: true, lastAccessed: 1000, status: "complete" },
+    { id: 4, url: "https://ksmapy.kokugakuin.ac.jp/uprx/up/jg/jga007/Jga00703.xhtml", active: false, lastAccessed: 5000, status: "complete" }
+  ]);
+  assert.equal(pickedActive?.id, 3, "activeなタブがあれば最優先すること");
+
+  // 2) login_session_helper.detectSessionTimeoutErrorPage: #headerFormが残っていても可視の.errMessageに出たら検知する
+  const helperSb = loadInSandbox(["src/shared/constants.js", "src/shared/utils.js", "src/content/login_session_helper.js"], {
+    location: { origin: "https://ksmapy.kokugakuin.ac.jp", pathname: "/uprx/up/jg/jga007/Jga00703.xhtml", search: "" },
+    document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    MutationObserver: class { observe() {} disconnect() {} }
+  });
+  const errNode = {
+    innerText: "長時間操作が行われなかったため、自動的にログアウトされました。この画面を閉じてください。",
+    closest: () => null
+  };
+  const docWithHeaderAndErr = {
+    readyState: "complete",
+    title: "K-SMAPYII",
+    body: { innerText: "" },
+    getElementById: (id) => (id === "headerForm" ? {} : null),
+    querySelector: () => null,
+    querySelectorAll: (sel) => (String(sel).includes("errMessage") ? [errNode] : [])
+  };
+  assert.equal(
+    helperSb.UnipaExt.loginSessionHelper.detectSessionTimeoutErrorPage(docWithHeaderAndErr, helperSb.location),
+    true,
+    "ヘッダーが残る場合でも可視エラーコンテナ内の自動ログアウト文言を検知すること"
+  );
+
+  // 3) session_keeper: 3秒以内の操作直後はdeferred、3秒超過後はテキスト入力中でもkeepaliveリクエストを発火し「維持」で完了すること
+  const docListeners = new Map();
+  const rootAttrs = new Map();
+  const rootNode = {
+    dataset: { unipaPage: "portal" },
+    setAttribute: (k, v) => rootAttrs.set(k, v),
+    getAttribute: (k) => rootAttrs.get(k) || null
+  };
+  let fakeNow = 1_700_000_000_000;
+  class FakeDate extends Date {
+    constructor(...args) {
+      super(...(args.length ? args : [fakeNow]));
+    }
+    static now() {
+      return fakeNow;
+    }
+  }
+  const winListeners = new Map();
+  const textField = {
+    value: "下書き入力中の長文テキスト",
+    defaultValue: "",
+    disabled: false,
+    closest: () => null,
+    matches: () => true
+  };
+  const keeperSb = loadInSandbox(["src/shared/constants.js", "src/shared/utils.js"], {
+    Date: FakeDate,
+    location: { hostname: "ksmapy.kokugakuin.ac.jp", href: "https://ksmapy.kokugakuin.ac.jp/uprx/up/pk/pky001/Pky00102.xhtml", pathname: "/uprx/up/pk/pky001/Pky00102.xhtml" },
+    chrome: { runtime: { onMessage: { addListener() {} } } },
+    Event: class MockEvent { constructor(type) { this.type = type; } },
+    window: { addEventListener: (t, fn) => winListeners.set(t, fn), removeEventListener: (t) => winListeners.delete(t) },
+    document: {
+      documentElement: rootNode,
+      activeElement: textField,
+      title: "K-SMAPYII",
+      visibilityState: "visible",
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: (sel) => (String(sel).includes("textarea") ? [textField] : []),
+      addEventListener: (t, fn) => docListeners.set(t, fn),
+      removeEventListener: (t) => docListeners.delete(t),
+      dispatchEvent: (ev) => {
+        if (ev.type === "unipa-ui-helper:session-request") {
+          const req = JSON.parse(rootAttrs.get("data-unipa-session-request") || "{}");
+          rootAttrs.set("data-unipa-session-response", JSON.stringify({ id: req.id, ok: true, state: "維持" }));
+          docListeners.get("unipa-ui-helper:session-response")?.();
+        }
+      }
+    }
+  });
+  keeperSb.window = keeperSb;
+  keeperSb.window.addEventListener = (t, fn) => winListeners.set(t, fn);
+  keeperSb.window.removeEventListener = (t) => winListeners.delete(t);
+  vm.runInContext(readSrc("src/content/session_keeper.js"), keeperSb);
+  keeperSb.UnipaExt.sessionKeeper.start();
+  const freshRes = await keeperSb.UnipaExt.sessionKeeper.ping({ allowRetry: false });
+  assert.equal(freshRes.skipped, "fresh", "開始直後60秒以内は二重通信しないこと");
+
+  fakeNow += 120_000;
+  winListeners.get("pointerdown")?.();
+  const defRes = await keeperSb.UnipaExt.sessionKeeper.ping({ allowRetry: false });
+  assert.equal(defRes.deferred, true, "直近3秒以内の操作直後は瞬間競合回避で一旦延期すること");
+
+  fakeNow += 5_000;
+  const keepRes = await keeperSb.UnipaExt.sessionKeeper.ping({ allowRetry: false });
+  assert.equal(keepRes.ok, true);
+  assert.equal(keepRes.state, "維持", "3秒超過後はテキスト入力中でもサーバー維持を実行すること");
+  keeperSb.UnipaExt.sessionKeeper.stop();
+});

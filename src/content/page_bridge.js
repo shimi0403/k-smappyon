@@ -242,6 +242,17 @@
     }
   }
 
+  function isVisibleOverlayElement(node) {
+    if (!node || node.hidden || node.getAttribute?.("aria-hidden") === "true") return false;
+    if (node.classList?.contains?.("ui-helper-hidden") || node.classList?.contains?.("ui-hidden-container")) return false;
+    try {
+      const cs = getComputedStyle(node);
+      return cs.display !== "none" && cs.visibility !== "hidden";
+    } catch (_error) {
+      return true;
+    }
+  }
+
   function handleSessionRequest() {
     const root = document.documentElement;
     if (!root) return;
@@ -260,13 +271,11 @@
       respond(SESSION_RESPONSE_ATTRIBUTE, SESSION_RESPONSE_EVENT, { id: request.id, ok: true, state: "待機", method: "公式通知確認", detail: "画面の通信処理中だったため延期しました。" });
       return;
     }
-    const blockingOverlay = Array.from(document.querySelectorAll(".ui-blockui")).some((node) => {
-      if (node.classList.contains("ui-helper-hidden")) return false;
-      const cs = getComputedStyle(node);
-      return cs.display !== "none" && cs.visibility !== "hidden";
-    });
+    const blockingOverlay = Array.from(document.querySelectorAll(".ui-blockui")).some(isVisibleOverlayElement);
+    const errForm = document.getElementById("errForm");
+    const hasVisibleErrForm = Boolean(errForm && isVisibleOverlayElement(errForm));
     const hasHeaderViewState = Boolean(document.querySelector("#headerForm input[name='javax.faces.ViewState']"));
-    if (blockingOverlay || !hasHeaderViewState || document.getElementById("errForm") || /error\s*page/i.test(document.title || "")) {
+    if (blockingOverlay || !hasHeaderViewState || hasVisibleErrForm || /error\s*page/i.test(document.title || "")) {
       respond(SESSION_RESPONSE_ATTRIBUTE, SESSION_RESPONSE_EVENT, { id: request.id, ok: true, state: "待機", method: "公式通知確認", detail: "画面状態が安全でないため延期しました。" });
       return;
     }
@@ -277,10 +286,13 @@
       return;
     }
 
+    const prevLoadingFlag = globalThis.showAjaxLoadingFlg;
     try {
+      globalThis.showAjaxLoadingFlg = false;
       officialPoll();
       respond(SESSION_RESPONSE_ATTRIBUTE, SESSION_RESPONSE_EVENT, { id: request.id, ok: true, state: "維持", method: "公式通知確認", detail: "K-SMAPYⅡが元から備える通知確認通信を使用しました。" });
     } catch (error) {
+      globalThis.showAjaxLoadingFlg = prevLoadingFlag;
       respond(SESSION_RESPONSE_ATTRIBUTE, SESSION_RESPONSE_EVENT, { id: request.id, ok: false, state: "失敗", method: "公式通知確認", detail: error?.message || String(error) });
     }
   }
