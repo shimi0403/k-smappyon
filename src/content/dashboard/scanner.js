@@ -868,6 +868,11 @@
         ? namespace.utils.normalizeKey(v)
         : String(v || "").normalize("NFKC").replace(/[\s\u3000]+/g, "").toLowerCase()
     );
+    const extractRowTitle = (row) => (
+      text(row.querySelector?.(dom.textTitle || ".textTitle"))
+      || Array.from(row.querySelectorAll?.("a") || []).map((node) => text(node)).find(Boolean)
+      || ""
+    );
     const pushItem = (entry) => {
       if (!entry?.title) return;
       const dedupeKey = `${normTitleKey(entry.title)}|${normalizeCourseMatchKey(entry.lessonName || entry.from)}|${entry.date || ""}`;
@@ -876,12 +881,21 @@
       collected.push(entry);
     };
 
-    const lessonRowSel = `${dom.portalLessonList || "#portalLessonList"} ${dom.lessonKeijiItem || ".lessonKeijiArea p"}, ${dom.portalSchedule2 || "#portalSchedule2"} ${dom.lessonKeijiItem || ".lessonKeijiArea p"}`;
+    const rowPartSel = dom.lessonKeijiScanItem || dom.lessonKeijiItem || ".lessonKeijiArea p, .lessonKeijiArea li";
+    const lessonRowSel = rowPartSel
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .flatMap((part) => [
+        `${dom.portalLessonList || "#portalLessonList"} ${part}`,
+        `${dom.portalSchedule2 || "#portalSchedule2"} ${part}`
+      ])
+      .join(", ");
     doc.querySelectorAll?.(lessonRowSel)?.forEach((row) => {
       if (row.closest?.("[data-unipa-extension], [data-unipa-ext-panel]")) return;
       const signEl = row.querySelector?.(dom.signPortal || ".signPortal");
       const signText = text(signEl);
-      const title = text(row.querySelector?.(dom.textTitle || ".textTitle")) || text(row.querySelector?.("a"));
+      const title = extractRowTitle(row);
       if (!title) return;
       if (signEl) {
         if (!isBulletinKind(signText, signEl)) return;
@@ -904,6 +918,7 @@
         title,
         date,
         lessonName,
+        ...(rawCardTitle && rawCardTitle !== lessonName ? { rawLessonName: rawCardTitle } : {}),
         from: rawFrom || lessonName,
         source: "portal-lesson",
         fromFullList: Boolean(row.closest?.(dom.portalLessonList || "#portalLessonList")),
@@ -920,7 +935,7 @@
       if (!signEl) return;
       const signText = text(signEl);
       if (!isBulletinKind(signText, signEl)) return;
-      const title = text(row.querySelector?.(dom.textTitle || ".textTitle")) || text(row.querySelector?.("a"));
+      const title = extractRowTitle(row);
       if (!title) return;
       const rawFrom = extractRowFromField(row, dom);
       const matchedCourse = matchEnrolledCourse({ title, from: rawFrom, courses });

@@ -723,7 +723,10 @@
     const storedTests = normalizeStoredList(result[keys.testEntries]);
     const domSelectors = namespace.selectors?.DOM || {};
     const extractRowSummary = (row, fallbackLessonName = "", source = "") => {
-      const title = String(row.querySelector?.(domSelectors.textTitle || ".textTitle")?.textContent || row.querySelector?.("a")?.textContent || "").replace(/[\s\u3000]+/g, " ").trim();
+      const cleanText = (node) => String(node?.textContent || "").replace(/[\s\u3000]+/g, " ").trim();
+      const title = cleanText(row.querySelector?.(domSelectors.textTitle || ".textTitle"))
+        || Array.from(row.querySelectorAll?.("a") || []).map(cleanText).find(Boolean)
+        || "";
       if (!title) return null;
       const signEl = row.querySelector?.(domSelectors.signPortal || ".signPortal");
       const signText = String(signEl?.textContent || "").replace(/[\s\u3000]+/g, "");
@@ -740,9 +743,21 @@
         .replace(/^\[|\]$/g, "")
         .trim();
       const cleanedFrom = /^(?:アンケート|掲示|重要|期限あり)$/.test(rawFrom) ? "" : rawFrom;
-      const lessonName = cleanedFrom || fallbackLessonName;
-      const date = String(row.querySelector?.(domSelectors.textDate || ".textDate")?.textContent || "").replace(/[\s\u3000]+/g, " ").trim();
-      return { type, title, from: lessonName, lessonName, date, source };
+      const cleanedFallback = fallbackLessonName
+        ? (namespace.scanner?.cleanCourseLabel?.(fallbackLessonName) || fallbackLessonName)
+        : "";
+      const lessonName = cleanedFallback || cleanedFrom;
+      const from = cleanedFrom || cleanedFallback;
+      const date = cleanText(row.querySelector?.(domSelectors.textDate || ".textDate"));
+      return {
+        type,
+        title,
+        from,
+        lessonName,
+        ...(fallbackLessonName && fallbackLessonName !== lessonName ? { rawLessonName: fallbackLessonName } : {}),
+        date,
+        source
+      };
     };
     const portalListRoot = document.querySelector?.("#portalSupport");
     const portalRows = [];
@@ -761,7 +776,7 @@
       })
     );
     const lessonKeijiRows = [];
-    const lessonKeijiSel = domSelectors.lessonKeijiItem || ".lessonKeijiArea p";
+    const lessonKeijiSel = domSelectors.lessonKeijiScanItem || domSelectors.lessonKeijiItem || ".lessonKeijiArea p, .lessonKeijiArea li";
     document.querySelectorAll?.(lessonKeijiSel).forEach((row) => {
       if (row.closest?.("[data-unipa-extension], [data-unipa-ext-panel]")) return;
       const card = row.closest?.(domSelectors.lessonArea || ".lessonArea");
@@ -771,9 +786,7 @@
     });
     const lessonAreaSel = domSelectors.lessonArea || ".lessonArea";
     const lessonKeijiAreaSel = domSelectors.lessonKeijiArea || ".lessonKeijiArea";
-    const lessonTitleSel = domSelectors.lessonTitle || ".lessonTitle";
     const portalLessonListSel = domSelectors.portalLessonList || "#portalLessonList";
-    const portalSchedule2Sel = domSelectors.portalSchedule2 || "#portalSchedule2";
     const portalLessonAreas = document.querySelectorAll?.(`${portalLessonListSel} ${lessonAreaSel}`) || [];
     const lessonKeijiScanned = portalLessonAreas.length > 0 && Boolean(document.querySelector?.(`${portalLessonListSel} ${lessonKeijiAreaSel}`));
     const storedEnrolled = normalizeStoredList(result[enrolledCoursesKey]?.courses || result[enrolledCoursesKey]);
@@ -794,24 +807,12 @@
     const mergedEnrolledCourses = mergeEnrolledCourses(storedEnrolled, domEnrolled.concat(attendanceEnrolled), extraCourseNames);
     const rawBulletins = normalizeStoredList(result[lessonBulletinsKey]);
     const scannedBulletins = namespace.scanner?.scanPortalLessonBulletins?.(document, mergedEnrolledCourses) || [];
-    const activeDayCourseKeys = Array.from(document.querySelectorAll?.(`${portalSchedule2Sel} ${lessonAreaSel}`) || [])
-      .filter((card) => Boolean(card.querySelector?.(lessonKeijiSel)))
-      .map((card) => {
-        const rawTitle = card.querySelector?.(lessonTitleSel)?.textContent || "";
-        const cleaned = namespace.scanner?.cleanCourseLabel?.(rawTitle) || String(rawTitle).trim();
-        return namespace.scanner?.normalizeCourseMatchKey?.(cleaned) || "";
-      })
-      .filter(Boolean);
-    const portalSupportScanned = Boolean(
-      portalListRoot &&
-      !portalHasMore &&
-      (portalRows.length > 0 || portalListRoot.querySelector?.(".ui-datalist-empty-message, ul.ui-datalist-data"))
-    );
+    // 一度取得した履修授業の掲示は既読や表示切替後に公式一覧から消えても30日間保持し、自動削除しない。
     const mergedBulletins = namespace.dataProcessor?.mergeLessonBulletins
       ? namespace.dataProcessor.mergeLessonBulletins(rawBulletins, scannedBulletins, {
-          fullLessonListScanned: lessonKeijiScanned,
-          portalSupportScanned,
-          activeDayCourseKeys
+          fullLessonListScanned: false,
+          portalSupportScanned: false,
+          activeDayCourseKeys: []
         })
       : scannedBulletins;
 
@@ -1148,12 +1149,26 @@
     observeDocument();
   }
 
+  function bindPortalTabRescan() {
+    const navSel = namespace.selectors?.DOM?.portalContTabLink || "#portalCont > .ui-tabs > .ui-tabs-nav a, #portalCont .ui-tabs-nav a";
+    const contRoot = document.querySelector?.(namespace.selectors?.DOM?.portalContTabs || "#portalCont > .ui-tabs, #portalCont");
+    if (!contRoot || contRoot.dataset?.unipaTabRescanBound === "1") return;
+    if (contRoot.dataset) contRoot.dataset.unipaTabRescanBound = "1";
+    contRoot.addEventListener("click", (event) => {
+      if (!started) return;
+      const anchor = event.target?.closest?.(navSel);
+      if (!anchor || anchor.closest?.("[data-unipa-extension]")) return;
+      scheduleRescan(300);
+    });
+  }
+
   function start() {
     if (window.top !== window) return Promise.resolve();
     if (!started) {
       started = true;
       startObserver();
     }
+    bindPortalTabRescan();
     const route = namespace.pageContext?.detectPageType?.() || document.documentElement?.dataset?.unipaPage || "unknown";
     if (wizardActive() && route !== "portal") {
       return processPromise || Promise.resolve();

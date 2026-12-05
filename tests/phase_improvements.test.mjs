@@ -901,3 +901,71 @@ test("履修授業の掲示(回帰防止): 【第n回】重複衝突回避・2�
   const preservedBulletin = dataProcessor.mergeLessonBulletins(pageBulletins, [], { bulletinPageScanned: false });
   assert.equal(preservedBulletin.length, 2, "掲示板の空タブ等を開いても既存bulletin-pageキャッシュを消さないこと");
 });
+
+test("履修授業の掲示(非表示同期・既読保持): 科目名/教員名/生科目名での双方向非表示一致と確認済掲示の非隠し", () => {
+  const sb = loadInSandbox([
+    "src/shared/constants.js",
+    "src/shared/selectors.js",
+    "src/shared/storage.js",
+    "src/shared/utils.js",
+    "src/content/dashboard/constants.js",
+    "src/content/dashboard/date_utils.js",
+    "src/content/dashboard/classification_utils.js",
+    "src/content/dashboard/data_processor.js"
+  ]);
+  const { dataProcessor } = sb.UnipaExt;
+
+  const title = "休講および補講連絡";
+  // 1) 公式「履修授業」タブ側で生科目名（または教員名のみ）で非表示登録
+  const hiddenByRawCourse = {
+    "hid:notice:休講および補講連絡|経済学基礎【火曜2限】(1042)": {
+      type: "掲示",
+      title,
+      lessonName: "経済学基礎 【火曜2限】(1042)"
+    }
+  };
+  const hiddenByTeacher = {
+    "hid:notice:休講および補講連絡|林茂": {
+      type: "掲示",
+      title,
+      lessonName: "林 茂"
+    }
+  };
+  const bulletinEntry = {
+    type: "掲示",
+    title,
+    lessonName: "経済学基礎",
+    from: "林 茂",
+    rawLessonName: "経済学基礎 【火曜2限】(1042)",
+    date: "2099/11/05"
+  };
+  const otherCourseEntry = {
+    type: "掲示",
+    title,
+    lessonName: "憲法論A",
+    from: "佐藤 花子",
+    date: "2099/11/05"
+  };
+  assert.equal(dataProcessor.isHiddenItem(bulletinEntry, hiddenByRawCourse), true, "生科目名キーの非表示と一致すること");
+  assert.equal(dataProcessor.isHiddenItem(bulletinEntry, hiddenByTeacher), true, "教員名キーの非表示と一致すること");
+  assert.equal(dataProcessor.isHiddenItem(otherCourseEntry, hiddenByRawCourse), false, "別科目の同名掲示は誤非表示にしないこと");
+  assert.equal(dataProcessor.isHiddenItem(otherCourseEntry, hiddenByTeacher), false, "別科目の同名掲示を教員名キーで誤非表示にしないこと");
+
+  // 2) 一度取得された掲示は、既読になり公式DOMから消えた状態 (fullLessonListScanned:false, portalSupportScanned:false) でも保持される
+  const existing = [{
+    id: "b-persist-1",
+    type: "掲示",
+    title: "確認済の授業連絡",
+    lessonName: "経済学基礎",
+    from: "林 茂",
+    date: "2099/11/01",
+    source: "portal-lesson",
+    lastSeenAt: new Date().toISOString()
+  }];
+  const keptAfterRead = dataProcessor.mergeLessonBulletins(existing, [], {
+    fullLessonListScanned: false,
+    portalSupportScanned: false,
+    activeDayCourseKeys: []
+  });
+  assert.equal(keptAfterRead.length, 1, "既読等で公式一覧から消えても既定維持モードでは掲示キャッシュを保持すること");
+});

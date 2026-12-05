@@ -66,6 +66,7 @@
     portalAllDayItem: "#portalSchedule1 .ourscheduleArea p, #portalSchedule1 .myscheduleArea .ui-datalist-item, #portalSchedule1 .myscheduleArea p",
     lessonKeijiArea: ".lessonKeijiArea",
     lessonKeijiItem: ".lessonKeijiArea p",
+    lessonKeijiScanItem: ".lessonKeijiArea p, .lessonKeijiArea li",
     stateIcon: "dd.stateIcon",
     assignmentTable: "[id='funcForm:gakKdiTstList'], [id$='gakKdiTstList']",
     assignmentTableRow: "[id='funcForm:gakKdiTstList_data'] tr[data-ri], [id$='gakKdiTstList_data'] tr[data-ri]",

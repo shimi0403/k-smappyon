@@ -166,20 +166,80 @@
     return { submittedCache: next, cacheModified };
   }
 
+  function normalizeHiddenScope(value) {
+    return String(value || "")
+      .normalize("NFKC")
+      .replace(/【[^】]*】/g, " ")
+      .replace(/\(\d+\)/g, " ")
+      .replace(/^[×✕✖○●〇◎□◇☆★0-9\s．・:：\-–ー]+/, "")
+      .replace(/[（）()[\]［］「」『』・:：\s\u3000]/g, "")
+      .toLowerCase();
+  }
+
+  function hiddenGroupOf(item) {
+    const rawType = String(item?.type || "");
+    return /アンケ/.test(rawType) ? "enq" : /課題|テスト/.test(rawType) ? "task" : "notice";
+  }
+
+  function hiddenScopesOf(item) {
+    const scopes = new Set();
+    [item?.lessonName, item?.from, item?.rawLessonName].forEach((val) => {
+      const raw = normalizeRawText(val);
+      if (raw) scopes.add(raw);
+      const cleaned = normalizeHiddenScope(val);
+      if (cleaned) scopes.add(cleaned);
+    });
+    return Array.from(scopes);
+  }
+
   function makeHiddenKey(item) {
     if (!item?.title) return "";
-    const rawType = String(item.type || "");
-    const group = /アンケ/.test(rawType) ? "enq" : /課題|テスト/.test(rawType) ? "task" : "notice";
+    const group = hiddenGroupOf(item);
     const title = normalizeRawText(item.title);
     const scope = normalizeRawText(item.lessonName || item.from || "");
     return `hid:${group}:${title}|${scope}`;
   }
 
+  function hiddenKeyCandidates(item) {
+    if (!item) return [];
+    const keys = new Set();
+    if (item.id) keys.add(String(item.id));
+    if (item.key) keys.add(String(item.key));
+    if (!item.title) return Array.from(keys);
+    const group = hiddenGroupOf(item);
+    const title = normalizeRawText(item.title);
+    if (!title) return Array.from(keys);
+    const primary = makeHiddenKey(item);
+    if (primary) keys.add(primary);
+    const scopes = hiddenScopesOf(item);
+    if (!scopes.length) {
+      keys.add(`hid:${group}:${title}|`);
+    } else {
+      scopes.forEach((scope) => {
+        keys.add(`hid:${group}:${title}|${scope}`);
+      });
+    }
+    return Array.from(keys);
+  }
+
   function isHiddenItem(item, hiddenItems) {
     if (!item || !hiddenItems || typeof hiddenItems !== "object") return false;
-    if (item.id && hiddenItems[item.id]) return true;
-    const key = makeHiddenKey(item);
-    return Boolean(key && hiddenItems[key]);
+    const candidates = hiddenKeyCandidates(item);
+    if (candidates.some((k) => Boolean(hiddenItems[k]))) return true;
+    if (!item.title) return false;
+    const itemGroup = hiddenGroupOf(item);
+    const itemTitle = normalizeRawText(item.title);
+    if (!itemTitle) return false;
+    const itemScopes = hiddenScopesOf(item);
+    return Object.values(hiddenItems).some((entry) => {
+      if (!entry || !entry.title) return false;
+      if (hiddenGroupOf(entry) !== itemGroup) return false;
+      if (normalizeRawText(entry.title) !== itemTitle) return false;
+      const entryScopes = hiddenScopesOf(entry);
+      if (!entryScopes.length && !itemScopes.length) return true;
+      if (!entryScopes.length || !itemScopes.length) return false;
+      return itemScopes.some((s) => entryScopes.includes(s));
+    });
   }
 
   // 公式一覧・巡回結果のどれにも存在しなくなった古い非表示項目を自動整理する。
@@ -590,6 +650,7 @@
     isSubmittedAssignmentStatus,
     cacheMatches,
     makeHiddenKey,
+    hiddenKeyCandidates,
     isHiddenItem,
     pruneStaleHiddenItems,
     isCompletedItem,

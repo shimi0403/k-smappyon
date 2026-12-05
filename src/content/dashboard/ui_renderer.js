@@ -80,6 +80,8 @@
       type,
       title: String(item.title || "").slice(0, 140),
       lessonName: String(item.lessonName || item.from || item.category || "").slice(0, 80),
+      ...(item.from ? { from: String(item.from).slice(0, 80) } : {}),
+      ...(item.rawLessonName ? { rawLessonName: String(item.rawLessonName).slice(0, 80) } : {}),
       date: String(item.date || "").slice(0, 60),
       source: String(item.source || "").slice(0, 32),
       hiddenAt: item.hiddenAt || new Date().toISOString()
@@ -144,6 +146,13 @@
       if (hidden) {
         map[record.key] = record;
       } else {
+        const dp = namespace.dataProcessor;
+        const targetItem = record ? { ...item, ...record } : item;
+        if (dp?.isHiddenItem) {
+          Object.keys(map).forEach((k) => {
+            if (dp.isHiddenItem(targetItem, { [k]: map[k] })) delete map[k];
+          });
+        }
         if (record?.key) delete map[record.key];
         if (item?.key) delete map[item.key];
         if (item?.id) delete map[item.id];
@@ -546,9 +555,12 @@
     const targetLesson = norm(item.lessonName);
     if (!targetTitle) return null;
 
+    const keijiPartSel = domSelectors.lessonKeijiScanItem || domSelectors.lessonKeijiItem || ".lessonKeijiArea p, .lessonKeijiArea li";
     const rowSel = [
-      `${domSelectors.portalLessonList || "#portalLessonList"} ${domSelectors.lessonKeijiItem || ".lessonKeijiArea p"}`,
-      `${domSelectors.portalSchedule2 || "#portalSchedule2"} ${domSelectors.lessonKeijiItem || ".lessonKeijiArea p"}`,
+      ...keijiPartSel.split(",").map((p) => p.trim()).filter(Boolean).flatMap((part) => [
+        `${domSelectors.portalLessonList || "#portalLessonList"} ${part}`,
+        `${domSelectors.portalSchedule2 || "#portalSchedule2"} ${part}`
+      ]),
       domSelectors.portalListItem || "#portalSupport li.ui-datalist-item"
     ].join(", ");
     const rows = Array.from(document.querySelectorAll?.(rowSel) || []).filter(
@@ -1318,8 +1330,9 @@
     if (!row) return null;
     if (row._unipaItemData?.title) return { ...row._unipaItemData };
     const domSelectors = namespace.selectors?.DOM || {};
-    const titleEl = row.querySelector(domSelectors.textTitle || ".textTitle") || row.querySelector("a");
-    const title = cleanDomText(titleEl);
+    const title = cleanDomText(row.querySelector(domSelectors.textTitle || ".textTitle"))
+      || Array.from(row.querySelectorAll("a") || []).map(cleanDomText).find(Boolean)
+      || "";
     if (!title) return null;
     const rawSign = cleanDomText(signEl);
     const type = /アンケ/.test(rawSign)
@@ -1337,11 +1350,22 @@
       .trim();
     const cleanedFrom = /^(?:アンケート|掲示|重要|期限あり)$/.test(fromRaw) ? "" : fromRaw;
     const lessonCard = typeof row.closest === "function" ? row.closest(domSelectors.lessonArea || ".lessonArea") : null;
-    const lessonName = cleanedFrom || (lessonCard ? cleanDomText(lessonCard.querySelector(domSelectors.lessonTitle || ".lessonTitle")) : "");
+    const rawCardTitle = lessonCard ? cleanDomText(lessonCard.querySelector(domSelectors.lessonTitle || ".lessonTitle")) : "";
+    const cleanedCard = rawCardTitle ? (namespace.scanner?.cleanCourseLabel?.(rawCardTitle) || rawCardTitle) : "";
+    const lessonName = cleanedCard || cleanedFrom;
+    const from = cleanedFrom || cleanedCard;
     const source = lessonCard
       ? "lesson-keiji"
       : (typeof row.closest === "function" && row.closest("#portalSupport") ? "portal-support" : "");
-    return { type, title, date, lessonName, from: lessonName, source };
+    return {
+      type,
+      title,
+      date,
+      lessonName,
+      from,
+      ...(rawCardTitle && rawCardTitle !== lessonName ? { rawLessonName: rawCardTitle } : {}),
+      source
+    };
   }
 
   function renderPortalDateBadges(state) {
@@ -1412,7 +1436,7 @@
     const signSelector = domSelectors.signPortal || ".signPortal";
     const rowSelector = [
       domSelectors.portalListItem || "#portalSupport .ui-datalist-item",
-      domSelectors.lessonKeijiItem || ".lessonKeijiArea p"
+      domSelectors.lessonKeijiScanItem || domSelectors.lessonKeijiItem || ".lessonKeijiArea p, .lessonKeijiArea li"
     ].join(", ");
 
     document.querySelectorAll?.(rowSelector).forEach((row) => {
@@ -1432,12 +1456,18 @@
       const hidden = isHidden(item, state);
       row.classList?.toggle?.("unipa-user-hidden", hidden);
 
-      const statusText = namespace.dataProcessor?.extractStatusText?.(row)
-        || cleanDomText(row.querySelector?.(".sign, .ans, dd.stateIcon"));
-      // .signAlreadyAns は「回答中」でも付く公式クラスのため完了判定に使わない
-      const completed = isTaskCompleted(item, state)
+      const isCompletableTask = item.type === "課題" || item.type === "アンケート" || item.type === "テスト";
+      const statusText = isCompletableTask
+        ? (namespace.dataProcessor?.extractStatusText?.(row)
+          || cleanDomText(row.querySelector?.(".sign, .ans, dd.stateIcon")))
+        : "";
+      // .signAlreadyAns は「回答中」でも付く公式クラスのため完了判定に使わない。
+      // 掲示・コース行は何度閲覧・確認しても完了非表示にしない。
+      const completed = isCompletableTask && (
+        isTaskCompleted(item, state)
         || Boolean(namespace.dataProcessor?.isSubmittedAssignmentStatus?.(statusText, row))
-        || /回答済/.test(statusText);
+        || /回答済/.test(statusText)
+      );
       row.classList?.toggle?.("unipa-item-completed", completed);
       row.classList?.toggle?.("unipa-completed-hidden", completed);
       if (hidden || completed) row.setAttribute?.("aria-hidden", "true");
@@ -1862,11 +1892,15 @@
           activeOfficialExtTab = extKey;
           activateOfficialExtPanel(tabsRoot, extKey);
           if (extKey === "lessonBulletins") {
-            const currentCount = visibleLessonBulletins(lastState || state).length;
-            const domBulletinCount = document.querySelectorAll?.(
-              `${domSelectors.portalLessonList || "#portalLessonList"} ${domSelectors.lessonKeijiItem || ".lessonKeijiArea p"}, ${domSelectors.portalSchedule2 || "#portalSchedule2"} ${domSelectors.lessonKeijiItem || ".lessonKeijiArea p"}`
-            )?.length || 0;
-            if (currentCount === 0 || domBulletinCount > currentCount) {
+            const rawCount = (lastState || state)?.lessonBulletins?.length || 0;
+            const domRowSel = domSelectors.lessonKeijiScanItem || domSelectors.lessonKeijiItem || ".lessonKeijiArea p, .lessonKeijiArea li";
+            const domBulletinCount = Array.from(document.querySelectorAll?.(
+              domRowSel.split(",").map((p) => p.trim()).filter(Boolean).flatMap((p) => [
+                `${domSelectors.portalLessonList || "#portalLessonList"} ${p}`,
+                `${domSelectors.portalSchedule2 || "#portalSchedule2"} ${p}`
+              ]).join(", ")
+            ) || []).length;
+            if (rawCount === 0 || domBulletinCount > rawCount) {
               Promise.resolve(namespace.deadlineDashboard?.rescan?.()).catch(() => {});
             }
           }
