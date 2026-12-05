@@ -1665,6 +1665,32 @@
     });
 
     const allPanels = Array.from(panelsWrap.children || []).filter((node) => node.classList?.contains?.("ui-tabs-panel"));
+    const isHiddenByExt = (node) => Boolean(node?.classList?.contains?.("unipa-user-hidden"));
+    const setSupportEmptyHidden = (node, hidden) => {
+      if (!node) return;
+      if (hidden) {
+        node.classList?.add?.("unipa-user-hidden");
+        if (node.dataset) node.dataset.unipaHiddenReason = "portal-support-empty";
+      } else if (node.dataset?.unipaHiddenReason === "portal-support-empty") {
+        node.classList?.remove?.("unipa-user-hidden");
+        delete node.dataset.unipaHiddenReason;
+      }
+    };
+    const visibleOfficialLis = Array.from(nav.children || []).filter((li) => !li?.dataset?.unipaExtension && !isHiddenByExt(li));
+    const portalSupportEl = tabsRoot.closest?.("#portalSupport") || document.getElementById?.("portalSupport") || null;
+    if (!visibleOfficialLis.length && !extLis.size) {
+      allPanels.forEach((panel) => {
+        panel.style.display = "none";
+        panel.setAttribute?.("aria-hidden", "true");
+      });
+      setSupportEmptyHidden(panelsWrap, true);
+      const hasShortcutBtns = Boolean(nav.querySelector?.('li[data-unipa-extension="portal-nav-shortcut"]'));
+      setSupportEmptyHidden(portalSupportEl, !hasShortcutBtns);
+      return;
+    }
+    setSupportEmptyHidden(panelsWrap, false);
+    setSupportEmptyHidden(portalSupportEl, false);
+
     const targetLi = activeKey ? extLis.get(activeKey) : null;
     const targetPanel = activeKey ? extPanels.get(activeKey) : null;
 
@@ -1712,7 +1738,6 @@
     }
 
     // rescan / 再描画時は現在表示中の公式タブ（「重要」「期限あり」等）を絶対に戻さない
-    const isHiddenByExt = (node) => Boolean(node?.classList?.contains?.("unipa-user-hidden"));
     const hasVisibleOfficialPanel = officialPanels.some((panel) =>
       !isHiddenByExt(panel) &&
       panel.style?.display !== "none" &&
@@ -1721,14 +1746,12 @@
     );
     if (hasVisibleOfficialPanel) return;
 
-    const currentOfficialLi = Array.from(nav.children || []).find((li) =>
-      !li?.dataset?.unipaExtension && !isHiddenByExt(li) && (
-        li.classList?.contains?.("ui-tabs-selected") ||
-        li.classList?.contains?.("ui-state-active") ||
-        li.getAttribute?.("aria-selected") === "true"
-      )
+    const currentOfficialLi = visibleOfficialLis.find((li) =>
+      li.classList?.contains?.("ui-tabs-selected") ||
+      li.classList?.contains?.("ui-state-active") ||
+      li.getAttribute?.("aria-selected") === "true"
     );
-    const fallbackLi = currentOfficialLi || Array.from(nav.children || []).find((li) => !li?.dataset?.unipaExtension && !isHiddenByExt(li));
+    const fallbackLi = currentOfficialLi || visibleOfficialLis[0] || null;
     if (!fallbackLi) {
       const fallbackExtKey = OFFICIAL_EXT_TAB_SPECS.map((spec) => spec.key).find((key) => extLis.has(key) && extPanels.has(key));
       if (fallbackExtKey) {
@@ -1852,7 +1875,7 @@
 
     const configs = {
       lessonBulletins: {
-        visible: true,
+        visible: state.settings?.showLessonBulletinTab !== false,
         label: lessonBulletinList.length ? `履修授業の掲示 (${lessonBulletinList.length})` : "履修授業の掲示",
         items: lessonBulletinList,
         empty: hasKnownCourseSource
@@ -1884,7 +1907,7 @@
         }
       },
       tests: {
-        visible: testsList.length > 0,
+        visible: state.settings?.showTestsTab !== false && testsList.length > 0,
         label: "テスト",
         items: testsList,
         empty: "",
@@ -1904,7 +1927,7 @@
         }
       },
       submitted: {
-        visible: true,
+        visible: state.settings?.showSubmittedTab !== false,
         label: submittedList.length ? `提出済み (${submittedList.length})` : "提出済み",
         items: submittedList,
         empty: "提出済みの課題はありません。",
@@ -1923,7 +1946,7 @@
         })
       },
       hidden: {
-        visible: true,
+        visible: state.settings?.showHiddenTab !== false,
         label: hiddenList.length ? `非表示 (${hiddenList.length})` : "非表示",
         items: hiddenList,
         empty: "非表示にした項目はありません。掲示パネル左側のゴミ箱アイコンから追加できます。",
@@ -2069,6 +2092,7 @@
     });
     document.querySelectorAll?.(".unipa-completed-hidden, .unipa-item-completed, .unipa-user-hidden").forEach((node) => {
       node.classList?.remove?.("unipa-completed-hidden", "unipa-item-completed", "unipa-user-hidden");
+      if (node.dataset?.unipaHiddenReason === "portal-support-empty") delete node.dataset.unipaHiddenReason;
       if (node.getAttribute?.("aria-hidden") === "true" && !node.classList?.contains?.("ui-tabs-panel")) {
         node.removeAttribute?.("aria-hidden");
       }

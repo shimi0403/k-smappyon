@@ -223,36 +223,30 @@
     return null;
   }
 
-  function applyImportantTabVisibility(settings) {
-    const visible = settings.showImportantTab !== false;
+  function setOfficialPortalTabVisibility(label, visible, reason) {
     const selector = namespace.selectors?.DOM?.portalSupportTabLink || "#portalSupport .ui-tabs-nav a";
     document.querySelectorAll(selector).forEach((anchor) => {
       const tab = anchor.closest("li");
       if (tab?.dataset?.unipaExtension) return;
-      if (normalize(anchor.textContent) !== "重要") return;
+      if (normalize(anchor.textContent) !== label) return;
       const tabsRoot = anchor.closest(".ui-tabs");
       const target = resolvePortalSupportPanel(anchor, tab, tabsRoot);
       if (!visible && tab) {
         tab.classList.remove("ui-tabs-selected", "ui-state-active");
         tab.setAttribute("aria-selected", "false");
       }
-      setHidden(tab, !visible, "important-tab");
-      setHidden(target, !visible, "important-tab");
+      setHidden(tab, !visible, reason);
+      setHidden(target, !visible, reason);
     });
   }
 
+  function applyImportantTabVisibility(settings) {
+    setOfficialPortalTabVisibility("重要", settings.showImportantTab !== false, "important-tab");
+  }
+
   function applyDeadlineTabVisibility(settings) {
-    const visible = settings.showLegacyDeadlinePanel === true;
-    const selector = namespace.selectors?.DOM?.portalSupportTabLink || "#portalSupport .ui-tabs-nav a";
-    document.querySelectorAll(selector).forEach((anchor) => {
-      const tab = anchor.closest("li");
-      if (tab?.dataset?.unipaExtension) return;
-      if (normalize(anchor.textContent) !== "期限あり") return;
-      const tabsRoot = anchor.closest(".ui-tabs");
-      const target = resolvePortalSupportPanel(anchor, tab, tabsRoot);
-      setHidden(tab, !visible, "deadline-panel");
-      setHidden(target, !visible, "deadline-panel");
-    });
+    const visible = settings.showLegacyDeadlinePanel !== false;
+    setOfficialPortalTabVisibility("期限あり", visible, "deadline-panel");
 
     document.querySelectorAll("#portalSupport > .ui-tabs > div").forEach((element) => {
       if (/期限間近のタスク|期限あり/.test(normalize(element.textContent)) && !element.classList.contains("ui-tabs-panels")) {
@@ -343,7 +337,7 @@
     const removePortalNavButtons = () => {
       document.querySelectorAll('#portalSupport li[data-unipa-extension="portal-nav-shortcut"]').forEach((element) => element.remove());
     };
-    if (route !== "portal" || !tabsRoot || !nav || settings?.extensionEnabled === false) {
+    if (route !== "portal" || !tabsRoot || !nav || settings?.extensionEnabled === false || settings?.showPortalShortcutTabs === false) {
       removePortalNavButtons();
       return;
     }
@@ -359,6 +353,8 @@
     ];
     const hiddenTabLi = document.getElementById("unipa-ext-tab-hidden-li")
       || document.getElementById("unipa-ext-tab-submitted-li")
+      || document.getElementById("unipa-ext-tab-tests-li")
+      || document.getElementById("unipa-ext-tab-lesson-bulletins-li")
       || Array.from(nav.children || []).filter((node) => !node.dataset?.unipaExtension).pop()
       || null;
 

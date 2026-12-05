@@ -6705,3 +6705,203 @@ test("重要タブの表示切替と履修授業の掲示タブ: 非表示時は
   await popup.locator("#showImportantTab").uncheck();
   await popup.waitForFunction(() => document.getElementById("portalConsolidationEnabled")?.disabled === true, null, { timeout: 5000 });
 });
+
+test("ホーム上部全タブ個別切替: 期限あり・履修授業の掲示・テスト・提出済み・非表示・ショートカットの個別ON/OFFと全非表示時の空白整理", async (t) => {
+  const savedSettings = await storageGet("unipa.settings");
+  const savedTests = await storageGet("unipa.test.entries");
+  t.after(async () => {
+    await storageSet({ "unipa.settings": savedSettings || {} });
+    if (savedTests) await storageSet({ "unipa.test.entries": savedTests });
+    else await storageRemove("unipa.test.entries");
+  });
+
+  await storageSet({
+    "unipa.test.entries": {
+      entries: [{ id: "t-vis-1", type: "テスト", title: "確認小テスト", lessonName: "経済学入門", date: "2099/12/20", status: "unsubmitted", source: "profile-test" }],
+      fetchedAt: new Date().toISOString(),
+      source: "profile-tests"
+    },
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: true,
+      showLegacyDeadlinePanel: true,
+      showLessonBulletinTab: true,
+      showTestsTab: true,
+      showSubmittedTab: true,
+      showHiddenTab: true,
+      showPortalShortcutTabs: true
+    }
+  });
+
+  const testUrl = "https://ksmapy.kokugakuin.ac.jp/__e2e__/portal-tabs-visibility";
+  const handler = (route) => route.fulfill({
+    status: 200,
+    contentType: "text/html; charset=utf-8",
+    body: `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>K-SMAPY ホーム</title></head><body>
+      <div id="headerForm"></div>
+      <div id="mainWrapBottomPortal">
+        <div id="portalSupport">
+          <div class="ui-tabs ui-widget">
+            <ul class="ui-tabs-nav ui-widget-header">
+              <li id="vis-imp-li" class="ui-state-default ui-tabs-selected ui-state-active"><a href="#vis-imp-panel">重要</a></li>
+              <li id="vis-dl-li" class="ui-state-default"><a href="#vis-dl-panel">期限あり</a></li>
+            </ul>
+            <div class="ui-tabs-panels">
+              <div id="vis-imp-panel" class="ui-tabs-panel"><ul class="ui-datalist-data"><li class="ui-datalist-item"><span><span class="signPortal signPortalKeiji">掲示</span><a class="textTitle" href="#">重要案内</a></span></li></ul></div>
+              <div id="vis-dl-panel" class="ui-tabs-panel ui-helper-hidden"><ul class="ui-datalist-data"></ul></div>
+            </div>
+          </div>
+        </div>
+        <div id="portalCont"><div id="portalDate"><p><span class="dateDisp">2099/11/09(月)</span></p></div></div>
+      </div>
+    </body></html>`
+  });
+  await context.route(testUrl, handler);
+  t.after(async () => { await context.unroute(testUrl, handler).catch(() => {}); });
+
+  const page = await context.newPage();
+  t.after(async () => { await page.close().catch(() => {}); });
+  await page.goto(testUrl);
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins-li", { timeout: 10000 });
+  await page.waitForSelector("#unipa-ext-tab-tests-li", { timeout: 10000 });
+  await page.waitForSelector("#unipa-portal-shortcut-bulletin", { timeout: 10000 });
+
+  // 1) 期限あり・履修授業の掲示・テスト・非表示・ショートカットを個別OFFにし、重要と提出済みのみ残す
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: true,
+      showLegacyDeadlinePanel: false,
+      showLessonBulletinTab: false,
+      showTestsTab: false,
+      showSubmittedTab: true,
+      showHiddenTab: false,
+      showPortalShortcutTabs: false
+    }
+  });
+  await page.waitForFunction(() => (
+    document.getElementById("vis-dl-li")?.classList.contains("unipa-user-hidden") &&
+    !document.getElementById("unipa-ext-tab-lesson-bulletins-li") &&
+    !document.getElementById("unipa-ext-tab-tests-li") &&
+    Boolean(document.getElementById("unipa-ext-tab-submitted-li")) &&
+    !document.getElementById("unipa-ext-tab-hidden-li") &&
+    document.querySelectorAll('#portalSupport li[data-unipa-extension="portal-nav-shortcut"]').length === 0
+  ), null, { timeout: 10000 });
+
+  // 2) さらに重要タブもOFFにすると、残った「提出済み」タブへ自動切替されること
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: false,
+      showLegacyDeadlinePanel: false,
+      showLessonBulletinTab: false,
+      showTestsTab: false,
+      showSubmittedTab: true,
+      showHiddenTab: false,
+      showPortalShortcutTabs: false
+    }
+  });
+  await page.waitForFunction(() => (
+    document.getElementById("vis-imp-li")?.classList.contains("unipa-user-hidden") &&
+    document.getElementById("unipa-ext-tab-submitted-li")?.classList.contains("ui-state-active") &&
+    getComputedStyle(document.getElementById("unipa-ext-tab-submitted")).display === "block"
+  ), null, { timeout: 10000 });
+
+  // 3) 全6タブOFF + ショートカットON時は .ui-tabs-panels が隠れ、ショートカットバーのみ残ること
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: false,
+      showLegacyDeadlinePanel: false,
+      showLessonBulletinTab: false,
+      showTestsTab: false,
+      showSubmittedTab: false,
+      showHiddenTab: false,
+      showPortalShortcutTabs: true
+    }
+  });
+  await page.waitForFunction(() => {
+    const panelsWrap = document.querySelector("#portalSupport .ui-tabs-panels");
+    const support = document.getElementById("portalSupport");
+    return Boolean(
+      panelsWrap?.classList.contains("unipa-user-hidden") &&
+      !support?.classList.contains("unipa-user-hidden") &&
+      document.querySelectorAll('#portalSupport li[data-unipa-extension="portal-nav-shortcut"]').length === 4
+    );
+  }, null, { timeout: 10000 });
+
+  // 4) 全6タブOFF + ショートカットOFF時は #portalSupport 自体が隠れ、1つ戻すと復帰すること
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: false,
+      showLegacyDeadlinePanel: false,
+      showLessonBulletinTab: false,
+      showTestsTab: false,
+      showSubmittedTab: false,
+      showHiddenTab: false,
+      showPortalShortcutTabs: false
+    }
+  });
+  await page.waitForFunction(() => {
+    const support = document.getElementById("portalSupport");
+    return Boolean(support?.classList.contains("unipa-user-hidden") && getComputedStyle(support).display === "none");
+  }, null, { timeout: 10000 });
+
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: false,
+      showLegacyDeadlinePanel: true,
+      showLessonBulletinTab: false,
+      showTestsTab: false,
+      showSubmittedTab: false,
+      showHiddenTab: false,
+      showPortalShortcutTabs: false
+    }
+  });
+  await page.waitForFunction(() => {
+    const support = document.getElementById("portalSupport");
+    const dlLi = document.getElementById("vis-dl-li");
+    return Boolean(
+      !support?.classList.contains("unipa-user-hidden") &&
+      !dlLi?.classList.contains("unipa-user-hidden") &&
+      getComputedStyle(document.getElementById("vis-dl-panel")).display === "block"
+    );
+  }, null, { timeout: 10000 });
+
+  // 5) ポップアップ設定に全7トグルが表示・操作できること
+  const popup = await context.newPage();
+  t.after(async () => { await popup.close().catch(() => {}); });
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popup.locator("#tab-behavior").click();
+  await popup.waitForSelector("#group-portal-tabs", { timeout: 10000 });
+  const popupChecks = await popup.evaluate(() => {
+    const ids = [
+      "showImportantTab",
+      "showLegacyDeadlinePanel",
+      "showLessonBulletinTab",
+      "showTestsTab",
+      "showSubmittedTab",
+      "showHiddenTab",
+      "showPortalShortcutTabs"
+    ];
+    return ids.map((id) => {
+      const el = document.getElementById(id);
+      return { id, count: document.querySelectorAll(`#${id}`).length, visible: Boolean(el && getComputedStyle(el.closest("label")).display !== "none") };
+    });
+  });
+  assert.equal(popupChecks.every((c) => c.count === 1 && c.visible), true, "全7タブトグルがポップアップに重複なく表示されること");
+});
