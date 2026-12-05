@@ -497,12 +497,21 @@
     const portalSupportScanned = Boolean(options.portalSupportScanned);
     const bulletinPageScanned = Boolean(options.bulletinPageScanned);
     const activeDayKeys = new Set(Array.from(options.activeDayCourseKeys || []).filter(Boolean));
-    const normKey = (v) => String(v || "")
+    const normTitleKey = (v) => String(v || "")
+      .normalize("NFKC")
+      .replace(/[\s\u3000]+/g, "")
+      .toLowerCase();
+    const normCourseKey = (v) => String(v || "")
       .normalize("NFKC")
       .replace(/【[^】]*】/g, "")
       .replace(/[（(]\d{2,}[)）]/g, "")
       .replace(/[（）()[\]［］「」『』・:：\s\u3000]/g, "")
       .toLowerCase();
+    const extractYmdKey = (raw) => {
+      const m = String(raw || "").trim().match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+      if (!m) return "";
+      return `${m[1]}-${String(Number(m[2])).padStart(2, "0")}-${String(Number(m[3])).padStart(2, "0")}`;
+    };
 
     const keptExisting = (Array.isArray(existingEntries) ? existingEntries : []).filter((entry) => {
       if (!entry || !entry.title) return false;
@@ -512,7 +521,7 @@
       if (src === "portal-lesson") {
         if (fullLessonListScanned) return false;
         if (activeDayKeys.size) {
-          const courseKey = normKey(entry.lessonName || entry.from);
+          const courseKey = normCourseKey(entry.lessonName || entry.from);
           if (courseKey && activeDayKeys.has(courseKey)) return false;
         }
       } else if (src === "portal-support" && portalSupportScanned) {
@@ -524,19 +533,26 @@
     });
 
     const combined = keptExisting.concat((Array.isArray(incomingEntries) ? incomingEntries : []).filter((e) => e && e.title));
-    const byKey = new Map();
+    const bucketsByKey = new Map();
     combined.forEach((entry) => {
-      const key = `${normKey(entry.title)}|${normKey(entry.lessonName || entry.from)}`;
-      const existing = byKey.get(key);
-      if (!existing) {
-        byKey.set(key, { ...entry });
+      const baseKey = `${normTitleKey(entry.title)}|${normCourseKey(entry.lessonName || entry.from)}`;
+      const entryYmd = extractYmdKey(entry.date);
+      const bucket = bucketsByKey.get(baseKey) || [];
+      const existingIdx = bucket.findIndex((existing) => {
+        const existingYmd = extractYmdKey(existing.date);
+        return !entryYmd || !existingYmd || entryYmd === existingYmd;
+      });
+      if (existingIdx < 0) {
+        bucket.push({ ...entry });
+        bucketsByKey.set(baseKey, bucket);
         return;
       }
+      const existing = bucket[existingIdx];
       const nextPri = LESSON_BULLETIN_PRIORITY[entry.source] || 0;
       const prevPri = LESSON_BULLETIN_PRIORITY[existing.source] || 0;
       const primary = nextPri >= prevPri ? entry : existing;
       const secondary = nextPri >= prevPri ? existing : entry;
-      byKey.set(key, {
+      bucket[existingIdx] = {
         ...secondary,
         ...primary,
         date: primary.date || secondary.date || "",
@@ -550,10 +566,14 @@
         lastSeenAt: String(primary.lastSeenAt || "") >= String(secondary.lastSeenAt || "")
           ? (primary.lastSeenAt || secondary.lastSeenAt || "")
           : (secondary.lastSeenAt || primary.lastSeenAt || "")
-      });
+      };
     });
 
-    return Array.from(byKey.values())
+    const merged = [];
+    bucketsByKey.forEach((bucket) => {
+      bucket.forEach((entry) => merged.push(entry));
+    });
+    return merged
       .sort((a, b) => (
         (bulletinDateSortValue(b) - bulletinDateSortValue(a))
         || String(b.lastSeenAt || "").localeCompare(String(a.lastSeenAt || ""))

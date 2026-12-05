@@ -829,14 +829,23 @@
       if (titleMatch) return titleMatch.name;
     }
 
-    if (!fromIsOffice && fromNorm.length >= 3) {
+    if (!fromIsOffice && fromNorm.length >= 2) {
       const teacherMatches = list.filter((c) =>
         c.teachers.some((t) => {
           const tNorm = normalizeCourseMatchKey(t);
-          return tNorm.length >= 3 && tNorm === fromNorm;
+          return tNorm.length >= 2 && tNorm === fromNorm;
         })
       );
       if (teacherMatches.length) return teacherMatches[0].name;
+      if (fromNorm.length >= 3) {
+        const partialTeacherMatches = list.filter((c) =>
+          c.teachers.some((t) => {
+            const tNorm = normalizeCourseMatchKey(t);
+            return tNorm.length >= 3 && fromNorm.includes(tNorm);
+          })
+        );
+        if (partialTeacherMatches.length) return partialTeacherMatches[0].name;
+      }
     }
 
     return "";
@@ -854,10 +863,14 @@
     const dom = namespace.selectors?.DOM || {};
     const collected = [];
     const seenKeys = new Set();
-    const normKey = (v) => (namespace.utils?.normalizeKey ? namespace.utils.normalizeKey(v) : normalizeCourseMatchKey(v));
+    const normTitleKey = (v) => (
+      namespace.utils?.normalizeKey
+        ? namespace.utils.normalizeKey(v)
+        : String(v || "").normalize("NFKC").replace(/[\s\u3000]+/g, "").toLowerCase()
+    );
     const pushItem = (entry) => {
       if (!entry?.title) return;
-      const dedupeKey = `${normKey(entry.title)}|${normalizeCourseMatchKey(entry.lessonName || entry.from)}|${entry.date || ""}`;
+      const dedupeKey = `${normTitleKey(entry.title)}|${normalizeCourseMatchKey(entry.lessonName || entry.from)}|${entry.date || ""}`;
       if (seenKeys.has(dedupeKey)) return;
       seenKeys.add(dedupeKey);
       collected.push(entry);
@@ -868,16 +881,16 @@
       if (row.closest?.("[data-unipa-extension], [data-unipa-ext-panel]")) return;
       const signEl = row.querySelector?.(dom.signPortal || ".signPortal");
       const signText = text(signEl);
-      const titleEl = row.querySelector?.(dom.textTitle || ".textTitle") || row.querySelector?.("a");
-      const title = text(titleEl);
+      const title = text(row.querySelector?.(dom.textTitle || ".textTitle")) || text(row.querySelector?.("a"));
       if (!title) return;
       if (signEl) {
         if (!isBulletinKind(signText, signEl)) return;
-      } else if (/課題|アンケ|テスト/.test(title)) {
+      } else if (/^(?:課題|アンケ|テスト|終日)/.test(title)) {
         return;
       }
-      const card = row.closest?.(dom.lessonArea || ".lessonArea");
-      const cardLesson = cleanCourseLabel(text(card?.querySelector?.(dom.lessonTitle || ".lessonTitle")));
+      const card = row.closest?.(`${dom.lessonArea || ".lessonArea"}, ${dom.lessonMain || ".lessonMain"}`);
+      const rawCardTitle = text(card?.querySelector?.(dom.lessonTitle || ".lessonTitle"));
+      const cardLesson = cleanCourseLabel(rawCardTitle) || rawCardTitle;
       const rawFrom = extractRowFromField(row, dom);
       const lessonName = cardLesson || rawFrom;
       if (!lessonName) return;
@@ -907,8 +920,7 @@
       if (!signEl) return;
       const signText = text(signEl);
       if (!isBulletinKind(signText, signEl)) return;
-      const titleEl = row.querySelector?.(dom.textTitle || ".textTitle") || row.querySelector?.("a");
-      const title = text(titleEl);
+      const title = text(row.querySelector?.(dom.textTitle || ".textTitle")) || text(row.querySelector?.("a"));
       if (!title) return;
       const rawFrom = extractRowFromField(row, dom);
       const matchedCourse = matchEnrolledCourse({ title, from: rawFrom, courses });
@@ -944,6 +956,8 @@
     return false;
   }
 
+  const LESSON_BULLETIN_CATEGORY_RE = /授業|休講|補講|時間割変更|教室変更/;
+
   function scanBulletinPageLessonBulletins(doc = document, enrolledCourses = []) {
     const dom = namespace.selectors?.DOM || {};
     const toggles = Array.from(doc.querySelectorAll?.(dom.bulletinLessonToggle || ".rishuJugyoButton") || []);
@@ -952,6 +966,11 @@
     const courses = enrolledCourses.length ? enrolledCourses : scanEnrolledCourses(doc);
     const items = [];
     const seen = new Set();
+    const normTitleKey = (v) => (
+      namespace.utils?.normalizeKey
+        ? namespace.utils.normalizeKey(v)
+        : String(v || "").normalize("NFKC").replace(/[\s\u3000]+/g, "").toLowerCase()
+    );
 
     toggles.forEach((toggle) => {
       const ownOnly = isOwnLessonBulletinToggleActive(toggle);
@@ -960,19 +979,30 @@
       dls.forEach((dl) => {
         if (dl.closest?.("[data-unipa-extension]")) return;
         const category = text(dl.querySelector?.(".keijiCategory"));
-        if (category && !/授業/.test(category)) return;
+        if (category && !LESSON_BULLETIN_CATEGORY_RE.test(category)) return;
         const titleEl = dl.querySelector?.("a.ui-commandlink, a");
         const title = text(titleEl);
         if (!title) return;
         const rawText = String(dl.textContent || "").replace(/[\s\u3000]+/g, " ").trim();
-        const dateMatch = rawText.match(/\d{4}\/\d{1,2}\/\d{1,2}(?:\s+\d{1,2}:\d{2})?/);
-        const date = dateMatch ? dateMatch[0] : "";
-        const bracketMatch = rawText.match(/\[([^\]]+)\]/);
-        const rawFrom = bracketMatch ? bracketMatch[1].trim() : "";
+        let metaText = rawText;
+        const titleIdx = metaText.lastIndexOf(title);
+        if (titleIdx >= 0) metaText = `${metaText.slice(0, titleIdx)} ${metaText.slice(titleIdx + title.length)}`;
+        if (category) {
+          const catIdx = metaText.indexOf(category);
+          if (catIdx >= 0) metaText = `${metaText.slice(0, catIdx)} ${metaText.slice(catIdx + category.length)}`;
+        }
+        const dateRe = /\d{4}\/\d{1,2}\/\d{1,2}(?:\s+\d{1,2}:\d{2})?/g;
+        const metaDates = Array.from(metaText.matchAll(dateRe));
+        const allDates = metaDates.length ? metaDates : Array.from(rawText.matchAll(dateRe));
+        const date = allDates.length ? allDates[allDates.length - 1][0] : "";
+        const bracketRe = /\[([^\]]+)\]/g;
+        const metaBrackets = Array.from(metaText.matchAll(bracketRe));
+        const allBrackets = metaBrackets.length ? metaBrackets : Array.from(rawText.matchAll(bracketRe));
+        const rawFrom = allBrackets.length ? allBrackets[allBrackets.length - 1][1].trim() : "";
         const matchedCourse = matchEnrolledCourse({ title, from: rawFrom, courses });
         if (!ownOnly && !matchedCourse) return;
         const lessonName = matchedCourse || rawFrom;
-        const key = `${normalizeCourseMatchKey(title)}|${normalizeCourseMatchKey(lessonName)}|${date}`;
+        const key = `${normTitleKey(title)}|${normalizeCourseMatchKey(lessonName)}|${date}`;
         if (seen.has(key)) return;
         seen.add(key);
 

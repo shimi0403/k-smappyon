@@ -556,9 +556,11 @@
     );
     const matches = [];
     rows.forEach((row) => {
-      const link = row.querySelector?.("a.textTitle, a.ui-commandlink, a");
-      if (!link || link.closest?.("[data-unipa-extension]")) return;
-      if (norm(link.textContent) !== targetTitle) return;
+      const links = Array.from(row.querySelectorAll?.("a.textTitle, a.ui-commandlink, a") || []).filter(
+        (node) => !node.closest?.("[data-unipa-extension]")
+      );
+      const link = links.find((node) => norm(node.textContent) === targetTitle);
+      if (!link) return;
       const card = row.closest?.(domSelectors.lessonArea || ".lessonArea");
       const rowLesson = norm(
         card?.querySelector?.(domSelectors.lessonTitle || ".lessonTitle")?.textContent
@@ -1811,7 +1813,9 @@
       filtered.forEach((item) => list.append(cfg.buildRow(item)));
       resultsHost.append(list);
     };
+    let rebuilt = false;
     if (!searchInput || !resultsHost) {
+      rebuilt = true;
       panel.textContent = "";
       const { bar, input, count } = createSubmittedSearchBar({
         id: searchId,
@@ -1830,7 +1834,7 @@
       resultsHost = el("div", "unipa-submitted-results");
       panel.append(bar, resultsHost);
     }
-    if (panel.dataset?.unipaTabSig !== fullSig) {
+    if (rebuilt || panel.dataset?.unipaTabSig !== fullSig) {
       renderRows(cfg.items, queryValue, state);
       if (panel.dataset) panel.dataset.unipaTabSig = fullSig;
     }
@@ -1857,6 +1861,15 @@
           event.stopPropagation();
           activeOfficialExtTab = extKey;
           activateOfficialExtPanel(tabsRoot, extKey);
+          if (extKey === "lessonBulletins") {
+            const currentCount = visibleLessonBulletins(lastState || state).length;
+            const domBulletinCount = document.querySelectorAll?.(
+              `${domSelectors.portalLessonList || "#portalLessonList"} ${domSelectors.lessonKeijiItem || ".lessonKeijiArea p"}, ${domSelectors.portalSchedule2 || "#portalSchedule2"} ${domSelectors.lessonKeijiItem || ".lessonKeijiArea p"}`
+            )?.length || 0;
+            if (currentCount === 0 || domBulletinCount > currentCount) {
+              Promise.resolve(namespace.deadlineDashboard?.rescan?.()).catch(() => {});
+            }
+          }
           return;
         }
         activeOfficialExtTab = null;

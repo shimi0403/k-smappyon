@@ -720,3 +720,184 @@ test("履修授業の掲示: scanEnrolledCourses・matchEnrolledCourse・掲示�
   });
   assert.equal(mergedFull.some((item) => item.title === "火曜授業の古い連絡"), false, "#portalLessonList 全件走査時は消えたportal-lessonを整理すること");
 });
+
+test("履修授業の掲示(回帰防止): 【第n回】重複衝突回避・2文字教員一致・休講/補講カテゴリ・空日表示カード保護・空textTitle救済", () => {
+  function makeMockEl(opts = {}) {
+    const classSet = new Set(String(opts.className || "").split(/\s+/).filter(Boolean));
+    const el = {
+      tagName: String(opts.tagName || "DIV").toUpperCase(),
+      id: opts.id || "",
+      className: String(opts.className || ""),
+      textContent: opts.textContent || "",
+      checked: Boolean(opts.checked),
+      dataset: { ...(opts.dataset || {}) },
+      attributes: { ...(opts.attrs || {}) },
+      children: [],
+      parentElement: null,
+      classList: {
+        contains: (c) => classSet.has(c),
+        add: (c) => classSet.add(c),
+        remove: (c) => classSet.delete(c)
+      },
+      hasAttribute: (k) => Object.prototype.hasOwnProperty.call(el.attributes, k),
+      getAttribute: (k) => (Object.prototype.hasOwnProperty.call(el.attributes, k) ? el.attributes[k] : null),
+      closest: (sel) => {
+        const parts = String(sel || "").split(",").map((s) => s.trim()).filter(Boolean);
+        let cur = el;
+        while (cur) {
+          if (parts.some((p) => {
+            if (p.startsWith("#")) return cur.id === p.slice(1);
+            if (p.startsWith(".")) return cur.classList.contains(p.slice(1));
+            if (p === "[data-unipa-extension]") return Object.prototype.hasOwnProperty.call(cur.attributes, "data-unipa-extension") || Boolean(cur.dataset.unipaExtension);
+            if (p === "[data-unipa-ext-panel]") return Object.prototype.hasOwnProperty.call(cur.attributes, "data-unipa-ext-panel") || Boolean(cur.dataset.unipaExtPanel);
+            return false;
+          })) return cur;
+          cur = cur.parentElement;
+        }
+        return null;
+      },
+      querySelectorAll: (sel) => {
+        const parts = String(sel || "").split(",").map((s) => s.trim()).filter(Boolean);
+        const res = [];
+        const matchOne = (node, p) => {
+          const tokens = p.split(/\s+/).filter(Boolean);
+          const leaf = tokens[tokens.length - 1];
+          let ok = false;
+          if (leaf === "a") ok = node.tagName === "A";
+          else if (leaf === "p") ok = node.tagName === "P";
+          else if (leaf === "dl.keiji" || leaf === "dl#keiji") ok = node.tagName === "DL" && (node.id === "keiji" || node.classList.contains("keiji"));
+          else if (leaf === "input[type='radio'][value='1']") ok = node.tagName === "INPUT" && node.getAttribute("type") === "radio" && node.getAttribute("value") === "1";
+          else if (leaf === ".ui-button.ui-state-active") ok = node.classList.contains("ui-button") && node.classList.contains("ui-state-active");
+          else if (leaf.startsWith(".")) ok = node.classList.contains(leaf.slice(1));
+          if (!ok) return false;
+          if (tokens.length === 1) return true;
+          const ancestorSpec = tokens[tokens.length - 2];
+          return Boolean(node.parentElement?.closest?.(ancestorSpec));
+        };
+        const walk = (node) => {
+          for (const child of node.children) {
+            if (parts.some((p) => matchOne(child, p))) res.push(child);
+            walk(child);
+          }
+        };
+        walk(el);
+        return res;
+      },
+      querySelector: (sel) => el.querySelectorAll(sel)[0] || null,
+      append: (...nodes) => {
+        nodes.filter(Boolean).forEach((n) => {
+          n.parentElement = el;
+          el.children.push(n);
+        });
+        return el;
+      }
+    };
+    return el;
+  }
+
+  const sb = loadInSandbox([
+    "src/shared/constants.js",
+    "src/shared/selectors.js",
+    "src/shared/storage.js",
+    "src/shared/utils.js",
+    "src/content/dashboard/constants.js",
+    "src/content/dashboard/date_utils.js",
+    "src/content/dashboard/classification_utils.js",
+    "src/content/dashboard/data_processor.js",
+    "src/content/dashboard/scanner.js"
+  ]);
+  const { scanner, dataProcessor } = sb.UnipaExt;
+
+  const card = makeMockEl({ tagName: "DIV", className: "lessonArea" });
+  card.append(makeMockEl({ tagName: "P", className: "lessonTitle", textContent: "経済学基礎" }));
+  const detail = makeMockEl({ tagName: "DIV", className: "lessonDetail" });
+  detail.append(makeMockEl({ tagName: "A", textContent: "林 茂" }));
+  const keijiArea = makeMockEl({ tagName: "DIV", className: "lessonKeijiArea" });
+  const r1 = makeMockEl({ tagName: "P" });
+  r1.append(
+    makeMockEl({ tagName: "SPAN", className: "signPortal signPortalCourse", textContent: "コース" }),
+    makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/03/31" }),
+    makeMockEl({ tagName: "A", className: "textTitle", textContent: "【第1回】講義資料を公開しました" })
+  );
+  const r2 = makeMockEl({ tagName: "P" });
+  r2.append(
+    makeMockEl({ tagName: "SPAN", className: "signPortal signPortalCourse", textContent: "コース" }),
+    makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/03/31" }),
+    makeMockEl({ tagName: "A", className: "textTitle", textContent: "【第2回】講義資料を公開しました" })
+  );
+  const r3SameTitleNewDate = makeMockEl({ tagName: "P" });
+  r3SameTitleNewDate.append(
+    makeMockEl({ tagName: "SPAN", className: "signPortal signPortalKeiji", textContent: "掲示" }),
+    makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/11/10" }),
+    makeMockEl({ tagName: "SPAN", className: "textTitle", textContent: "" }),
+    makeMockEl({ tagName: "A", textContent: "【補足】レジュメ更新" })
+  );
+  const r4SameTitlePrevDate = makeMockEl({ tagName: "P" });
+  r4SameTitlePrevDate.append(
+    makeMockEl({ tagName: "SPAN", className: "signPortal signPortalKeiji", textContent: "掲示" }),
+    makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/11/03" }),
+    makeMockEl({ tagName: "A", className: "textTitle", textContent: "【補足】レジュメ更新" })
+  );
+  keijiArea.append(r1, r2, r3SameTitleNewDate, r4SameTitlePrevDate);
+  card.append(detail, keijiArea);
+
+  const ll = makeMockEl({ tagName: "DIV", id: "portalLessonList" });
+  ll.append(card);
+  const doc = makeMockEl({ tagName: "BODY" });
+  doc.append(ll);
+
+  const courses = scanner.scanEnrolledCourses(doc);
+  assert.equal(scanner.matchEnrolledCourse({ title: "臨時休講", from: "林 茂", courses }), "経済学基礎", "2文字教員名で一致すること");
+
+  const scannedPortal = scanner.scanPortalLessonBulletins(doc, courses);
+  assert.equal(scannedPortal.length, 4, "【第n回】違い・別日付同タイトル・空textTitle+a行がすべて抽出されること");
+
+  const merged = dataProcessor.mergeLessonBulletins([], scannedPortal, { fullLessonListScanned: true });
+  assert.equal(merged.length, 4, "mergeLessonBulletinsで【第1回】と【第2回】・別日付同タイトルが1件に潰れないこと");
+
+  // 日表示カードに掲示行が無い (activeDayCourseKeys=[]) ときは既存 portal-lesson を維持する
+  const preservedOnEmptyDay = dataProcessor.mergeLessonBulletins(merged, [], {
+    fullLessonListScanned: false,
+    portalSupportScanned: true,
+    activeDayCourseKeys: []
+  });
+  assert.equal(preservedOnEmptyDay.length, 4, "日表示に掲示行が無いときは既存のportal-lessonキャッシュを保持すること");
+
+  // 掲示板: 休講情報・時間割変更、タイトル内日付/[...] 誤抽出防止、bulletinPageScanned:false で既存保持
+  const bPanel = makeMockEl({ tagName: "DIV", className: "ui-tabs-panel" });
+  const toggleOwn = makeMockEl({ tagName: "DIV", className: "rishuJugyoButton" });
+  toggleOwn.append(makeMockEl({ tagName: "INPUT", attrs: { type: "radio", value: "1" }, checked: true }));
+  const cancelDl = makeMockEl({
+    tagName: "DL",
+    id: "keiji",
+    className: "keiji",
+    textContent: "休講情報 【休講】2099/12/05 2限 [対象全員] [林 茂] 2099/12/02"
+  });
+  cancelDl.append(
+    makeMockEl({ tagName: "SPAN", className: "keijiCategory", textContent: "休講情報" }),
+    makeMockEl({ tagName: "A", className: "ui-commandlink", textContent: "【休講】2099/12/05 2限 [対象全員]" })
+  );
+  const roomDl = makeMockEl({
+    tagName: "DL",
+    id: "keiji",
+    className: "keiji",
+    textContent: "教室変更 教室変更のお知らせ [林 茂] 2099/12/01"
+  });
+  roomDl.append(
+    makeMockEl({ tagName: "SPAN", className: "keijiCategory", textContent: "教室変更" }),
+    makeMockEl({ tagName: "A", className: "ui-commandlink", textContent: "教室変更のお知らせ" })
+  );
+  bPanel.append(toggleOwn, cancelDl, roomDl);
+  const bDoc = makeMockEl({ tagName: "BODY" });
+  bDoc.append(bPanel);
+
+  const pageBulletins = scanner.scanBulletinPageLessonBulletins(bDoc, courses);
+  assert.equal(pageBulletins.length, 2, "休講情報・教室変更カテゴリも掲示板走査で取得されること");
+  assert.equal(pageBulletins[0].date, "2099/12/02", "タイトル内の実施日ではなく末尾の公開日を抽出すること");
+  assert.equal(pageBulletins[0].from, "林 茂", "タイトル内の角括弧ではなく差出人を抽出すること");
+  assert.equal(pageBulletins[0].lessonName, "経済学基礎", "2文字教員名から履修科目名を紐付けること");
+
+  // 他タブ走査 (0件等) でも bulletinPageScanned:false なら既存 bulletin-page が消えない
+  const preservedBulletin = dataProcessor.mergeLessonBulletins(pageBulletins, [], { bulletinPageScanned: false });
+  assert.equal(preservedBulletin.length, 2, "掲示板の空タブ等を開いても既存bulletin-pageキャッシュを消さないこと");
+});

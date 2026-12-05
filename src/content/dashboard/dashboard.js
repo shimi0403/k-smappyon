@@ -769,9 +769,21 @@
       const summary = extractRowSummary(row, fallbackLesson, "lesson-keiji");
       if (summary) lessonKeijiRows.push(summary);
     });
-    const lessonKeijiScanned = Boolean(document.querySelector?.("#portalLessonList .lessonArea"));
+    const lessonAreaSel = domSelectors.lessonArea || ".lessonArea";
+    const lessonKeijiAreaSel = domSelectors.lessonKeijiArea || ".lessonKeijiArea";
+    const lessonTitleSel = domSelectors.lessonTitle || ".lessonTitle";
+    const portalLessonListSel = domSelectors.portalLessonList || "#portalLessonList";
+    const portalSchedule2Sel = domSelectors.portalSchedule2 || "#portalSchedule2";
+    const portalLessonAreas = document.querySelectorAll?.(`${portalLessonListSel} ${lessonAreaSel}`) || [];
+    const lessonKeijiScanned = portalLessonAreas.length > 0 && Boolean(document.querySelector?.(`${portalLessonListSel} ${lessonKeijiAreaSel}`));
     const storedEnrolled = normalizeStoredList(result[enrolledCoursesKey]?.courses || result[enrolledCoursesKey]);
     const domEnrolled = namespace.scanner?.scanEnrolledCourses?.(document) || [];
+    const attendanceEnrolled = normalizeStoredList(result[keys.attendanceEntries])
+      .filter((item) => item?.title)
+      .map((item) => ({
+        name: item.title,
+        teachers: item.instructor ? [item.instructor] : []
+      }));
     const extraCourseNames = [
       ...Object.keys(result[keys.profileCourseState]?.courses || {}),
       ...Object.keys(serverCounts),
@@ -779,19 +791,26 @@
       ...cleanedQuestionnaires.map((item) => item?.lessonName),
       ...storedTests.map((item) => item?.lessonName)
     ].filter(Boolean);
-    const mergedEnrolledCourses = mergeEnrolledCourses(storedEnrolled, domEnrolled, extraCourseNames);
+    const mergedEnrolledCourses = mergeEnrolledCourses(storedEnrolled, domEnrolled.concat(attendanceEnrolled), extraCourseNames);
     const rawBulletins = normalizeStoredList(result[lessonBulletinsKey]);
     const scannedBulletins = namespace.scanner?.scanPortalLessonBulletins?.(document, mergedEnrolledCourses) || [];
-    const activeDayCourseKeys = Array.from(document.querySelectorAll?.("#portalSchedule2 .lessonTitle") || [])
-      .map((node) => {
-        const cleaned = namespace.scanner?.cleanCourseLabel?.(node.textContent || "") || String(node.textContent || "").trim();
+    const activeDayCourseKeys = Array.from(document.querySelectorAll?.(`${portalSchedule2Sel} ${lessonAreaSel}`) || [])
+      .filter((card) => Boolean(card.querySelector?.(lessonKeijiSel)))
+      .map((card) => {
+        const rawTitle = card.querySelector?.(lessonTitleSel)?.textContent || "";
+        const cleaned = namespace.scanner?.cleanCourseLabel?.(rawTitle) || String(rawTitle).trim();
         return namespace.scanner?.normalizeCourseMatchKey?.(cleaned) || "";
       })
       .filter(Boolean);
+    const portalSupportScanned = Boolean(
+      portalListRoot &&
+      !portalHasMore &&
+      (portalRows.length > 0 || portalListRoot.querySelector?.(".ui-datalist-empty-message, ul.ui-datalist-data"))
+    );
     const mergedBulletins = namespace.dataProcessor?.mergeLessonBulletins
       ? namespace.dataProcessor.mergeLessonBulletins(rawBulletins, scannedBulletins, {
           fullLessonListScanned: lessonKeijiScanned,
-          portalSupportScanned: Boolean(portalListRoot),
+          portalSupportScanned,
           activeDayCourseKeys
         })
       : scannedBulletins;
@@ -977,7 +996,7 @@
     );
     const scanned = namespace.scanner?.scanBulletinPageLessonBulletins?.(document, enrolledCourses) || [];
     const merged = namespace.dataProcessor?.mergeLessonBulletins
-      ? namespace.dataProcessor.mergeLessonBulletins(prevBulletins, scanned, { bulletinPageScanned: true })
+      ? namespace.dataProcessor.mergeLessonBulletins(prevBulletins, scanned, { bulletinPageScanned: false })
       : scanned;
     if (JSON.stringify(serializable(merged)) !== JSON.stringify(serializable(prevBulletins))) {
       await storageSet({
@@ -1083,8 +1102,9 @@
 
   function wizardActive() {
     // 更新wizard動作中は巡回が直接rescanするため、observer由来の重複走査を抑止する。
-    // (page_enhancerの展開抑止と同一判定)
-    if (document.getElementById("unipa-update-wizard")) return true;
+    // 完了バナー表示中は抑止しない。
+    const wizardEl = document.getElementById("unipa-update-wizard");
+    if (wizardEl && !wizardEl.classList?.contains?.("is-complete")) return true;
     try {
       return sessionStorage.getItem("unipa.update.wizard.active") === "1";
     } catch (_error) {
@@ -1094,11 +1114,28 @@
 
   function startObserver() {
     if (observer || !document.documentElement) return;
+    const dom = namespace.selectors?.DOM || {};
+    const portalMutationSel = [
+      dom.portalMain || "#portalSupport",
+      dom.portalLessonList || "#portalLessonList",
+      "#portalSchedule1",
+      dom.portalSchedule2 || "#portalSchedule2"
+    ].join(", ");
+    const fastRescanSel = [
+      portalMutationSel,
+      dom.bulletinTabArea || "[id*='tabArea']",
+      dom.bulletinLessonToggle || ".rishuJugyoButton",
+      dom.bulletinKeijiItem || "dl.keiji, dl#keiji"
+    ].join(", ");
     observer = new MutationObserver((mutations) => {
       if (mutationIsOnlyExtension(mutations) || wizardActive()) return;
       const portalListChanged = mutations.some((mutation) => {
         const target = mutation.target?.nodeType === Node.ELEMENT_NODE ? mutation.target : mutation.target?.parentElement;
-        return Boolean(target?.closest?.("#portalSupport, #portalLessonList, #portalSchedule1, #portalSchedule2"));
+        return Boolean(target?.closest?.(portalMutationSel));
+      });
+      const bulletinListChanged = !portalListChanged && mutations.some((mutation) => {
+        const target = mutation.target?.nodeType === Node.ELEMENT_NODE ? mutation.target : mutation.target?.parentElement;
+        return Boolean(target?.closest?.(fastRescanSel));
       });
       if (portalListChanged) {
         const cachedState = namespace.uiRenderer?.getLastState?.();
@@ -1106,7 +1143,7 @@
           withPausedObserver(() => namespace.uiRenderer?.syncPortalVisuals?.(cachedState, { skipDashboard: true }));
         }
       }
-      scheduleRescan(portalListChanged ? PORTAL_RESCAN_DELAY : RESCAN_DELAY);
+      scheduleRescan((portalListChanged || bulletinListChanged) ? PORTAL_RESCAN_DELAY : RESCAN_DELAY);
     });
     observeDocument();
   }

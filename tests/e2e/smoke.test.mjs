@@ -6905,3 +6905,98 @@ test("ホーム上部全タブ個別切替: 期限あり・履修授業の掲示
   });
   assert.equal(popupChecks.every((c) => c.count === 1 && c.visible), true, "全7タブトグルがポップアップに重複なく表示されること");
 });
+
+test("履修授業の掲示 E2E: 【第n回】複数件・空textTitle+a・パネル空化後の再描画復帰が機能する", async (t) => {
+  const savedSettings = await storageGet("unipa.settings");
+  const savedBulletins = await storageGet("unipa.lesson.bulletins");
+  const savedEnrolled = await storageGet("unipa.enrolled.courses");
+  t.after(async () => {
+    await storageSet({ "unipa.settings": savedSettings || {} });
+    if (savedBulletins) await storageSet({ "unipa.lesson.bulletins": savedBulletins });
+    else await storageRemove("unipa.lesson.bulletins");
+    if (savedEnrolled) await storageSet({ "unipa.enrolled.courses": savedEnrolled });
+    else await storageRemove("unipa.enrolled.courses");
+  });
+
+  await storageRemove("unipa.lesson.bulletins");
+  await storageRemove("unipa.enrolled.courses");
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: true,
+      showLessonBulletinTab: true
+    }
+  });
+
+  const testUrl = "https://ksmapy.kokugakuin.ac.jp/__e2e__/lesson-bulletin-regression";
+  const handler = (route) => route.fulfill({
+    status: 200,
+    contentType: "text/html; charset=utf-8",
+    body: `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>K-SMAPY ホーム</title></head><body>
+      <div id="headerForm"></div>
+      <div id="mainWrapBottomPortal">
+        <div id="portalSupport">
+          <div class="ui-tabs ui-widget">
+            <ul class="ui-tabs-nav ui-widget-header">
+              <li class="ui-state-default ui-tabs-selected ui-state-active"><a href="#tab-imp">重要</a></li>
+            </ul>
+            <div class="ui-tabs-panels">
+              <div id="tab-imp" class="ui-tabs-panel">
+                <ul class="ui-datalist-data">
+                  <li class="ui-datalist-item"><span><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/09</span><a class="textTitle" href="#">緊急連絡</a><span class="textFrom">[林 茂]</span></span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="portalCont">
+          <div id="portalDate"><p><span class="dateDisp">2099/11/09(月)</span></p></div>
+          <div id="portalSchedule2">
+            <ul class="ui-datalist-data"><li class="ui-datalist-item"><div class="lessonArea"><div class="lessonMain"><p class="lessonTitle">統計学基礎</p></div></div></li></ul>
+          </div>
+          <div id="portalLessonList">
+            <ul class="ui-datalist-data">
+              <li class="ui-datalist-item"><div class="lessonArea"><div class="lessonMain"><p class="lessonTitle">統計学基礎</p><div class="lessonDetail"><a href="#">林 茂</a></div><div class="lessonKeijiArea">
+                <p><span class="signPortal signPortalCourse">コース</span><span class="textDate">2099/03/31</span><a class="textTitle" href="#">【第1回】講義資料</a></p>
+                <p><span class="signPortal signPortalCourse">コース</span><span class="textDate">2099/03/31</span><a class="textTitle" href="#">【第2回】講義資料</a></p>
+                <p><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/05</span><span class="textTitle"></span><a href="#">空textTitle救済連絡</a></p>
+              </div></div></div></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </body></html>`
+  });
+  await context.route(testUrl, handler);
+  t.after(async () => { await context.unroute(testUrl, handler).catch(() => {}); });
+
+  const page = await context.newPage();
+  t.after(async () => { await page.close().catch(() => {}); });
+  await page.goto(testUrl);
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins-li a", { timeout: 10000 });
+  await page.locator("#unipa-ext-tab-lesson-bulletins-li a").click();
+  await page.waitForSelector("#unipa-official-lesson-bulletin-search", { timeout: 10000 });
+
+  const initial = await page.evaluate(() => ({
+    label: document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent?.trim(),
+    titles: Array.from(document.querySelectorAll("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title")).map((el) => el.textContent?.trim())
+  }));
+  assert.equal(initial.label, "履修授業の掲示 (4)");
+  assert.equal(initial.titles.includes("【第1回】講義資料"), true);
+  assert.equal(initial.titles.includes("【第2回】講義資料"), true);
+  assert.equal(initial.titles.includes("空textTitle救済連絡"), true);
+  assert.equal(initial.titles.includes("緊急連絡"), true, "2文字教員名の一致も表示されること");
+
+  // 外部要因でパネル中身が空になってもシグネチャ一致で空固定せず再描画で復旧すること
+  await page.evaluate(() => {
+    const panel = document.getElementById("unipa-ext-tab-lesson-bulletins");
+    if (panel) panel.textContent = "";
+    const li = document.createElement("li");
+    li.className = "ui-datalist-item";
+    li.innerHTML = '<span><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/10</span><a class="textTitle" href="#">追加通知</a><span class="textFrom">[林 茂]</span></span>';
+    document.querySelector("#tab-imp ul.ui-datalist-data")?.appendChild(li);
+  });
+  await page.waitForFunction(() => document.querySelectorAll("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title").length === 5, null, { timeout: 10000 });
+});
