@@ -207,6 +207,7 @@
     const deadlines = Array.isArray(context.deadlines) ? context.deadlines : [];
     const questionnaires = Array.isArray(context.questionnaires) ? context.questionnaires : [];
     const tests = Array.isArray(context.tests) ? context.tests : [];
+    const lessonBulletins = Array.isArray(context.lessonBulletins) ? context.lessonBulletins : [];
     const questionnaireFetched = Boolean(context.questionnaireFetched);
     const testFetched = Boolean(context.testFetched);
     const courseMap = context.courseMap && typeof context.courseMap === "object" ? context.courseMap : {};
@@ -263,12 +264,12 @@
           const parsed = namespace.dateUtils?.extractDueDate?.(entryDate);
           if (parsed && parsed.getTime() < now - 2 * 24 * 60 * 60 * 1000) keep = false;
         }
-      } else if (source === "lesson-keiji") {
+      } else if (source === "lesson-keiji" || source === "portal-lesson" || source === "bulletin-page") {
         if (lessonKeijiScanned) {
-          keep = matchesAny(lessonKeijiRows, key, entry) || matchesAny(portalRows, key, entry);
+          keep = matchesAny(lessonKeijiRows, key, entry) || matchesAny(portalRows, key, entry) || matchesAny(lessonBulletins, key, entry);
         }
       } else if (portalScanned && !portalHasMore) {
-        keep = matchesAny(portalRows, key, entry) || matchesAny(lessonKeijiRows, key, entry);
+        keep = matchesAny(portalRows, key, entry) || matchesAny(lessonKeijiRows, key, entry) || matchesAny(lessonBulletins, key, entry);
       }
 
       if (keep) next[key] = entry;
@@ -470,6 +471,96 @@
     return collect(row).join(" ").replace(/[\s\u3000]+/g, " ").trim();
   }
 
+  const LESSON_BULLETIN_MAX_AGE_MS = 30 * 86400000;
+  const LESSON_BULLETIN_LIMIT = 200;
+  const LESSON_BULLETIN_PRIORITY = {
+    "portal-lesson": 3,
+    "portal-support": 2,
+    "bulletin-page": 1
+  };
+
+  function bulletinDateSortValue(entry) {
+    const raw = String(entry?.date || "").trim();
+    const m = raw.match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?/);
+    if (!m) return 0;
+    const yyyy = Number(m[1]);
+    const mm = Number(m[2]) - 1;
+    const dd = Number(m[3]);
+    const hh = m[4] ? Number(m[4]) : 0;
+    const mi = m[5] ? Number(m[5]) : 0;
+    return Date.UTC(yyyy, mm, dd, hh, mi);
+  }
+
+  function mergeLessonBulletins(existingEntries = [], incomingEntries = [], options = {}) {
+    const now = Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now();
+    const fullLessonListScanned = Boolean(options.fullLessonListScanned);
+    const portalSupportScanned = Boolean(options.portalSupportScanned);
+    const bulletinPageScanned = Boolean(options.bulletinPageScanned);
+    const activeDayKeys = new Set(Array.from(options.activeDayCourseKeys || []).filter(Boolean));
+    const normKey = (v) => String(v || "")
+      .normalize("NFKC")
+      .replace(/【[^】]*】/g, "")
+      .replace(/[（(]\d{2,}[)）]/g, "")
+      .replace(/[（）()[\]［］「」『』・:：\s\u3000]/g, "")
+      .toLowerCase();
+
+    const keptExisting = (Array.isArray(existingEntries) ? existingEntries : []).filter((entry) => {
+      if (!entry || !entry.title) return false;
+      const seenMs = Date.parse(entry.lastSeenAt || "");
+      if (Number.isFinite(seenMs) && now - seenMs > LESSON_BULLETIN_MAX_AGE_MS) return false;
+      const src = String(entry.source || "");
+      if (src === "portal-lesson") {
+        if (fullLessonListScanned) return false;
+        if (activeDayKeys.size) {
+          const courseKey = normKey(entry.lessonName || entry.from);
+          if (courseKey && activeDayKeys.has(courseKey)) return false;
+        }
+      } else if (src === "portal-support" && portalSupportScanned) {
+        return false;
+      } else if (src === "bulletin-page" && bulletinPageScanned) {
+        return false;
+      }
+      return true;
+    });
+
+    const combined = keptExisting.concat((Array.isArray(incomingEntries) ? incomingEntries : []).filter((e) => e && e.title));
+    const byKey = new Map();
+    combined.forEach((entry) => {
+      const key = `${normKey(entry.title)}|${normKey(entry.lessonName || entry.from)}`;
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, { ...entry });
+        return;
+      }
+      const nextPri = LESSON_BULLETIN_PRIORITY[entry.source] || 0;
+      const prevPri = LESSON_BULLETIN_PRIORITY[existing.source] || 0;
+      const primary = nextPri >= prevPri ? entry : existing;
+      const secondary = nextPri >= prevPri ? existing : entry;
+      byKey.set(key, {
+        ...secondary,
+        ...primary,
+        date: primary.date || secondary.date || "",
+        lessonName: primary.lessonName || secondary.lessonName || "",
+        from: primary.from || secondary.from || "",
+        signText: primary.signText || secondary.signText || "掲示",
+        signClass: primary.signClass || secondary.signClass || "signPortal signPortalKeiji signPortalLetterSpace",
+        category: primary.category || secondary.category || "",
+        isNew: Boolean(primary.isNew || secondary.isNew),
+        isImportant: Boolean(primary.isImportant || secondary.isImportant),
+        lastSeenAt: String(primary.lastSeenAt || "") >= String(secondary.lastSeenAt || "")
+          ? (primary.lastSeenAt || secondary.lastSeenAt || "")
+          : (secondary.lastSeenAt || primary.lastSeenAt || "")
+      });
+    });
+
+    return Array.from(byKey.values())
+      .sort((a, b) => (
+        (bulletinDateSortValue(b) - bulletinDateSortValue(a))
+        || String(b.lastSeenAt || "").localeCompare(String(a.lastSeenAt || ""))
+      ))
+      .slice(0, LESSON_BULLETIN_LIMIT);
+  }
+
   namespace.dataProcessor = {
     deduplicateAndSort,
     cleanExpiredCache,
@@ -483,7 +574,8 @@
     pruneStaleHiddenItems,
     isCompletedItem,
     deduplicateQuestionnaires,
-    extractStatusText
+    extractStatusText,
+    mergeLessonBulletins
   };
   globalThis.UnipaExt = namespace;
 })();

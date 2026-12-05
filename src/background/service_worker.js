@@ -27,6 +27,8 @@ chrome.runtime.onInstalled.addListener((details) => {
   const UPDATE_CACHE_KEYS = [
     storageKeys.questionnaireEntries,
     storageKeys.testEntries,
+    storageKeys.lessonBulletinEntries,
+    storageKeys.enrolledCourses,
     storageKeys.deadlineEntries,
     storageKeys.attendanceEntries,
     storageKeys.assignmentDetails,

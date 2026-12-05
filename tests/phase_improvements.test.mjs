@@ -495,3 +495,228 @@ test("自動ログアウト対策: selectKeepaliveTab・session_keeper継続・�
   assert.equal(keepRes.state, "維持", "3秒超過後はテキスト入力中でもサーバー維持を実行すること");
   keeperSb.UnipaExt.sessionKeeper.stop();
 });
+
+test("履修授業の掲示: scanEnrolledCourses・matchEnrolledCourse・掲示スキャン・mergeLessonBulletins が正確に抽出・統合する", () => {
+  function makeMockEl(opts = {}) {
+    const classSet = new Set(String(opts.className || "").split(/\s+/).filter(Boolean));
+    const el = {
+      tagName: String(opts.tagName || "DIV").toUpperCase(),
+      id: opts.id || "",
+      className: String(opts.className || ""),
+      textContent: opts.textContent || "",
+      checked: Boolean(opts.checked),
+      dataset: { ...(opts.dataset || {}) },
+      attributes: { ...(opts.attrs || {}) },
+      children: [],
+      parentElement: null,
+      classList: {
+        contains: (c) => classSet.has(c),
+        add: (c) => classSet.add(c),
+        remove: (c) => classSet.delete(c)
+      },
+      hasAttribute: (k) => Object.prototype.hasOwnProperty.call(el.attributes, k),
+      getAttribute: (k) => (Object.prototype.hasOwnProperty.call(el.attributes, k) ? el.attributes[k] : null),
+      closest: (sel) => {
+        const parts = String(sel || "").split(",").map((s) => s.trim()).filter(Boolean);
+        let cur = el;
+        while (cur) {
+          if (parts.some((p) => {
+            if (p.startsWith("#")) return cur.id === p.slice(1);
+            if (p.startsWith(".")) return cur.classList.contains(p.slice(1));
+            if (p === "[data-unipa-extension]") return Object.prototype.hasOwnProperty.call(cur.attributes, "data-unipa-extension") || Boolean(cur.dataset.unipaExtension);
+            if (p === "[data-unipa-ext-panel]") return Object.prototype.hasOwnProperty.call(cur.attributes, "data-unipa-ext-panel") || Boolean(cur.dataset.unipaExtPanel);
+            return false;
+          })) return cur;
+          cur = cur.parentElement;
+        }
+        return null;
+      },
+      querySelectorAll: (sel) => {
+        const parts = String(sel || "").split(",").map((s) => s.trim()).filter(Boolean);
+        const res = [];
+        const matchOne = (node, p) => {
+          const tokens = p.split(/\s+/).filter(Boolean);
+          const leaf = tokens[tokens.length - 1];
+          let ok = false;
+          if (leaf === "a") ok = node.tagName === "A";
+          else if (leaf === "p") ok = node.tagName === "P";
+          else if (leaf === "dl.keiji" || leaf === "dl#keiji") ok = node.tagName === "DL" && (node.id === "keiji" || node.classList.contains("keiji"));
+          else if (leaf === "input[type='radio'][value='1']") ok = node.tagName === "INPUT" && node.getAttribute("type") === "radio" && node.getAttribute("value") === "1";
+          else if (leaf === ".ui-button.ui-state-active") ok = node.classList.contains("ui-button") && node.classList.contains("ui-state-active");
+          else if (leaf.startsWith(".")) ok = node.classList.contains(leaf.slice(1));
+          else if (leaf.startsWith("li.")) ok = node.tagName === "LI" && node.classList.contains(leaf.slice(3));
+          else if (leaf === "[data-unipa-timetable-course]") ok = Boolean(node.dataset?.unipaTimetableCourse);
+          if (!ok) return false;
+          if (tokens.length === 1) return true;
+          const ancestorSpec = tokens[tokens.length - 2];
+          return Boolean(node.parentElement?.closest?.(ancestorSpec));
+        };
+        const walk = (node) => {
+          for (const child of node.children) {
+            if (parts.some((p) => matchOne(child, p))) res.push(child);
+            walk(child);
+          }
+        };
+        walk(el);
+        return res;
+      },
+      querySelector: (sel) => el.querySelectorAll(sel)[0] || null,
+      append: (...nodes) => {
+        nodes.filter(Boolean).forEach((n) => {
+          n.parentElement = el;
+          el.children.push(n);
+        });
+        return el;
+      },
+      cloneNode: () => makeMockEl({
+        tagName: el.tagName,
+        id: el.id,
+        className: el.className,
+        textContent: el.textContent,
+        dataset: el.dataset,
+        attrs: el.attributes
+      })
+    };
+    return el;
+  }
+
+  const card1 = makeMockEl({ tagName: "DIV", className: "lessonArea" });
+  const title1 = makeMockEl({ tagName: "P", className: "lessonTitle", textContent: "憲法論A 【火曜2限】(1042)" });
+  const detail1 = makeMockEl({ tagName: "DIV", className: "lessonDetail" });
+  detail1.append(makeMockEl({ tagName: "A", textContent: "佐藤 花子" }));
+  const keijiArea1 = makeMockEl({ tagName: "DIV", className: "lessonKeijiArea" });
+  const kRow1 = makeMockEl({ tagName: "P" });
+  kRow1.append(
+    makeMockEl({ tagName: "SPAN", className: "signPortal signPortalKeiji", textContent: "掲示" }),
+    makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/10/05" }),
+    makeMockEl({ tagName: "A", className: "textTitle", textContent: "第3回講義レジュメ配布" })
+  );
+  keijiArea1.append(kRow1);
+  card1.append(title1, detail1, keijiArea1);
+
+  const portalLessonList = makeMockEl({ tagName: "DIV", id: "portalLessonList" });
+  portalLessonList.append(card1);
+
+  const impRowCourse = makeMockEl({ tagName: "LI", className: "ui-datalist-item" });
+  impRowCourse.append(
+    makeMockEl({ tagName: "SPAN", className: "signPortal signPortalKeiji", textContent: "掲示" }),
+    makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/10/08" }),
+    makeMockEl({ tagName: "A", className: "textTitle", textContent: "教室変更のお知らせ" }),
+    makeMockEl({ tagName: "SPAN", className: "textFrom", textContent: "[佐藤　花子]" })
+  );
+  const impRowDup = makeMockEl({ tagName: "LI", className: "ui-datalist-item" });
+  impRowDup.append(
+    makeMockEl({ tagName: "SPAN", className: "signPortal signPortalKeiji", textContent: "掲示" }),
+    makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/10/05" }),
+    makeMockEl({ tagName: "A", className: "textTitle", textContent: "第3回講義レジュメ配布" }),
+    makeMockEl({ tagName: "SPAN", className: "textFrom", textContent: "[憲法論A]" })
+  );
+  const impRowOffice = makeMockEl({ tagName: "LI", className: "ui-datalist-item" });
+  impRowOffice.append(
+    makeMockEl({ tagName: "SPAN", className: "signPortal signPortalKeiji", textContent: "掲示" }),
+    makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/10/09" }),
+    makeMockEl({ tagName: "A", className: "textTitle", textContent: "奨学金申請の全体案内" }),
+    makeMockEl({ tagName: "SPAN", className: "textFrom", textContent: "[教学事務部 教務課]" })
+  );
+  const impRowOtherCourse = makeMockEl({ tagName: "LI", className: "ui-datalist-item" });
+  impRowOtherCourse.append(
+    makeMockEl({ tagName: "SPAN", className: "signPortal signPortalKeiji", textContent: "掲示" }),
+    makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/10/09" }),
+    makeMockEl({ tagName: "A", className: "textTitle", textContent: "他科目の補講" }),
+    makeMockEl({ tagName: "SPAN", className: "textFrom", textContent: "[量子力学特論]" })
+  );
+  const impRowTask = makeMockEl({ tagName: "LI", className: "ui-datalist-item" });
+  impRowTask.append(
+    makeMockEl({ tagName: "SPAN", className: "signPortal signPortalKadai", textContent: "課題" }),
+    makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/10/10" }),
+    makeMockEl({ tagName: "A", className: "textTitle", textContent: "課題1" }),
+    makeMockEl({ tagName: "SPAN", className: "textFrom", textContent: "[憲法論A]" })
+  );
+  const portalSupport = makeMockEl({ tagName: "DIV", id: "portalSupport" });
+  portalSupport.append(impRowCourse, impRowDup, impRowOffice, impRowOtherCourse, impRowTask);
+
+  const mockDoc = makeMockEl({ tagName: "BODY" });
+  mockDoc.append(portalLessonList, portalSupport);
+
+  const sb = loadInSandbox([
+    "src/shared/constants.js",
+    "src/shared/selectors.js",
+    "src/shared/storage.js",
+    "src/shared/utils.js",
+    "src/content/dashboard/constants.js",
+    "src/content/dashboard/date_utils.js",
+    "src/content/dashboard/classification_utils.js",
+    "src/content/dashboard/data_processor.js",
+    "src/content/dashboard/scanner.js"
+  ]);
+  const { scanner, dataProcessor } = sb.UnipaExt;
+
+  const courses = scanner.scanEnrolledCourses(mockDoc);
+  assert.equal(courses.length, 1);
+  assert.equal(courses[0].name, "憲法論A");
+  assert.deepEqual(courses[0].teachers, ["佐藤 花子"]);
+
+  assert.equal(scanner.matchEnrolledCourse({ title: "休講案内", from: "教学事務部 教務課", courses }), "");
+  assert.equal(scanner.matchEnrolledCourse({ title: "憲法論Aの補講について", from: "教学事務部", courses }), "憲法論A");
+  assert.equal(scanner.matchEnrolledCourse({ title: "教室変更のお知らせ", from: "佐藤　花子", courses }), "憲法論A");
+
+  const portalBulletins = scanner.scanPortalLessonBulletins(mockDoc, courses);
+  assert.equal(portalBulletins.length, 2, "授業掲示2件のみ抽出し重複・事務・未履修・課題を除外すること");
+  assert.equal(portalBulletins[0].source, "portal-lesson");
+  assert.equal(portalBulletins[1].title, "教室変更のお知らせ");
+  assert.equal(portalBulletins[1].lessonName, "憲法論A");
+
+  // 掲示板ページ (.rishuJugyoButton) 走査: 授業カテゴリのみ採用し、他カテゴリを除外
+  const bPanel = makeMockEl({ tagName: "DIV", className: "ui-tabs-panel" });
+  const toggleOwn = makeMockEl({ tagName: "DIV", className: "rishuJugyoButton" });
+  toggleOwn.append(makeMockEl({ tagName: "INPUT", attrs: { type: "radio", value: "1" }, checked: true }));
+  const dlLesson = makeMockEl({
+    tagName: "DL",
+    id: "keiji",
+    className: "keiji",
+    textContent: "授業に関する連絡 オンデマンド公開案内 [山田 一郎] 2099/10/11"
+  });
+  dlLesson.append(
+    makeMockEl({ tagName: "SPAN", className: "keijiCategory", textContent: "授業に関する連絡" }),
+    makeMockEl({ tagName: "A", className: "ui-commandlink", textContent: "オンデマンド公開案内" }),
+    makeMockEl({ tagName: "I", className: "iconColorNew" })
+  );
+  const dlNonLesson = makeMockEl({
+    tagName: "DL",
+    id: "keiji",
+    className: "keiji",
+    textContent: "（学部）教務に関するお知らせ 履修登録注意 [教務課] 2099/10/12"
+  });
+  dlNonLesson.append(
+    makeMockEl({ tagName: "SPAN", className: "keijiCategory", textContent: "（学部）教務に関するお知らせ" }),
+    makeMockEl({ tagName: "A", className: "ui-commandlink", textContent: "履修登録注意" })
+  );
+  bPanel.append(toggleOwn, dlLesson, dlNonLesson);
+  const bDoc = makeMockEl({ tagName: "BODY" });
+  bDoc.append(bPanel);
+
+  const pageBulletins = scanner.scanBulletinPageLessonBulletins(bDoc, courses);
+  assert.equal(pageBulletins.length, 1, "「自分に関する掲示のみ」選択中は授業カテゴリのみ全件採用すること");
+  assert.equal(pageBulletins[0].title, "オンデマンド公開案内");
+  assert.equal(pageBulletins[0].isNew, true);
+
+  // mergeLessonBulletins: 日付降順・別曜日の授業掲示保持・全件一覧スキャン時の更新
+  const existing = [
+    { id: "old-tue", title: "火曜授業の古い連絡", lessonName: "マクロ経済学", date: "2099/10/01", source: "portal-lesson", lastSeenAt: new Date().toISOString() },
+    { id: "expired", title: "1ヶ月以上前の連絡", lessonName: "憲法論A", date: "2020/01/01", source: "portal-lesson", lastSeenAt: "2020-02-01T00:00:00.000Z" }
+  ];
+  const mergedDay = dataProcessor.mergeLessonBulletins(existing, portalBulletins, {
+    fullLessonListScanned: false,
+    portalSupportScanned: true,
+    activeDayCourseKeys: [scanner.normalizeCourseMatchKey("憲法論A")]
+  });
+  assert.equal(mergedDay.some((item) => item.title === "火曜授業の古い連絡"), true, "日表示時は他曜日科目の既存授業掲示を保持すること");
+  assert.equal(mergedDay.some((item) => item.title === "1ヶ月以上前の連絡"), false, "30日超過キャッシュは整理されること");
+  assert.equal(mergedDay[0].date, "2099/10/08", "日付降順で新しい掲示が先頭に来ること");
+
+  const mergedFull = dataProcessor.mergeLessonBulletins(mergedDay, portalBulletins, {
+    fullLessonListScanned: true,
+    portalSupportScanned: true
+  });
+  assert.equal(mergedFull.some((item) => item.title === "火曜授業の古い連絡"), false, "#portalLessonList 全件走査時は消えたportal-lessonを整理すること");
+});

@@ -69,6 +69,11 @@
       reason: "「好きな画像を背景に表示」がOFFのため無効です"
     },
     {
+      when: (s) => s.showImportantTab === false,
+      ids: ["portalConsolidationEnabled"],
+      reason: "「重要タブを表示」がOFFのため無効です"
+    },
+    {
       when: (s) => s.dashboardEnabled === false,
       ids: [
         "dashboardShowTasks", "dashboardShowQuestionnaires",

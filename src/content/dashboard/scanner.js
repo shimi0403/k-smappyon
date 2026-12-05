@@ -710,6 +710,297 @@
     return Array.from(found.values());
   }
 
+  const OFFICE_FROM_RE = /教務|事務|学生課|キャリア|支援|センター|図書館|保健|委員会|学部|研究科|本部|大学/;
+
+  function normalizeCourseMatchKey(raw) {
+    return String(raw || "")
+      .normalize("NFKC")
+      .replace(/【[^】]*】/g, "")
+      .replace(/[（(]\d{2,}[)）]/g, "")
+      .replace(/[（）()[\]［］「」『』・:：\s\u3000]/g, "")
+      .toLowerCase();
+  }
+
+  function isBulletinKind(rawSignText, signEl = null) {
+    const sign = String(rawSignText || "").replace(/[\s\u3000]+/g, "");
+    if (/課題|アンケ|テスト|終日/.test(sign)) return false;
+    if (
+      signEl?.classList?.contains?.("signPortalKadai")
+      || signEl?.classList?.contains?.("signPortalEnquete")
+      || signEl?.classList?.contains?.("signPortalTest")
+    ) {
+      return false;
+    }
+    return Boolean(sign || signEl?.classList?.contains?.("signPortal"));
+  }
+
+  function isValidCourseCandidate(name) {
+    if (!name || name === namespace.constants.OTHER_LESSON_NAME) return false;
+    if (namespace.utils?.isGenericCourseLabel?.(name)) return false;
+    return !/^(?:TOP|ホーム|もどる|戻る|一覧|ヘルプ)$/i.test(name);
+  }
+
+  function scanEnrolledCourses(doc = document) {
+    const dom = namespace.selectors?.DOM || {};
+    const byKey = new Map();
+    const upsert = (rawName, teachers = []) => {
+      const cleaned = cleanCourseLabel(rawName) || String(rawName || "").replace(/[\s\u3000]+/g, " ").trim();
+      if (!isValidCourseCandidate(cleaned)) return;
+      const key = normalizeCourseMatchKey(cleaned);
+      if (!key || key.length < 2) return;
+      const entry = byKey.get(key) || { name: cleaned, key, teachers: new Set() };
+      if (cleaned.length > entry.name.length) entry.name = cleaned;
+      (teachers || []).forEach((teacher) => {
+        const cleanTeacher = String(teacher || "").replace(/[\s\u3000]+/g, " ").trim();
+        if (cleanTeacher && !OFFICE_FROM_RE.test(cleanTeacher)) entry.teachers.add(cleanTeacher);
+      });
+      byKey.set(key, entry);
+    };
+
+    const cardSel = `${dom.portalLessonList || "#portalLessonList"} ${dom.lessonArea || ".lessonArea"}, ${dom.portalSchedule2 || "#portalSchedule2"} ${dom.lessonArea || ".lessonArea"}`;
+    doc.querySelectorAll?.(cardSel)?.forEach((card) => {
+      if (card.closest?.("[data-unipa-extension]")) return;
+      const title = text(card.querySelector?.(dom.lessonTitle || ".lessonTitle"));
+      const teachers = Array.from(card.querySelectorAll?.(dom.lessonTeacherLink || ".lessonDetail a") || [])
+        .map((node) => text(node))
+        .filter(Boolean);
+      upsert(title, teachers);
+    });
+
+    doc.querySelectorAll?.(".jugyoListArea tr, .jugyoListArea .ui-panel")?.forEach((row) => {
+      if (row.closest?.("[data-unipa-extension]") || row.classList?.contains?.("yobiContArea")) return;
+      const target = row.querySelector?.("a, th, td, .ui-panel-title") || row;
+      if (!target) return;
+      const clone = target.cloneNode ? target.cloneNode(true) : null;
+      clone?.querySelectorAll?.("[data-unipa-extension], button, .ui-button, img, .ui-icon")?.forEach((node) => node.remove());
+      upsert(text(clone || target));
+    });
+
+    doc.querySelectorAll?.(dom.courseTopArea || ".cpTopArea .cpTgtName")?.forEach((node) => {
+      upsert(text(node));
+    });
+
+    doc.querySelectorAll?.("[data-unipa-timetable-course]")?.forEach((node) => {
+      upsert(node.dataset?.unipaTimetableCourse || "");
+    });
+
+    return Array.from(byKey.values()).map((entry) => ({
+      name: entry.name,
+      key: entry.key,
+      teachers: Array.from(entry.teachers)
+    }));
+  }
+
+  function matchEnrolledCourse({ title = "", from = "", courses = [] } = {}) {
+    const list = (Array.isArray(courses) ? courses : [])
+      .map((item) => {
+        if (typeof item === "string") {
+          const name = cleanCourseLabel(item) || item.trim();
+          return { name, key: normalizeCourseMatchKey(name), teachers: [] };
+        }
+        const name = String(item?.name || "").trim();
+        const key = String(item?.key || normalizeCourseMatchKey(name));
+        return { name, key, teachers: Array.isArray(item?.teachers) ? item.teachers : [] };
+      })
+      .filter((item) => item.name && item.key);
+    if (!list.length) return "";
+
+    const fromText = String(from || "").replace(/[\s\u3000]+/g, " ").trim();
+    const fromNorm = normalizeCourseMatchKey(fromText);
+    const titleNorm = normalizeCourseMatchKey(title);
+    const fromIsOffice = OFFICE_FROM_RE.test(fromText);
+
+    if (fromNorm) {
+      const exactCourse = list.find((c) => c.key === fromNorm);
+      if (exactCourse) return exactCourse.name;
+    }
+
+    if (!fromIsOffice && fromNorm.length >= 3) {
+      const partialCourse = list
+        .filter((c) => c.key.length >= 3 && (fromNorm.includes(c.key) || c.key.includes(fromNorm)))
+        .sort((a, b) => b.key.length - a.key.length)[0];
+      if (partialCourse) return partialCourse.name;
+    }
+
+    if (titleNorm.length >= 3) {
+      const titleMatch = list
+        .filter((c) => c.key.length >= 3 && titleNorm.includes(c.key))
+        .sort((a, b) => b.key.length - a.key.length)[0];
+      if (titleMatch) return titleMatch.name;
+    }
+
+    if (!fromIsOffice && fromNorm.length >= 3) {
+      const teacherMatches = list.filter((c) =>
+        c.teachers.some((t) => {
+          const tNorm = normalizeCourseMatchKey(t);
+          return tNorm.length >= 3 && tNorm === fromNorm;
+        })
+      );
+      if (teacherMatches.length) return teacherMatches[0].name;
+    }
+
+    return "";
+  }
+
+  function extractRowFromField(row, dom) {
+    return Array.from(row.querySelectorAll?.(dom.textFrom || ".textFrom") || [])
+      .map((node) => text(node))
+      .join("")
+      .replace(/^\[|\]$/g, "")
+      .trim();
+  }
+
+  function scanPortalLessonBulletins(doc = document, enrolledCourses = []) {
+    const dom = namespace.selectors?.DOM || {};
+    const collected = [];
+    const seenKeys = new Set();
+    const normKey = (v) => (namespace.utils?.normalizeKey ? namespace.utils.normalizeKey(v) : normalizeCourseMatchKey(v));
+    const pushItem = (entry) => {
+      if (!entry?.title) return;
+      const dedupeKey = `${normKey(entry.title)}|${normalizeCourseMatchKey(entry.lessonName || entry.from)}|${entry.date || ""}`;
+      if (seenKeys.has(dedupeKey)) return;
+      seenKeys.add(dedupeKey);
+      collected.push(entry);
+    };
+
+    const lessonRowSel = `${dom.portalLessonList || "#portalLessonList"} ${dom.lessonKeijiItem || ".lessonKeijiArea p"}, ${dom.portalSchedule2 || "#portalSchedule2"} ${dom.lessonKeijiItem || ".lessonKeijiArea p"}`;
+    doc.querySelectorAll?.(lessonRowSel)?.forEach((row) => {
+      if (row.closest?.("[data-unipa-extension], [data-unipa-ext-panel]")) return;
+      const signEl = row.querySelector?.(dom.signPortal || ".signPortal");
+      const signText = text(signEl);
+      const titleEl = row.querySelector?.(dom.textTitle || ".textTitle") || row.querySelector?.("a");
+      const title = text(titleEl);
+      if (!title) return;
+      if (signEl) {
+        if (!isBulletinKind(signText, signEl)) return;
+      } else if (/課題|アンケ|テスト/.test(title)) {
+        return;
+      }
+      const card = row.closest?.(dom.lessonArea || ".lessonArea");
+      const cardLesson = cleanCourseLabel(text(card?.querySelector?.(dom.lessonTitle || ".lessonTitle")));
+      const rawFrom = extractRowFromField(row, dom);
+      const lessonName = cardLesson || rawFrom;
+      if (!lessonName) return;
+      const date = text(row.querySelector?.(dom.textDate || ".textDate"));
+      const labelType = signText || "掲示";
+      pushItem({
+        id: makeId("授業掲示", title, lessonName, date),
+        type: labelType,
+        signText: labelType,
+        signClass: String(signEl?.className || "signPortal signPortalKeiji signPortalLetterSpace").trim(),
+        title,
+        date,
+        lessonName,
+        from: rawFrom || lessonName,
+        source: "portal-lesson",
+        fromFullList: Boolean(row.closest?.(dom.portalLessonList || "#portalLessonList")),
+        isNew: false,
+        isImportant: /重要/.test(title),
+        lastSeenAt: new Date().toISOString()
+      });
+    });
+
+    const courses = enrolledCourses.length ? enrolledCourses : scanEnrolledCourses(doc);
+    doc.querySelectorAll?.(dom.portalListItem || "#portalSupport li.ui-datalist-item")?.forEach((row) => {
+      if (row.hasAttribute?.("data-unipa-extension") || row.closest?.("[data-unipa-extension], [data-unipa-ext-panel]")) return;
+      const signEl = row.querySelector?.(dom.signPortal || ".signPortal");
+      if (!signEl) return;
+      const signText = text(signEl);
+      if (!isBulletinKind(signText, signEl)) return;
+      const titleEl = row.querySelector?.(dom.textTitle || ".textTitle") || row.querySelector?.("a");
+      const title = text(titleEl);
+      if (!title) return;
+      const rawFrom = extractRowFromField(row, dom);
+      const matchedCourse = matchEnrolledCourse({ title, from: rawFrom, courses });
+      if (!matchedCourse) return;
+      const date = text(row.querySelector?.(dom.textDate || ".textDate"));
+      const labelType = signText || "掲示";
+      pushItem({
+        id: makeId("授業掲示", title, matchedCourse, date),
+        type: labelType,
+        signText: labelType,
+        signClass: String(signEl?.className || "signPortal signPortalKeiji signPortalLetterSpace").trim(),
+        title,
+        date,
+        lessonName: matchedCourse,
+        from: rawFrom || matchedCourse,
+        source: "portal-support",
+        fromFullList: false,
+        isNew: false,
+        isImportant: /重要/.test(title),
+        lastSeenAt: new Date().toISOString()
+      });
+    });
+
+    return collected;
+  }
+
+  function isOwnLessonBulletinToggleActive(toggle) {
+    if (!toggle) return false;
+    const ownInput = toggle.querySelector?.("input[type='radio'][value='1']");
+    if (ownInput && (ownInput.checked || ownInput.hasAttribute?.("checked"))) return true;
+    const activeBtn = toggle.querySelector?.(".ui-button.ui-state-active");
+    if (activeBtn && /自分に関する掲示のみ/.test(text(activeBtn))) return true;
+    return false;
+  }
+
+  function scanBulletinPageLessonBulletins(doc = document, enrolledCourses = []) {
+    const dom = namespace.selectors?.DOM || {};
+    const toggles = Array.from(doc.querySelectorAll?.(dom.bulletinLessonToggle || ".rishuJugyoButton") || []);
+    if (!toggles.length) return [];
+
+    const courses = enrolledCourses.length ? enrolledCourses : scanEnrolledCourses(doc);
+    const items = [];
+    const seen = new Set();
+
+    toggles.forEach((toggle) => {
+      const ownOnly = isOwnLessonBulletinToggleActive(toggle);
+      const scope = toggle.closest?.(".ui-tabs-panel") || toggle.parentElement?.closest?.("div, section") || doc;
+      const dls = Array.from(scope.querySelectorAll?.(dom.bulletinKeijiItem || "dl.keiji, dl#keiji") || []);
+      dls.forEach((dl) => {
+        if (dl.closest?.("[data-unipa-extension]")) return;
+        const category = text(dl.querySelector?.(".keijiCategory"));
+        if (category && !/授業/.test(category)) return;
+        const titleEl = dl.querySelector?.("a.ui-commandlink, a");
+        const title = text(titleEl);
+        if (!title) return;
+        const rawText = String(dl.textContent || "").replace(/[\s\u3000]+/g, " ").trim();
+        const dateMatch = rawText.match(/\d{4}\/\d{1,2}\/\d{1,2}(?:\s+\d{1,2}:\d{2})?/);
+        const date = dateMatch ? dateMatch[0] : "";
+        const bracketMatch = rawText.match(/\[([^\]]+)\]/);
+        const rawFrom = bracketMatch ? bracketMatch[1].trim() : "";
+        const matchedCourse = matchEnrolledCourse({ title, from: rawFrom, courses });
+        if (!ownOnly && !matchedCourse) return;
+        const lessonName = matchedCourse || rawFrom;
+        const key = `${normalizeCourseMatchKey(title)}|${normalizeCourseMatchKey(lessonName)}|${date}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+
+        const newIcon = dl.querySelector?.(".iconColorNew");
+        const impIcon = dl.querySelector?.(".iconColorAttention");
+        const isNew = Boolean(newIcon && !newIcon.classList?.contains?.("hiddenStyle"));
+        const isImportant = Boolean(impIcon && !impIcon.classList?.contains?.("hiddenStyle")) || /重要/.test(title);
+        items.push({
+          id: makeId("授業掲示", title, lessonName, date),
+          type: "掲示",
+          signText: "掲示",
+          signClass: "signPortal signPortalKeiji signPortalLetterSpace",
+          category: category || "授業に関する連絡",
+          title,
+          date,
+          lessonName,
+          from: rawFrom || lessonName,
+          source: "bulletin-page",
+          isNew,
+          isImportant,
+          lastSeenAt: new Date().toISOString()
+        });
+      });
+    });
+
+    return items;
+  }
+
   namespace.scanner = {
     scanPageDeadlines,
     scanProfileAssignments,
@@ -726,6 +1017,11 @@
     scanAssignmentDetailPage,
     scanAttendancePage,
     scanCourseTopCounts,
+    scanEnrolledCourses,
+    matchEnrolledCourse,
+    scanPortalLessonBulletins,
+    scanBulletinPageLessonBulletins,
+    normalizeCourseMatchKey,
     getPaginatorState,
     stripTransient,
     makeId

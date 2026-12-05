@@ -609,6 +609,8 @@
 
   async function processPortal() {
     const keys = namespace.constants.storageKeys;
+    const lessonBulletinsKey = keys.lessonBulletinEntries || "unipa.lesson.bulletins";
+    const enrolledCoursesKey = keys.enrolledCourses || "unipa.enrolled.courses";
     const target = findPortalTarget();
     if (!target) return;
 
@@ -619,8 +621,11 @@
       keys.deadlineEntries,
       keys.questionnaireEntries,
       keys.testEntries,
+      lessonBulletinsKey,
+      enrolledCoursesKey,
       keys.assignmentDetails,
       keys.questionnaireCourseMap,
+      keys.profileCourseState,
       keys.attendanceEntries,
       keys.submittedCache,
       keys.revertedTasks,
@@ -765,6 +770,31 @@
       if (summary) lessonKeijiRows.push(summary);
     });
     const lessonKeijiScanned = Boolean(document.querySelector?.("#portalLessonList .lessonArea"));
+    const storedEnrolled = normalizeStoredList(result[enrolledCoursesKey]?.courses || result[enrolledCoursesKey]);
+    const domEnrolled = namespace.scanner?.scanEnrolledCourses?.(document) || [];
+    const extraCourseNames = [
+      ...Object.keys(result[keys.profileCourseState]?.courses || {}),
+      ...Object.keys(serverCounts),
+      ...deadlines.map((item) => item?.lessonName),
+      ...cleanedQuestionnaires.map((item) => item?.lessonName),
+      ...storedTests.map((item) => item?.lessonName)
+    ].filter(Boolean);
+    const mergedEnrolledCourses = mergeEnrolledCourses(storedEnrolled, domEnrolled, extraCourseNames);
+    const rawBulletins = normalizeStoredList(result[lessonBulletinsKey]);
+    const scannedBulletins = namespace.scanner?.scanPortalLessonBulletins?.(document, mergedEnrolledCourses) || [];
+    const activeDayCourseKeys = Array.from(document.querySelectorAll?.("#portalSchedule2 .lessonTitle") || [])
+      .map((node) => {
+        const cleaned = namespace.scanner?.cleanCourseLabel?.(node.textContent || "") || String(node.textContent || "").trim();
+        return namespace.scanner?.normalizeCourseMatchKey?.(cleaned) || "";
+      })
+      .filter(Boolean);
+    const mergedBulletins = namespace.dataProcessor?.mergeLessonBulletins
+      ? namespace.dataProcessor.mergeLessonBulletins(rawBulletins, scannedBulletins, {
+          fullLessonListScanned: lessonKeijiScanned,
+          portalSupportScanned: Boolean(portalListRoot),
+          activeDayCourseKeys
+        })
+      : scannedBulletins;
 
     const allDayRoot = document.querySelector?.("#portalSchedule1");
     const allDayDate = String(document.querySelector?.(domSelectors.portalDateDisp || "#portalDate .dateDisp")?.textContent || "").replace(/[\s\u3000]+/g, " ").trim();
@@ -807,6 +837,7 @@
           deadlines,
           questionnaires: cleanedQuestionnaires,
           tests: storedTests,
+          lessonBulletins: mergedBulletins,
           questionnaireFetched,
           testFetched,
           courseMap
@@ -817,6 +848,21 @@
     }
 
     const portalWrites = {};
+    if (JSON.stringify(mergedEnrolledCourses) !== JSON.stringify(storedEnrolled)) {
+      portalWrites[enrolledCoursesKey] = {
+        courses: mergedEnrolledCourses,
+        fetchedAt: nowIso()
+      };
+    }
+    const nextBulletins = serializable(mergedBulletins);
+    const prevBulletins = serializable(rawBulletins);
+    if (JSON.stringify(nextBulletins) !== JSON.stringify(prevBulletins)) {
+      portalWrites[lessonBulletinsKey] = {
+        entries: nextBulletins,
+        fetchedAt: nowIso(),
+        source: "portal"
+      };
+    }
     const nextDeadlines = serializable(persistDeadlines);
     const prevDeadlines = serializable(normalizeStoredList(result[keys.deadlineEntries]));
     if (JSON.stringify(nextDeadlines) !== JSON.stringify(prevDeadlines)) {
@@ -851,6 +897,8 @@
       deadlines,
       questionnaires: cleanedQuestionnaires,
       tests: storedTests,
+      lessonBulletins: mergedBulletins,
+      enrolledCourses: mergedEnrolledCourses,
       courseMap,
       attendance: normalizeStoredList(result[keys.attendanceEntries]),
       submittedCache: cleaned.submittedCache,
@@ -869,6 +917,76 @@
     });
   }
 
+  function mergeEnrolledCourses(existingList = [], domCourses = [], extraNames = []) {
+    const normalizeMatch = namespace.scanner?.normalizeCourseMatchKey || normalizeKey;
+    const cleanName = namespace.scanner?.cleanCourseLabel || ((v) => String(v || "").replace(/[\s\u3000]+/g, " ").trim());
+    const byKey = new Map();
+    const upsert = (entry) => {
+      const rawName = typeof entry === "string" ? entry : entry?.name;
+      const name = cleanName(rawName) || String(rawName || "").replace(/[\s\u3000]+/g, " ").trim();
+      if (!name || name === namespace.constants.OTHER_LESSON_NAME || namespace.utils?.isGenericCourseLabel?.(name)) return;
+      if (/^(?:TOP|ホーム|もどる|戻る|一覧|ヘルプ)$/i.test(name)) return;
+      const key = String((typeof entry === "object" && entry?.key) || normalizeMatch(name));
+      if (!key || key.length < 2) return;
+      const current = byKey.get(key) || { name, key, teachers: [] };
+      if (name.length > current.name.length) current.name = name;
+      const teacherSet = new Set(current.teachers);
+      if (typeof entry === "object" && Array.isArray(entry?.teachers)) {
+        entry.teachers.forEach((teacher) => {
+          const cleanTeacher = String(teacher || "").replace(/[\s\u3000]+/g, " ").trim();
+          if (cleanTeacher) teacherSet.add(cleanTeacher);
+        });
+      }
+      current.teachers = Array.from(teacherSet);
+      byKey.set(key, current);
+    };
+    normalizeStoredList(existingList).forEach(upsert);
+    normalizeStoredList(domCourses).forEach(upsert);
+    normalizeStoredList(extraNames).forEach(upsert);
+    return Array.from(byKey.values());
+  }
+
+  async function processEnrolledCoursesSnapshot() {
+    const keys = namespace.constants.storageKeys;
+    const enrolledCoursesKey = keys.enrolledCourses || "unipa.enrolled.courses";
+    const domCourses = namespace.scanner?.scanEnrolledCourses?.(document) || [];
+    if (!domCourses.length) return;
+    const stored = await storageGet([enrolledCoursesKey]);
+    const prev = normalizeStoredList(stored[enrolledCoursesKey]?.courses || stored[enrolledCoursesKey]);
+    const merged = mergeEnrolledCourses(prev, domCourses);
+    if (JSON.stringify(merged) !== JSON.stringify(prev)) {
+      await storageSet({ [enrolledCoursesKey]: { courses: merged, fetchedAt: nowIso() } });
+    }
+  }
+
+  async function processBulletin() {
+    const keys = namespace.constants.storageKeys;
+    const lessonBulletinsKey = keys.lessonBulletinEntries || "unipa.lesson.bulletins";
+    const enrolledCoursesKey = keys.enrolledCourses || "unipa.enrolled.courses";
+    const hasToggle = Boolean(document.querySelector?.(namespace.selectors?.DOM?.bulletinLessonToggle || ".rishuJugyoButton"));
+    if (!hasToggle) return;
+    const result = await storageGet([lessonBulletinsKey, enrolledCoursesKey, keys.profileCourseState, keys.courseServerCounts]);
+    const prevBulletins = normalizeStoredList(result[lessonBulletinsKey]);
+    const enrolledCourses = mergeEnrolledCourses(
+      normalizeStoredList(result[enrolledCoursesKey]?.courses || result[enrolledCoursesKey]),
+      [],
+      [
+        ...Object.keys(result[keys.profileCourseState]?.courses || {}),
+        ...Object.keys(result[keys.courseServerCounts] || {})
+      ]
+    );
+    const scanned = namespace.scanner?.scanBulletinPageLessonBulletins?.(document, enrolledCourses) || [];
+    const merged = namespace.dataProcessor?.mergeLessonBulletins
+      ? namespace.dataProcessor.mergeLessonBulletins(prevBulletins, scanned, { bulletinPageScanned: true })
+      : scanned;
+    if (JSON.stringify(serializable(merged)) !== JSON.stringify(serializable(prevBulletins))) {
+      await storageSet({
+        [lessonBulletinsKey]: { entries: serializable(merged), fetchedAt: nowIso(), source: "bulletin-page" }
+      });
+    }
+    namespace.utils.debugLog?.("dashboard", `授業掲示走査 ${scanned.length}件`, { total: merged.length });
+  }
+
   async function processCurrentPage() {
     if (processing) {
       rerunRequested = true;
@@ -884,10 +1002,13 @@
         if (!isQuestionnaireAnswerOrEvalPage()) await processQuestionnaires({ fullList: true });
       }
       else if (route === "profile") {
+        await processEnrolledCoursesSnapshot();
         await processQuestionnaires();
         await processProfileAssignments();
         await processProfileTests();
       }
+      else if (route === "bulletin") await processBulletin();
+      else if (route === "timetable") await processEnrolledCoursesSnapshot();
       else if (route === "assignment") await processAssignment();
       else if (route === "attendance") await processAttendance();
       else if (route === "lottery") await processLottery();

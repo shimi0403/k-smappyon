@@ -47,6 +47,7 @@
     updateNotice: "#unipa-update-notice",
     dashboardPanel: "#unipa-learning-dashboard",
     portalTabsContainer: "#portalSupport .ui-tabs",
+    portalSupportTabLink: "#portalSupport .ui-tabs-nav a",
     portalContTabs: "#portalCont > .ui-tabs, #portalCont",
     portalContTabLink: "#portalCont > .ui-tabs > .ui-tabs-nav a, #portalCont .ui-tabs-nav a",
     portalMain: "#portalMain, #portalSupport",
@@ -57,6 +58,7 @@
     portalSchedule2: "#portalSchedule2",
     portalLessonList: "#portalLessonList",
     lessonArea: ".lessonArea",
+    lessonTeacherLink: ".lessonDetail a",
     lessonBtnArea: "#portalSchedule2 .lessonBtnArea, #portalLessonList .lessonBtnArea",
     lessonBtnControl: "#portalSchedule2 .lessonBtnArea button, #portalSchedule2 .lessonBtnArea a, #portalLessonList .lessonBtnArea button, #portalLessonList .lessonBtnArea a",
     cpFuncPanel: "a.cpFuncPanel",
@@ -81,7 +83,10 @@
     officialThemeTab: "[id='funcForm:tabArea:themeTab'], [id$=':themeTab']",
     testAnswerRoot: ".quePanel, .queContentPanel, .queSelPanel, .allQueDispDiv, .oneQueDispDiv, .ansTextArea, [id$='dispTestTime']",
     officialSubmittedSearch: "#unipa-official-submitted-search",
+    officialLessonBulletinSearch: "#unipa-official-lesson-bulletin-search",
     dashboardSubmittedSearch: "#unipa-dashboard-submitted-search",
+    bulletinLessonToggle: ".rishuJugyoButton",
+    bulletinKeijiItem: "dl.keiji, dl#keiji",
     settingsSpotlight: "#unipa-settings-spotlight",
     draftTextFields: "textarea:not([disabled]):not([readonly]), [contenteditable='true'], .fr-element[contenteditable='true']"
   };

@@ -703,6 +703,7 @@ html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-them
   border-color: var(--unipa-success) !important;
 }
 
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #unipa-ext-tab-lesson-bulletins,
 html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #unipa-ext-tab-hidden,
 html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #unipa-ext-tab-submitted,
 html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #unipa-ext-tab-tests {

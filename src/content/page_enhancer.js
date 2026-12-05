@@ -194,19 +194,63 @@
   const maybeReturnToLoginOnSessionTimeout = (settings) => loginHelper()?.maybeReturnToLoginOnSessionTimeout?.(settings);
   const triggerAutoLogin = (settings) => loginHelper()?.triggerAutoLogin?.(settings);
 
+  function resolvePortalSupportPanel(anchor, tab, tabsRoot) {
+    if (!anchor) return null;
+    try {
+      const hash = new URL(anchor.href, location.href).hash;
+      if (hash && hash.length > 1) {
+        const byHash = document.getElementById(decodeURIComponent(hash.slice(1)));
+        if (byHash) return byHash;
+      }
+    } catch (_error) {
+      // Ignore malformed tab hrefs.
+    }
+    const ariaControls = tab?.getAttribute?.("aria-controls");
+    if (ariaControls) {
+      const byAria = document.getElementById(ariaControls);
+      if (byAria) return byAria;
+    }
+    const nav = tab?.closest?.(".ui-tabs-nav") || tabsRoot?.querySelector?.(".ui-tabs-nav");
+    const panelsWrap = tabsRoot?.querySelector?.(".ui-tabs-panels");
+    if (nav && panelsWrap && tab) {
+      const officialLis = Array.from(nav.children || []).filter((node) => !node?.dataset?.unipaExtension);
+      const officialPanels = Array.from(panelsWrap.children || []).filter(
+        (node) => node.classList?.contains?.("ui-tabs-panel") && !node?.dataset?.unipaExtension
+      );
+      const idx = officialLis.indexOf(tab);
+      if (idx >= 0 && officialPanels[idx]) return officialPanels[idx];
+    }
+    return null;
+  }
+
+  function applyImportantTabVisibility(settings) {
+    const visible = settings.showImportantTab !== false;
+    const selector = namespace.selectors?.DOM?.portalSupportTabLink || "#portalSupport .ui-tabs-nav a";
+    document.querySelectorAll(selector).forEach((anchor) => {
+      const tab = anchor.closest("li");
+      if (tab?.dataset?.unipaExtension) return;
+      if (normalize(anchor.textContent) !== "重要") return;
+      const tabsRoot = anchor.closest(".ui-tabs");
+      const target = resolvePortalSupportPanel(anchor, tab, tabsRoot);
+      if (!visible && tab) {
+        tab.classList.remove("ui-tabs-selected", "ui-state-active");
+        tab.setAttribute("aria-selected", "false");
+      }
+      setHidden(tab, !visible, "important-tab");
+      setHidden(target, !visible, "important-tab");
+    });
+  }
+
   function applyDeadlineTabVisibility(settings) {
     const visible = settings.showLegacyDeadlinePanel === true;
-    document.querySelectorAll("#portalSupport .ui-tabs-nav a").forEach((anchor) => {
-      if (normalize(anchor.textContent) !== "期限あり") return;
+    const selector = namespace.selectors?.DOM?.portalSupportTabLink || "#portalSupport .ui-tabs-nav a";
+    document.querySelectorAll(selector).forEach((anchor) => {
       const tab = anchor.closest("li");
+      if (tab?.dataset?.unipaExtension) return;
+      if (normalize(anchor.textContent) !== "期限あり") return;
+      const tabsRoot = anchor.closest(".ui-tabs");
+      const target = resolvePortalSupportPanel(anchor, tab, tabsRoot);
       setHidden(tab, !visible, "deadline-panel");
-      let target = null;
-      try {
-        const hash = new URL(anchor.href, location.href).hash;
-        if (hash) target = document.getElementById(decodeURIComponent(hash.slice(1)));
-      } catch (_error) {
-        // Ignore malformed tab hrefs.
-      }
       setHidden(target, !visible, "deadline-panel");
     });
 
@@ -1841,9 +1885,14 @@
         maybeReturnToLoginOnSessionTimeout(currentSettings);
       }
       if (route === "portal") {
+        applyImportantTabVisibility(currentSettings);
         applyDeadlineTabVisibility(currentSettings);
         applyMonthTabVisibility(currentSettings);
         applyOfficialShortcutTabs(currentSettings);
+        const lastDashState = namespace.uiRenderer?.getLastState?.();
+        if (lastDashState) {
+          namespace.uiRenderer?.renderOfficialExtensionTabs?.({ ...lastDashState, settings: currentSettings });
+        }
         applyPortalMainVisibility(currentSettings);
         organizeLessonListByWeekday(currentSettings);
         applyLessonButtonIcons(currentSettings);
