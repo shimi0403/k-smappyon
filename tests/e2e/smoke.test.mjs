@@ -6600,9 +6600,9 @@ test("重要タブの表示切替と履修授業の掲示タブ: 非表示時は
   await page.goto(testUrl);
   await page.waitForSelector("#unipa-ext-tab-lesson-bulletins-li a", { timeout: 10000 });
 
-  // 1) 履修授業の掲示タブ: 授業掲示3件のみ表示され、教務課・未履修・課題が混入しないこと
+  // 1) 履修授業の掲示タブ: 授業掲示3件のみ表示され、検索欄は存在せず、教務課・未履修・課題が混入しないこと
   await page.locator("#unipa-ext-tab-lesson-bulletins-li a").click();
-  await page.waitForSelector("#unipa-official-lesson-bulletin-search", { timeout: 10000 });
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins .unipa-hidden-official-row", { timeout: 10000 });
   const tabData = await page.evaluate(() => {
     const panel = document.getElementById("unipa-ext-tab-lesson-bulletins");
     const rows = Array.from(panel?.querySelectorAll(".unipa-hidden-official-row") || []);
@@ -6611,7 +6611,8 @@ test("重要タブの表示切替と履修授業の掲示タブ: 非表示時は
       titles: rows.map((r) => r.querySelector(".unipa-hidden-title")?.textContent?.trim()),
       accentSet: rows.every((r) => Boolean(r.style.getPropertyValue("--unipa-lesson-accent"))),
       darkBg: getComputedStyle(panel).backgroundColor,
-      impHidden: document.getElementById("official-imp-tab-li")?.classList.contains("unipa-user-hidden")
+      impHidden: document.getElementById("official-imp-tab-li")?.classList.contains("unipa-user-hidden"),
+      searchInputCount: panel?.querySelectorAll("input, .unipa-submitted-search").length || 0
     };
   });
   assert.equal(tabData.tabLabel, "履修授業の掲示 (3)");
@@ -6623,21 +6624,7 @@ test("重要タブの表示切替と履修授業の掲示タブ: 非表示時は
   assert.equal(tabData.accentSet, true, "科目アクセントカラーが付与されること");
   assert.notEqual(tabData.darkBg, "rgb(255, 255, 255)", "ダークモード時に背景色が白のままにならないこと");
   assert.equal(tabData.impHidden, false, "showImportantTab=true時は重要タブが表示されること");
-
-  // 2) 検索絞り込みとフォーカス維持
-  await page.locator("#unipa-official-lesson-bulletin-search").focus();
-  await page.locator("#unipa-official-lesson-bulletin-search").fill("補講");
-  const searchRes = await page.evaluate(() => ({
-    activeId: document.activeElement?.id || "",
-    count: document.querySelector("#unipa-ext-tab-lesson-bulletins .unipa-submitted-search__count")?.textContent || "",
-    text: document.querySelector("#unipa-ext-tab-lesson-bulletins .unipa-submitted-results")?.textContent || ""
-  }));
-  assert.equal(searchRes.activeId, "unipa-official-lesson-bulletin-search", "検索入力中にフォーカスが外れないこと");
-  assert.equal(searchRes.count, "1/3件");
-  assert.ok(searchRes.text.includes("補講日程の連絡") && !searchRes.text.includes("台風に伴う"));
-
-  await page.locator("#unipa-ext-tab-lesson-bulletins .unipa-submitted-search__clear").click();
-  await page.waitForFunction(() => (document.querySelector("#unipa-ext-tab-lesson-bulletins .unipa-submitted-search__count")?.textContent || "") === "3/3件", null, { timeout: 5000 });
+  assert.equal(tabData.searchInputCount, 0, "履修授業の掲示タブに検索欄が表示されないこと");
 
   // 3) 重要タブを非表示にすると重要タブ・パネルが隠れ、自動で「履修授業の掲示」タブへ切り替わること
   await storageSet({
@@ -6959,8 +6946,9 @@ test("履修授業の掲示 E2E: 【第n回】複数件・空textTitle+a・パ�
           <div id="portalLessonList">
             <ul class="ui-datalist-data">
               <li class="ui-datalist-item"><div class="lessonArea"><div class="lessonMain"><p class="lessonTitle">統計学基礎</p><div class="lessonDetail"><a href="#">林 茂</a></div><div class="lessonKeijiArea">
-                <p><span class="signPortal signPortalCourse">コース</span><span class="textDate">2099/03/31</span><a class="textTitle" href="#">【第1回】講義資料</a></p>
-                <p><span class="signPortal signPortalCourse">コース</span><span class="textDate">2099/03/31</span><a class="textTitle" href="#">【第2回】講義資料</a></p>
+                <p><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/08</span><a class="textTitle" href="#">【第1回】講義資料</a></p>
+                <p><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/08</span><a class="textTitle" href="#">【第2回】講義資料</a></p>
+                <p><span class="signPortal signPortalCourse">コース</span><span class="textDate">2099/03/31</span><a class="textTitle" href="#">コース教材のお知らせ</a></p>
                 <p><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/05</span><span class="textTitle"></span><a href="#">空textTitle救済連絡</a></p>
               </div></div></div></li>
             </ul>
@@ -6977,17 +6965,20 @@ test("履修授業の掲示 E2E: 【第n回】複数件・空textTitle+a・パ�
   await page.goto(testUrl);
   await page.waitForSelector("#unipa-ext-tab-lesson-bulletins-li a", { timeout: 10000 });
   await page.locator("#unipa-ext-tab-lesson-bulletins-li a").click();
-  await page.waitForSelector("#unipa-official-lesson-bulletin-search", { timeout: 10000 });
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins .unipa-hidden-official-row", { timeout: 10000 });
 
   const initial = await page.evaluate(() => ({
     label: document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent?.trim(),
-    titles: Array.from(document.querySelectorAll("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title")).map((el) => el.textContent?.trim())
+    titles: Array.from(document.querySelectorAll("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title")).map((el) => el.textContent?.trim()),
+    searchCount: document.querySelectorAll("#unipa-ext-tab-lesson-bulletins input").length
   }));
   assert.equal(initial.label, "履修授業の掲示 (4)");
   assert.equal(initial.titles.includes("【第1回】講義資料"), true);
   assert.equal(initial.titles.includes("【第2回】講義資料"), true);
+  assert.equal(initial.titles.includes("コース教材のお知らせ"), false, "コース教材は掲示タブに出さないこと");
   assert.equal(initial.titles.includes("空textTitle救済連絡"), true);
   assert.equal(initial.titles.includes("緊急連絡"), true, "2文字教員名の一致も表示されること");
+  assert.equal(initial.searchCount, 0);
 
   // 外部要因でパネル中身が空になってもシグネチャ一致で空固定せず再描画で復旧すること
   await page.evaluate(() => {
@@ -7075,15 +7066,19 @@ test("履修授業の掲示 本番HAR形式: 既読後も消えないこと・�
   await page.goto(testUrl);
   await page.waitForSelector("#unipa-ext-tab-lesson-bulletins-li a", { timeout: 10000 });
   await page.locator("#unipa-ext-tab-lesson-bulletins-li a").click();
-  await page.waitForSelector("#unipa-official-lesson-bulletin-search", { timeout: 10000 });
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins .unipa-hidden-official-row", { timeout: 10000 });
 
-  // 1) 全4件が取得され、「確認済」付きの掲示も公式タブで非表示にならないこと
+  // 1) コース教材を除いた純粋な掲示3件が取得され、「確認済」付きの掲示も公式タブで非表示にならないこと
   const initialState = await page.evaluate(() => ({
     tabLabel: document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent?.trim(),
-    confirmedHidden: document.getElementById("ll-row-confirmed")?.classList.contains("unipa-completed-hidden")
+    confirmedHidden: document.getElementById("ll-row-confirmed")?.classList.contains("unipa-completed-hidden"),
+    titles: Array.from(document.querySelectorAll("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title")).map((n) => n.textContent?.trim()),
+    searchCount: document.querySelectorAll("#unipa-ext-tab-lesson-bulletins input").length
   }));
-  assert.equal(initialState.tabLabel, "履修授業の掲示 (4)", "本番HAR形式の未読・既読・確認済・重要タブ掲示がすべて取得されること");
+  assert.equal(initialState.tabLabel, "履修授業の掲示 (3)", "コースを除き本番HAR形式の未読・既読・確認済・重要タブ掲示3件がすべて取得されること");
+  assert.equal(initialState.titles.includes("【第1回】教材公開のお知らせ"), false, "コース教材は掲示タブに含まれないこと");
   assert.equal(initialState.confirmedHidden, false, "「確認済」付き掲示でも公式欄で完了非表示にならないこと");
+  assert.equal(initialState.searchCount, 0, "検索欄が存在しないこと");
 
   // 2) 掲示を複数回閲覧し、次画面で公式欄から既読削除されても「履修授業の掲示」タブから消えないこと
   await page.locator("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title", { hasText: "一度見たら消える公式掲示" }).click();
@@ -7092,7 +7087,7 @@ test("履修授業の掲示 本番HAR形式: 既読後も消えないこと・�
   await page.reload();
   await page.waitForSelector("#unipa-ext-tab-lesson-bulletins-li a", { timeout: 10000 });
   await page.locator("#unipa-ext-tab-lesson-bulletins-li a").click();
-  await page.waitForSelector("#unipa-official-lesson-bulletin-search", { timeout: 10000 });
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins .unipa-hidden-official-row", { timeout: 10000 });
   const afterReadTitles = await page.evaluate(() =>
     Array.from(document.querySelectorAll("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title")).map((n) => n.textContent?.trim())
   );
@@ -7103,7 +7098,7 @@ test("履修授業の掲示 本番HAR形式: 既読後も消えないこと・�
   await page.waitForFunction(() => {
     const label = document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent || "";
     const titles = Array.from(document.querySelectorAll("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title")).map((n) => n.textContent?.trim());
-    return label.includes("(3)") && !titles.includes("既読連絡");
+    return label.includes("(2)") && !titles.includes("既読連絡");
   }, null, { timeout: 10000 });
 
   // 4) 「履修授業の掲示」タブのゴミ箱で非表示にすると、公式「履修授業」タブ側からも即座に消えること
@@ -7121,11 +7116,11 @@ test("履修授業の掲示 本番HAR形式: 既読後も消えないこと・�
   }));
   assert.equal(afterReloadHidden.llConfirmedHidden, true);
   assert.equal(afterReloadHidden.llUnreadHidden, true);
-  assert.equal(afterReloadHidden.tabLabel, "履修授業の掲示 (2)");
+  assert.equal(afterReloadHidden.tabLabel, "履修授業の掲示 (1)");
 
   // 5) 非表示タブから「元に戻す」と公式側・履修授業の掲示側の両方へ復帰すること
   await page.locator("#unipa-ext-tab-hidden-li a").click();
   await page.waitForSelector("#unipa-ext-tab-hidden .unipa-restore-btn", { timeout: 5000 });
   await page.locator("#unipa-ext-tab-hidden .unipa-restore-btn").first().click();
-  await page.waitForFunction(() => (document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent || "").includes("(3)"), null, { timeout: 10000 });
+  await page.waitForFunction(() => (document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent || "").includes("(2)"), null, { timeout: 10000 });
 });

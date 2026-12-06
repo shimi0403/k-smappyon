@@ -551,6 +551,17 @@
     return Date.UTC(yyyy, mm, dd, hh, mi);
   }
 
+  const NON_BULLETIN_SIGN_RE = /課題|アンケ|テスト|コース|授業評価|シラバス|成績|就活|終日/;
+  const NON_BULLETIN_CLASS_RE = /\b(?:signPortalKadai|signPortalPjKadai|signPortalCoursekadai|signPortalEnquete|signPortalTest|signPortalCourseTest|signPortalCourse|signPortalJugyohyoka)\b/;
+
+  function isLessonBulletinEntry(entry) {
+    if (!entry || !entry.title) return false;
+    const sign = String(entry.signText || entry.type || "").replace(/[\s\u3000]+/g, "");
+    if (NON_BULLETIN_SIGN_RE.test(sign)) return false;
+    if (NON_BULLETIN_CLASS_RE.test(String(entry.signClass || ""))) return false;
+    return true;
+  }
+
   function mergeLessonBulletins(existingEntries = [], incomingEntries = [], options = {}) {
     const now = Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now();
     const fullLessonListScanned = Boolean(options.fullLessonListScanned);
@@ -574,7 +585,7 @@
     };
 
     const keptExisting = (Array.isArray(existingEntries) ? existingEntries : []).filter((entry) => {
-      if (!entry || !entry.title) return false;
+      if (!isLessonBulletinEntry(entry)) return false;
       const seenMs = Date.parse(entry.lastSeenAt || "");
       if (Number.isFinite(seenMs) && now - seenMs > LESSON_BULLETIN_MAX_AGE_MS) return false;
       const src = String(entry.source || "");
@@ -592,7 +603,7 @@
       return true;
     });
 
-    const combined = keptExisting.concat((Array.isArray(incomingEntries) ? incomingEntries : []).filter((e) => e && e.title));
+    const combined = keptExisting.concat((Array.isArray(incomingEntries) ? incomingEntries : []).filter(isLessonBulletinEntry));
     const bucketsByKey = new Map();
     combined.forEach((entry) => {
       const baseKey = `${normTitleKey(entry.title)}|${normCourseKey(entry.lessonName || entry.from)}`;
@@ -656,6 +667,7 @@
     isCompletedItem,
     deduplicateQuestionnaires,
     extractStatusText,
+    isLessonBulletinEntry,
     mergeLessonBulletins
   };
   globalThis.UnipaExt = namespace;

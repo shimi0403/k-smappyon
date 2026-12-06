@@ -815,15 +815,21 @@ test("履修授業の掲示(回帰防止): 【第n回】重複衝突回避・2�
   const keijiArea = makeMockEl({ tagName: "DIV", className: "lessonKeijiArea" });
   const r1 = makeMockEl({ tagName: "P" });
   r1.append(
-    makeMockEl({ tagName: "SPAN", className: "signPortal signPortalCourse", textContent: "コース" }),
-    makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/03/31" }),
+    makeMockEl({ tagName: "SPAN", className: "signPortal signPortalKeiji", textContent: "掲示" }),
+    makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/11/12" }),
     makeMockEl({ tagName: "A", className: "textTitle", textContent: "【第1回】講義資料を公開しました" })
   );
   const r2 = makeMockEl({ tagName: "P" });
   r2.append(
+    makeMockEl({ tagName: "SPAN", className: "signPortal signPortalKeiji", textContent: "掲示" }),
+    makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/11/12" }),
+    makeMockEl({ tagName: "A", className: "textTitle", textContent: "【第2回】講義資料を公開しました" })
+  );
+  const rCourse = makeMockEl({ tagName: "P" });
+  rCourse.append(
     makeMockEl({ tagName: "SPAN", className: "signPortal signPortalCourse", textContent: "コース" }),
     makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/03/31" }),
-    makeMockEl({ tagName: "A", className: "textTitle", textContent: "【第2回】講義資料を公開しました" })
+    makeMockEl({ tagName: "A", className: "textTitle", textContent: "コース教材のお知らせ" })
   );
   const r3SameTitleNewDate = makeMockEl({ tagName: "P" });
   r3SameTitleNewDate.append(
@@ -838,7 +844,7 @@ test("履修授業の掲示(回帰防止): 【第n回】重複衝突回避・2�
     makeMockEl({ tagName: "SPAN", className: "textDate", textContent: "2099/11/03" }),
     makeMockEl({ tagName: "A", className: "textTitle", textContent: "【補足】レジュメ更新" })
   );
-  keijiArea.append(r1, r2, r3SameTitleNewDate, r4SameTitlePrevDate);
+  keijiArea.append(r1, r2, rCourse, r3SameTitleNewDate, r4SameTitlePrevDate);
   card.append(detail, keijiArea);
 
   const ll = makeMockEl({ tagName: "DIV", id: "portalLessonList" });
@@ -850,10 +856,14 @@ test("履修授業の掲示(回帰防止): 【第n回】重複衝突回避・2�
   assert.equal(scanner.matchEnrolledCourse({ title: "臨時休講", from: "林 茂", courses }), "経済学基礎", "2文字教員名で一致すること");
 
   const scannedPortal = scanner.scanPortalLessonBulletins(doc, courses);
-  assert.equal(scannedPortal.length, 4, "【第n回】違い・別日付同タイトル・空textTitle+a行がすべて抽出されること");
+  assert.equal(scannedPortal.length, 4, "コース学習を除外し、【第n回】違い・別日付同タイトル・空textTitle+a行がすべて抽出されること");
+  assert.equal(scannedPortal.some((item) => item.signText === "コース"), false, "signPortalCourse(コース)は掲示一覧から除外すること");
 
-  const merged = dataProcessor.mergeLessonBulletins([], scannedPortal, { fullLessonListScanned: true });
-  assert.equal(merged.length, 4, "mergeLessonBulletinsで【第1回】と【第2回】・別日付同タイトルが1件に潰れないこと");
+  const legacyWithCourse = [
+    { id: "legacy-course", type: "コース", signText: "コース", signClass: "signPortal signPortalCourse", title: "古いコース教材", lessonName: "経済学基礎", date: "2099/03/31", source: "portal-lesson", lastSeenAt: new Date().toISOString() }
+  ];
+  const merged = dataProcessor.mergeLessonBulletins(legacyWithCourse, scannedPortal, { fullLessonListScanned: false });
+  assert.equal(merged.length, 4, "mergeLessonBulletinsで既存のコース混入レコードを掃除し、【第1回】と【第2回】・別日付同タイトルを残すこと");
 
   // 日表示カードに掲示行が無い (activeDayCourseKeys=[]) ときは既存 portal-lesson を維持する
   const preservedOnEmptyDay = dataProcessor.mergeLessonBulletins(merged, [], {

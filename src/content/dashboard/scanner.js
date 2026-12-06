@@ -723,11 +723,16 @@
 
   function isBulletinKind(rawSignText, signEl = null) {
     const sign = String(rawSignText || "").replace(/[\s\u3000]+/g, "");
-    if (/課題|アンケ|テスト|終日/.test(sign)) return false;
+    if (/課題|アンケ|テスト|コース|授業評価|シラバス|成績|就活|終日/.test(sign)) return false;
     if (
       signEl?.classList?.contains?.("signPortalKadai")
+      || signEl?.classList?.contains?.("signPortalPjKadai")
+      || signEl?.classList?.contains?.("signPortalCoursekadai")
       || signEl?.classList?.contains?.("signPortalEnquete")
       || signEl?.classList?.contains?.("signPortalTest")
+      || signEl?.classList?.contains?.("signPortalCourseTest")
+      || signEl?.classList?.contains?.("signPortalCourse")
+      || signEl?.classList?.contains?.("signPortalJugyohyoka")
     ) {
       return false;
     }

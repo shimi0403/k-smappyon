@@ -85,7 +85,6 @@
     officialThemeTab: "[id='funcForm:tabArea:themeTab'], [id$=':themeTab']",
     testAnswerRoot: ".quePanel, .queContentPanel, .queSelPanel, .allQueDispDiv, .oneQueDispDiv, .ansTextArea, [id$='dispTestTime']",
     officialSubmittedSearch: "#unipa-official-submitted-search",
-    officialLessonBulletinSearch: "#unipa-official-lesson-bulletin-search",
     dashboardSubmittedSearch: "#unipa-dashboard-submitted-search",
     bulletinTabArea: "[id*='tabArea']",
     bulletinLessonToggle: ".rishuJugyoButton",
