@@ -17,7 +17,7 @@
 
   const PRO_PREVIEW_DURATION_MS = 30 * 1000;
   const LEGACY_AUTO_PROVIDER = "legacy_auto";
-  const DEFAULT_LEGACY_CUTOFF_AT = "2026-12-07T20:00:00+09:00";
+  const DEFAULT_LEGACY_CUTOFF_AT = "2026-12-08T01:30:00+09:00";
   const LEGACY_MIN_VALID_EPOCH_MS = Date.parse("2020-01-01T00:00:00Z");
   const LEGACY_STORAGE_KEYS = Object.freeze([
     "ksmappyon.install.meta",
@@ -336,7 +336,7 @@
     if (meta && typeof meta === "object" && meta.legacyEligible === true) {
       return { eligible: true, reason: "recorded-legacy-user", earliestTimestamp };
     }
-    if (installDetails?.reason === "update" && String(installDetails.previousVersion || "").trim()) {
+    if (installDetails?.reason === "update") {
       return { eligible: true, reason: "extension-update", earliestTimestamp };
     }
     if (Number.isFinite(earliestTimestamp) && Number.isFinite(cutoffMs) && earliestTimestamp < cutoffMs) {

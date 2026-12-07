@@ -85,16 +85,16 @@
     const card = el("div", "unipa-update-notice__card");
     const title = el("strong", "unipa-update-notice__title", `k-smappyon v${version} に更新されました`);
     const bodyText = licensingEnabled
-      ? "テスト画面での文章選択・コピペ有効化、提出済み課題のキーワード検索、機能一覧ページ、Pro 機能プレビュー＆簡単ライセンス認証を追加しました。"
-      : "テスト画面での文章選択・コピペ有効化、提出済み課題のキーワード検索、機能一覧ページ、初回設定スポットライトを追加しました。";
+      ? "ポータル上部タブの個別表示切替、「履修授業の掲示」タブ新設、自動ログアウト対策の強化、既存ユーザー向け Pro 自動認証を追加しました。"
+      : "ポータル上部タブの個別表示切替、「履修授業の掲示」タブ新設、自動ログアウト対策の強化を行いました。";
     const body = el("span", "unipa-update-notice__text", bodyText);
     const highlights = el("ul", "unipa-update-notice__highlights");
     const highlightItems = [
-      "テスト画面で文章の選択・コピー・貼り付けが可能に（設定「授業・入力」で ON/OFF 可）",
-      "「提出済み」タブ・ダッシュボードにキーワード検索欄を追加（課題名・科目・本文対応）",
+      "「履修授業の掲示」タブを新設（既読後も保持・公式タブと非表示同期）",
+      "ポータル上部タブ（重要・期限あり・テスト・提出済み等）を個別に表示切替可能に",
       licensingEnabled
-        ? "機能一覧ページの新設と Pro 機能（テーマ・背景・ダッシュボード）の 30 秒プレビュー対応"
-        : "全機能を標準で利用できるほか、新設の「機能一覧」ページから全機能と設定場所を検索可能"
+        ? "旧バージョンからのアップデート時は Pro 機能を自動認証（新規導入時は 30 秒プレビュー可）"
+        : "長時間放置時の自動ログアウト対策や授業掲示の取得精度を改善"
     ];
     highlightItems.forEach((text) => {
       highlights.append(el("li", "", text));

@@ -1086,10 +1086,17 @@ test("既存ユーザーのみプレミアム自動認証: 日付カットオフ
   // 1. detectLegacyExistingUser の単体分岐テスト
   const byUpdate = lic.detectLegacyExistingUser(
     {},
-    { installDetails: { reason: "update", previousVersion: "2.4" }, config: proConfig }
+    { installDetails: { reason: "update", previousVersion: "2.5" }, config: proConfig }
   );
   assert.equal(byUpdate.eligible, true);
   assert.equal(byUpdate.reason, "extension-update");
+
+  const byUpdateNoPrev = lic.detectLegacyExistingUser(
+    {},
+    { installDetails: { reason: "update" }, config: proConfig }
+  );
+  assert.equal(byUpdateNoPrev.eligible, true);
+  assert.equal(byUpdateNoPrev.reason, "extension-update");
 
   const bySpotlightBeforeCutoff = lic.detectLegacyExistingUser(
     { [storageKeys.installSpotlight]: { pending: false, installedAt: "2026-12-01T12:00:00+09:00" } },
@@ -1133,12 +1140,12 @@ test("既存ユーザーのみプレミアム自動認証: 日付カットオフ
   // 新規確定ユーザーは後から設定や提出済みキャッシュが増え、将来のアップデートを受けても昇格しない
   const recordedNewAfterUsage = lic.detectLegacyExistingUser(
     {
-      [storageKeys.installMeta]: { legacyEligible: false, firstInstalledAt: "2026-12-08T10:00:00+09:00" },
+      [storageKeys.installMeta]: { legacyEligible: false, firstInstalledAt: "2026-12-08T10:00:00+09:00", firstInstalledVersion: "2.5.1" },
       [storageKeys.settings]: { dashboardEnabled: false },
       [storageKeys.submittedCache]: { "k1": { submittedAt: "2026-12-08T11:00:00+09:00" } },
       [storageKeys.installSpotlight]: { installedAt: "2026-11-01T00:00:00+09:00" }
     },
-    { installDetails: { reason: "update", previousVersion: "2.5" }, config: proConfig }
+    { installDetails: { reason: "update", previousVersion: "2.5.1" }, config: proConfig }
   );
   assert.equal(recordedNewAfterUsage.eligible, false);
   assert.equal(recordedNewAfterUsage.reason, "recorded-new-install");
