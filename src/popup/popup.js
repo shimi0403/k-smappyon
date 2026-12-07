@@ -1480,12 +1480,15 @@
     if (!statusEl) return;
     try {
       const msgTypes = globalThis.UnipaExt?.constants?.messages || {};
-      const [res, rawBag] = await Promise.all([
-        globalThis.UnipaExt?.storage?.sendMessage?.({ type: msgTypes.licenseStatus || "UNIPA_LICENSE_STATUS" }),
-        chrome.storage.local.get(LICENSE_KEY).catch(() => ({}))
-      ]);
+      const res = await globalThis.UnipaExt?.storage?.sendMessage?.({ type: msgTypes.licenseStatus || "UNIPA_LICENSE_STATUS" });
+      const rawBag = await chrome.storage.local.get(LICENSE_KEY).catch(() => ({}));
       currentLicenseRecord = rawBag?.[LICENSE_KEY] || null;
       const active = Boolean(lic?.isProActive ? lic.isProActive(currentLicenseRecord) : res?.active);
+      const isLegacyAuto = Boolean(
+        lic?.isLegacyAutoRecord?.(currentLicenseRecord)
+        || res?.record?.autoGranted
+        || res?.record?.provider === lic?.LEGACY_AUTO_PROVIDER
+      );
       currentProAccess = lic?.getFeatureAccess
         ? lic.getFeatureAccess(currentLicenseRecord)
         : { licensingEnabled: true, proActive: active, customTheme: active, customBg: active, dashboard: active };
@@ -1499,12 +1502,14 @@
       const masked = res?.record?.keyMasked || currentLicenseRecord?.keyMasked || "";
       const plan = res?.record?.plan || currentLicenseRecord?.plan || "Pro";
       statusEl.classList.toggle("is-active", active);
-      if (active) {
+      if (active && isLegacyAuto) {
+        statusEl.textContent = "認証済み（Pro（既存ユーザー特典） / 自動認証）";
+      } else if (active) {
         statusEl.textContent = `認証済み（${plan} / ${masked || "有効"}）`;
       } else {
         statusEl.textContent = "未認証（無料プラン：カスタムカラー・背景画像・ダッシュボードはプレビューのみ）";
       }
-      if (deactivateBtn) deactivateBtn.hidden = !active;
+      if (deactivateBtn) deactivateBtn.hidden = !active || isLegacyAuto;
       if (buyLink) {
         const purchaseUrl = String(res?.purchaseUrl || lic?.DEFAULT_CONFIG?.purchaseUrl || "").trim();
         const showBuy = !active && /^https:\/\/[^\s]+$/i.test(purchaseUrl);
@@ -1512,7 +1517,9 @@
         if (showBuy) buyLink.href = purchaseUrl;
         else buyLink.removeAttribute("href");
       }
-      if (noteEl && res?.provider === "lemonsqueezy") {
+      if (noteEl && active && isLegacyAuto) {
+        noteEl.textContent = "既存ユーザーとして Pro 機能が自動認証されています（ライセンスキーの入力は不要です）。";
+      } else if (noteEl && res?.provider === "lemonsqueezy") {
         noteEl.textContent = "Lemon Squeezy で発行されたライセンスキーを上の簡単認証枠へ入力すると、Pro 機能の常時適用が解放されます。";
       } else if (noteEl && res?.provider === "booth_worker") {
         noteEl.textContent = "BOOTH 購入時に発行されたシリアルキーを上の簡単認証枠へ入力すると、Pro 機能の常時適用が解放されます。";

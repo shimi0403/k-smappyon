@@ -31,4 +31,19 @@ test("UPDATE_CACHE_KEYS にユーザーデータ (questionnaireCourseMap 等) �
     false,
     "UPDATE_CACHE_KEYS に submittedCache を含めてはいけません"
   );
+  assert.equal(
+    arrayContent.includes("licenseState"),
+    false,
+    "UPDATE_CACHE_KEYS に licenseState を含めてはいけません"
+  );
+  assert.equal(
+    arrayContent.includes("licenseDeviceId"),
+    false,
+    "UPDATE_CACHE_KEYS に licenseDeviceId を含めてはいけません"
+  );
+  assert.equal(
+    arrayContent.includes("installMeta"),
+    false,
+    "UPDATE_CACHE_KEYS に installMeta を含めてはいけません"
+  );
 });

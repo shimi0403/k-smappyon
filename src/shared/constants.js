@@ -129,8 +129,10 @@
       directNav: "unipa.questionnaire.direct",
       menuMap: "unipa.menu.map",
       updateNotice: "ksmappyon.update.notice",
+      installMeta: "ksmappyon.install.meta",
       installSpotlight: "ksmappyon.install.spotlight",
       licenseState: "ksmappyon.license.state",
+      licenseDeviceId: "ksmappyon.license.device-id",
       autoRefreshSession: "ksmappyon.auto-refresh.session",
       syllabusTexts: "unipa.syllabus.texts"
     },

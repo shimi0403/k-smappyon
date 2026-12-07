@@ -384,6 +384,19 @@
     const context = namespace.pageContext?.markDocument?.() || { route: "unknown", pathname: location.pathname };
     const [settings, licenseRecord] = await Promise.all([getSettings(), readLicenseRecord()]);
     currentLicenseRecord = licenseRecord;
+    if (namespace.license?.isLicensingEnabled?.() && !getProAccess().proActive) {
+      sendMessage({ type: messages.licenseStatus || "UNIPA_LICENSE_STATUS" })
+        .then(async (res) => {
+          if (!res?.active) return;
+          const refreshed = await readLicenseRecord();
+          if (!refreshed) return;
+          currentLicenseRecord = refreshed;
+          if (initialized && currentSettings) {
+            await applySettings(currentSettings);
+          }
+        })
+        .catch(() => null);
+    }
     // wizardより先にlog有効化 (resume内tickはapplySettings前に走り無音になるため)
     namespace.utils.setDebugEnabled?.(settings?.debugLoggingEnabled === true);
     // テーマ・タイマー停止などの即時反映が必要な処理は SW の pageSeen 応答を待たずに起動する

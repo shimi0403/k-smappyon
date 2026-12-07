@@ -40,6 +40,7 @@ chrome.runtime.onInstalled.addListener((details) => {
   ];
 
   const task = (async () => {
+    await ensureLegacyAutoLicense({ installDetails: details }).catch(() => null);
     if (details?.reason === "install") {
       await remove([updateNoticeKey]);
       await write({
@@ -65,6 +66,7 @@ chrome.runtime.onInstalled.addListener((details) => {
 });
 
 chrome.runtime.onStartup.addListener(() => {
+  ensureLegacyAutoLicense().catch(() => null);
   getSettings()
     .then((settings) => Promise.all([syncAlarms(settings), syncActionAppearance(settings)]))
     .catch(() => null);
@@ -491,6 +493,92 @@ async function runKeepalive() {
 
 const LICENSE_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 let licenseRefreshInFlight = "";
+let legacyAutoCheckChain = Promise.resolve();
+
+function ensureLegacyAutoLicense({ installDetails = null } = {}) {
+  const run = async () => {
+    const license = namespace.license;
+    if (!license?.isLicensingEnabled?.()) {
+      return { active: true, record: null, checked: false };
+    }
+    const licenseKey = storageKeys.licenseState || "ksmappyon.license.state";
+    const installMetaKey = storageKeys.installMeta || "ksmappyon.install.meta";
+    const probeKeys = Array.from(new Set([
+      licenseKey,
+      installMetaKey,
+      ...(Array.isArray(license.LEGACY_STORAGE_KEYS) ? license.LEGACY_STORAGE_KEYS : [])
+    ]));
+    const bag = await read(probeKeys).catch(() => ({}));
+    const currentRecord = bag?.[licenseKey] || null;
+    const currentVersion = String(chrome.runtime?.getManifest?.()?.version || "");
+    const nowIso = new Date().toISOString();
+
+    if (license.isProActive?.(currentRecord)) {
+      if (license.isLegacyAutoRecord?.(currentRecord) && !bag?.[installMetaKey]) {
+        await write({
+          [installMetaKey]: {
+            firstInstalledAt: currentRecord.verifiedAt || nowIso,
+            firstInstalledVersion: currentVersion,
+            legacyEligible: true,
+            reason: currentRecord.grantReason || "legacy",
+            evaluatedAt: nowIso
+          }
+        }).catch(() => null);
+      }
+      return { active: true, record: currentRecord, granted: false, reason: "already-active" };
+    }
+
+    const detection = license.detectLegacyExistingUser(bag, { installDetails });
+    if (detection.eligible) {
+      const granted = license.createLegacyAutoLicenseRecord({ reason: detection.reason });
+      const existingMeta = bag?.[installMetaKey];
+      const nextMeta = existingMeta && typeof existingMeta === "object"
+        ? { ...existingMeta, legacyEligible: true, reason: existingMeta.reason || detection.reason, evaluatedAt: nowIso }
+        : {
+            firstInstalledAt: detection.earliestTimestamp ? new Date(detection.earliestTimestamp).toISOString() : nowIso,
+            firstInstalledVersion: String(installDetails?.previousVersion || currentVersion),
+            legacyEligible: true,
+            reason: detection.reason,
+            evaluatedAt: nowIso
+          };
+      await write({
+        [licenseKey]: granted,
+        [installMetaKey]: nextMeta
+      });
+      return { active: true, record: granted, granted: true, reason: detection.reason };
+    }
+
+    if (!bag?.[installMetaKey]) {
+      await write({
+        [installMetaKey]: {
+          firstInstalledAt: nowIso,
+          firstInstalledVersion: currentVersion,
+          legacyEligible: false,
+          reason: detection.reason,
+          evaluatedAt: nowIso
+        }
+      });
+    }
+    return { active: false, record: currentRecord, granted: false, reason: detection.reason };
+  };
+
+  const next = legacyAutoCheckChain.catch(() => null).then(run);
+  legacyAutoCheckChain = next;
+  return next;
+}
+
+async function getOrCreateLicenseDeviceId() {
+  const key = storageKeys.licenseDeviceId || "ksmappyon.license.device-id";
+  const bag = await read(key).catch(() => ({}));
+  const existing = String(bag?.[key] || "").trim();
+  if (existing) return existing.slice(0, 64);
+  const rawId = typeof crypto?.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  const created = `ksmappyon-${rawId}`.slice(0, 64);
+  await write({ [key]: created }).catch(() => null);
+  return created;
+}
 
 async function refreshLicenseInBackground(record, keyName) {
   const license = namespace.license;
@@ -500,7 +588,11 @@ async function refreshLicenseInBackground(record, keyName) {
   if (licenseRefreshInFlight === record.key) return;
   licenseRefreshInFlight = record.key;
   try {
-    const res = await license.verifyLicenseRemote(record.key, { instanceId: record.instanceId });
+    const instanceName = await getOrCreateLicenseDeviceId();
+    const res = await license.verifyLicenseRemote(record.key, {
+      instanceId: record.instanceId,
+      instanceName
+    });
     if (res?.ok && res.record) {
       await write({ [keyName]: res.record });
     }
@@ -523,6 +615,7 @@ async function handleLicenseStatus() {
       record: license?.sanitizePublicRecord?.(null) || { status: "inactive" }
     };
   }
+  await ensureLegacyAutoLicense().catch(() => null);
   const key = storageKeys.licenseState || "ksmappyon.license.state";
   const bag = await read(key);
   const record = bag?.[key] || null;
@@ -553,7 +646,8 @@ async function handleLicenseVerify(rawKey) {
     };
   }
   const keyName = storageKeys.licenseState || "ksmappyon.license.state";
-  const result = await license.verifyLicenseRemote(rawKey);
+  const instanceName = await getOrCreateLicenseDeviceId();
+  const result = await license.verifyLicenseRemote(rawKey, { instanceName });
   if (result.ok && result.record) {
     await write({ [keyName]: result.record });
     return {
@@ -597,6 +691,8 @@ namespace.serviceWorkerHelpers = {
   selectKeepaliveTab,
   decideAutomaticUpdateGuide,
   handlePageSeen,
+  ensureLegacyAutoLicense,
+  getOrCreateLicenseDeviceId,
   handleLicenseStatus,
   handleLicenseVerify,
   handleLicenseDeactivate

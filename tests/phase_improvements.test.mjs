@@ -979,3 +979,296 @@ test("履修授業の掲示(非表示同期・既読保持): 科目名/教員名
   });
   assert.equal(keptAfterRead.length, 1, "既読等で公式一覧から消えても既定維持モードでは掲示キャッシュを保持すること");
 });
+
+test("履修授業の掲示: 共通判定は文言とクラスの両方でコース教材を除外する", () => {
+  const sb = loadInSandbox([
+    "src/shared/constants.js",
+    "src/content/dashboard/data_processor.js"
+  ]);
+  const check = sb.UnipaExt.dataProcessor.isNonLessonBulletinSign;
+  assert.equal(typeof check, "function", "除外判定が dataProcessor から公開されること");
+  assert.equal(check("掲示", "signPortal signPortalCourse"), true, "signText が掲示でもコースのクラスなら除外すること");
+  assert.equal(check("コース", "signPortal signPortalKeiji"), true, "クラスが通常でも文言がコースなら除外すること");
+  assert.equal(check("掲示", "signPortal signPortalKeiji"), false, "通常の授業掲示は除外しないこと");
+  assert.equal(check("", "signPortal signPortalKeiji"), false, "文言が空の通常掲示は除外しないこと");
+});
+
+test("ライセンス端末識別子: getOrCreateLicenseDeviceId は端末固有IDを永続化し handleLicenseVerify へ渡す", async () => {
+  const memStore = new Map();
+  const swSb = {
+    importScripts: () => {},
+    self: null,
+    crypto: { randomUUID: () => "11112222-3333-4444-5555-666677778888" },
+    chrome: {
+      runtime: { onInstalled: { addListener() {} }, onStartup: { addListener() {} }, onMessage: { addListener() {} }, getManifest: () => ({ version: "2.5" }) },
+      alarms: { onAlarm: { addListener() {} }, get: async () => null, clear: async () => {}, create: async () => {} },
+      downloads: { onDeterminingFilename: { addListener() {} } },
+      storage: {
+        local: {
+          get: async (keys) => {
+            const list = Array.isArray(keys) ? keys : [keys];
+            const out = {};
+            for (const k of list) {
+              if (memStore.has(k)) out[k] = memStore.get(k);
+            }
+            return out;
+          },
+          set: async (obj) => {
+            for (const [k, v] of Object.entries(obj || {})) memStore.set(k, v);
+          },
+          remove: async (keys) => {
+            const list = Array.isArray(keys) ? keys : [keys];
+            for (const k of list) memStore.delete(k);
+          }
+        }
+      }
+    }
+  };
+  swSb.self = swSb;
+  const swContext = loadInSandbox([
+    "src/shared/constants.js",
+    "src/shared/storage.js",
+    "src/shared/utils.js",
+    "src/shared/license.js"
+  ], swSb);
+  swContext.self = swContext;
+  swContext.importScripts = () => {};
+  vm.runInContext(readSrc("src", "background", "service_worker.js"), swContext);
+
+  const helpers = swContext.UnipaExt.serviceWorkerHelpers;
+  const firstId = await helpers.getOrCreateLicenseDeviceId();
+  assert.equal(firstId, "ksmappyon-11112222-3333-4444-5555-666677778888");
+  assert.equal(memStore.get(swContext.UnipaExt.constants.storageKeys.licenseDeviceId), firstId);
+
+  // 2回目以降は保存済みIDを再利用すること
+  swContext.crypto.randomUUID = () => "99999999-9999-9999-9999-999999999999";
+  const secondId = await helpers.getOrCreateLicenseDeviceId();
+  assert.equal(secondId, firstId);
+
+  // handleLicenseVerify が端末固有 instanceName を渡すこと
+  let capturedOptions = null;
+  swContext.UnipaExt.license.isLicensingEnabled = () => true;
+  swContext.UnipaExt.license.verifyLicenseRemote = async (rawKey, options) => {
+    capturedOptions = { rawKey, options };
+    return {
+      ok: true,
+      record: {
+        status: "active",
+        key: rawKey,
+        keyMasked: "************-E5F6",
+        provider: "booth_worker",
+        plan: "Pro",
+        instanceId: "inst-1",
+        verifiedAt: new Date().toISOString(),
+        expiresAt: ""
+      }
+    };
+  };
+
+  const verifyRes = await helpers.handleLicenseVerify("KSMP-A1B2-C3D4-E5F6");
+  assert.equal(verifyRes.ok, true);
+  assert.equal(capturedOptions?.options?.instanceName, firstId);
+});
+
+test("既存ユーザーのみプレミアム自動認証: 日付カットオフ・独自検知関数・SW自動付与と新規ガードが正確に動作する", async () => {
+  const sb = loadInSandbox(["src/shared/constants.js", "src/shared/license.js"]);
+  const lic = sb.UnipaExt.license;
+  const storageKeys = sb.UnipaExt.constants.storageKeys;
+  const cutoff = "2026-12-07T20:00:00+09:00";
+  const proConfig = {
+    provider: "booth_worker",
+    boothVerifyEndpoint: "https://example.workers.dev/verify",
+    proFeatures: ["custom_theme", "custom_bg", "dashboard"],
+    cacheGraceMs: 7 * 24 * 60 * 60 * 1000,
+    legacyCutoffAt: cutoff
+  };
+
+  // 1. detectLegacyExistingUser の単体分岐テスト
+  const byUpdate = lic.detectLegacyExistingUser(
+    {},
+    { installDetails: { reason: "update", previousVersion: "2.4" }, config: proConfig }
+  );
+  assert.equal(byUpdate.eligible, true);
+  assert.equal(byUpdate.reason, "extension-update");
+
+  const bySpotlightBeforeCutoff = lic.detectLegacyExistingUser(
+    { [storageKeys.installSpotlight]: { pending: false, installedAt: "2026-12-01T12:00:00+09:00" } },
+    { config: proConfig }
+  );
+  assert.equal(bySpotlightBeforeCutoff.eligible, true);
+  assert.equal(bySpotlightBeforeCutoff.reason, "before-cutoff-date");
+
+  const byNoticeOrAutosaveBeforeCutoff = lic.detectLegacyExistingUser(
+    {
+      [storageKeys.updateNotice]: { version: "2.5", dismissedAt: "2026-12-07T19:59:59+09:00" },
+      [storageKeys.autosaveEntries]: [{ savedAt: "2026-11-20T09:00:00+09:00", text: "draft" }]
+    },
+    { config: proConfig }
+  );
+  assert.equal(byNoticeOrAutosaveBeforeCutoff.eligible, true);
+  assert.equal(byNoticeOrAutosaveBeforeCutoff.reason, "before-cutoff-date");
+  assert.equal(byNoticeOrAutosaveBeforeCutoff.earliestTimestamp, Date.parse("2026-11-20T09:00:00+09:00"));
+
+  const byFootprintWithoutTimestamp = lic.detectLegacyExistingUser(
+    {
+      [storageKeys.settings]: { autoRefreshModeOffMigrated20261021: true },
+      [storageKeys.submittedCache]: { "course::task": true }
+    },
+    { config: proConfig }
+  );
+  assert.equal(byFootprintWithoutTimestamp.eligible, true);
+  assert.equal(byFootprintWithoutTimestamp.reason, "legacy-storage-footprint");
+
+  const emptyInstall = lic.detectLegacyExistingUser(
+    {},
+    { installDetails: { reason: "install" }, config: proConfig }
+  );
+  assert.equal(emptyInstall.eligible, false);
+  assert.equal(emptyInstall.reason, "new-install");
+
+  const emptyNoSignal = lic.detectLegacyExistingUser({}, { config: proConfig });
+  assert.equal(emptyNoSignal.eligible, false);
+  assert.equal(emptyNoSignal.reason, "no-legacy-signal");
+
+  // 新規確定ユーザーは後から設定や提出済みキャッシュが増え、将来のアップデートを受けても昇格しない
+  const recordedNewAfterUsage = lic.detectLegacyExistingUser(
+    {
+      [storageKeys.installMeta]: { legacyEligible: false, firstInstalledAt: "2026-12-08T10:00:00+09:00" },
+      [storageKeys.settings]: { dashboardEnabled: false },
+      [storageKeys.submittedCache]: { "k1": { submittedAt: "2026-12-08T11:00:00+09:00" } },
+      [storageKeys.installSpotlight]: { installedAt: "2026-11-01T00:00:00+09:00" }
+    },
+    { installDetails: { reason: "update", previousVersion: "2.5" }, config: proConfig }
+  );
+  assert.equal(recordedNewAfterUsage.eligible, false);
+  assert.equal(recordedNewAfterUsage.reason, "recorded-new-install");
+
+  // 既存確定メタがあればキャッシュが空でも既存ユーザーとして通す
+  const recordedLegacyEmpty = lic.detectLegacyExistingUser(
+    { [storageKeys.installMeta]: { legacyEligible: true } },
+    { config: proConfig }
+  );
+  assert.equal(recordedLegacyEmpty.eligible, true);
+  assert.equal(recordedLegacyEmpty.reason, "recorded-legacy-user");
+
+  // 2. createLegacyAutoLicenseRecord と isProActive の 7 日超永続性テスト
+  const grantedAt = Date.parse("2026-12-07T21:00:00+09:00");
+  const autoRec = lic.createLegacyAutoLicenseRecord({ now: grantedAt, reason: "before-cutoff-date" });
+  assert.equal(lic.isLegacyAutoRecord(autoRec), true);
+  assert.equal(lic.isProActive(autoRec, grantedAt + 365 * 24 * 60 * 60 * 1000, proConfig), true, "365日後も自動認証は有効のまま維持されること");
+  const pub = lic.sanitizePublicRecord({ ...autoRec, key: "SECRET-KEY" });
+  assert.equal(pub.autoGranted, true);
+  assert.equal(pub.grantReason, "before-cutoff-date");
+  assert.equal("key" in pub, false);
+
+  // 3. service_worker.js の統合テスト（Pro モード / Free モード / clearLocalData 耐性）
+  const createSwHarness = ({ licensingEnabled, initialStorage = {} }) => {
+    const memStore = new Map(Object.entries(initialStorage));
+    let onInstalledHandler = null;
+    const swSb = {
+      importScripts: () => {},
+      self: null,
+      crypto: { randomUUID: () => "aaaa1111-bbbb-cccc-dddd-eeeeffff0000" },
+      chrome: {
+        runtime: {
+          onInstalled: { addListener: (fn) => { onInstalledHandler = fn; } },
+          onStartup: { addListener: () => {} },
+          onMessage: { addListener: () => {} },
+          getManifest: () => ({ version: "2.5" })
+        },
+        alarms: { onAlarm: { addListener: () => {} }, get: async () => null, clear: async () => {}, create: async () => {} },
+        downloads: { onDeterminingFilename: { addListener: () => {} } },
+        tabs: { query: async () => [] },
+        action: { setIcon: async () => {}, setBadgeText: async () => {}, setTitle: async () => {} },
+        storage: {
+          local: {
+            get: async (keys) => {
+              if (!keys) return Object.fromEntries(memStore.entries());
+              const list = Array.isArray(keys) ? keys : [keys];
+              const out = {};
+              for (const k of list) {
+                if (memStore.has(k)) out[k] = memStore.get(k);
+              }
+              return out;
+            },
+            set: async (obj) => {
+              for (const [k, v] of Object.entries(obj || {})) memStore.set(k, v);
+            },
+            remove: async (keys) => {
+              const list = Array.isArray(keys) ? keys : [keys];
+              for (const k of list) memStore.delete(k);
+            }
+          }
+        }
+      }
+    };
+    swSb.self = swSb;
+    const ctx = loadInSandbox([
+      "src/shared/constants.js",
+      "src/shared/storage.js",
+      "src/shared/utils.js",
+      "src/shared/license.js"
+    ], swSb);
+    ctx.self = ctx;
+    ctx.importScripts = () => {};
+    if (licensingEnabled) {
+      ctx.UnipaExt.license.DEFAULT_CONFIG = Object.freeze({ ...proConfig });
+      ctx.UnipaExt.license.isLicensingEnabled = (cfg = ctx.UnipaExt.license.DEFAULT_CONFIG) => cfg.provider !== "none" && cfg.proFeatures.length > 0;
+      ctx.UnipaExt.license.isProActive = (rec, now = Date.now(), cfg = ctx.UnipaExt.license.DEFAULT_CONFIG) => {
+        if (!ctx.UnipaExt.license.isLicensingEnabled(cfg)) return true;
+        if (!rec || rec.status !== "active") return false;
+        if (ctx.UnipaExt.license.isLegacyAutoRecord(rec)) return true;
+        const verifiedAt = Date.parse(rec.verifiedAt || "");
+        return Number.isFinite(verifiedAt) && now - verifiedAt <= cfg.cacheGraceMs;
+      };
+      ctx.UnipaExt.license.detectLegacyExistingUser = (snapshot, opts = {}) =>
+        lic.detectLegacyExistingUser(snapshot, { ...opts, config: proConfig });
+    }
+    vm.runInContext(readSrc("src", "background", "service_worker.js"), ctx);
+    return { ctx, memStore, triggerInstalled: (details) => onInstalledHandler?.(details) };
+  };
+
+  // (a) update イベント経由で自動認証付与
+  const hUpdate = createSwHarness({ licensingEnabled: true });
+  hUpdate.triggerInstalled({ reason: "update", previousVersion: "2.4" });
+  const statusAfterUpdate = await hUpdate.ctx.UnipaExt.serviceWorkerHelpers.handleLicenseStatus();
+  assert.equal(statusAfterUpdate.active, true);
+  assert.equal(statusAfterUpdate.record.autoGranted, true);
+  assert.equal(statusAfterUpdate.record.provider, "legacy_auto");
+  assert.equal(hUpdate.memStore.get(storageKeys.installMeta)?.legacyEligible, true);
+
+  // (b) カットオフ前日時入り既存プロファイル（unpacked 上書き想定）で自動認証付与 + clearLocalData 耐性
+  const hLegacyProfile = createSwHarness({
+    licensingEnabled: true,
+    initialStorage: {
+      [storageKeys.installSpotlight]: { pending: false, installedAt: "2026-12-01T00:00:00+09:00" }
+    }
+  });
+  const statusLegacy = await hLegacyProfile.ctx.UnipaExt.serviceWorkerHelpers.handleLicenseStatus();
+  assert.equal(statusLegacy.active, true);
+  assert.equal(statusLegacy.record.grantReason, "before-cutoff-date");
+  await hLegacyProfile.ctx.UnipaExt.storage.clearLocalData();
+  assert.equal(hLegacyProfile.memStore.get(storageKeys.licenseState)?.provider, "legacy_auto", "キャッシュ削除でも自動認証が消えないこと");
+  assert.equal(hLegacyProfile.memStore.get(storageKeys.installMeta)?.legacyEligible, true, "キャッシュ削除でも既存確定メタが消えないこと");
+
+  // (c) 新規インストール -> installMeta.legacyEligible=false -> その後に設定やキャッシュができても自動認証されない
+  const hNewUser = createSwHarness({ licensingEnabled: true });
+  hNewUser.triggerInstalled({ reason: "install" });
+  const statusNew1 = await hNewUser.ctx.UnipaExt.serviceWorkerHelpers.handleLicenseStatus();
+  assert.equal(statusNew1.active, false);
+  assert.equal(hNewUser.memStore.get(storageKeys.installMeta)?.legacyEligible, false);
+
+  await hNewUser.ctx.UnipaExt.storage.write({
+    [storageKeys.settings]: { dashboardEnabled: true },
+    [storageKeys.submittedCache]: { "c1::t1": true }
+  });
+  const statusNew2 = await hNewUser.ctx.UnipaExt.serviceWorkerHelpers.handleLicenseStatus();
+  assert.equal(statusNew2.active, false, "新規ユーザーは設定・キャッシュ作成後も自動認証されないこと");
+
+  // (d) 既定の認証なし版 (provider="none") では licenseState / installMeta を書き込まないこと
+  const hFree = createSwHarness({ licensingEnabled: false });
+  hFree.triggerInstalled({ reason: "install" });
+  await hFree.ctx.UnipaExt.serviceWorkerHelpers.handleLicenseStatus();
+  assert.equal(hFree.memStore.has(storageKeys.licenseState), false);
+  assert.equal(hFree.memStore.has(storageKeys.installMeta), false);
+});

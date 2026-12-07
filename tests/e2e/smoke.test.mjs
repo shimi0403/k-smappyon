@@ -204,6 +204,7 @@ const MANAGED_KEYS = [
   "unipa.assignment.details",
   "submittedCache",
   "ksmappyon.update.notice",
+  "ksmappyon.install.meta",
   "ksmappyon.install.spotlight",
   "ksmappyon.license.state",
   "unipa.settings",
@@ -5186,6 +5187,7 @@ test("上部メニュー改善(案1)・背景画像(B)・カスタムカラー(C
       ...(savedSettings || {}),
       extensionEnabled: true,
       themeMode: "light",
+      replaceHeaderLogoEnabled: false,
       showTopMenuContainer: true,
       topMenuRefineEnabled: true,
       customThemeEnabled: false,
@@ -6521,7 +6523,7 @@ test("更新通知表示中は自動課題検索が同時発火せず、ホー�
   assert.equal(await portal.locator("#unipa-update-wizard").count(), 0, "検索欄のないホーム画面で / キーを押しても課題検索が起動しないこと");
 });
 
-test("重要タブの表示切替と履修授業の掲示タブ: 非表示時は自動切替、授業掲示のみ表示・検索・公式リンク起動・ゴミ箱・ダーク配色・設定連動が機能する", async (t) => {
+test("重要タブの表示切替と履修授業の掲示タブ: 非表示時は自動切替、授業掲示のみ表示・公式リンク起動・ゴミ箱・ダーク配色・設定連動が機能する", async (t) => {
   const savedSettings = await storageGet("unipa.settings");
   const savedHidden = await storageGet("unipa.hidden.portal-items");
   const savedBulletins = await storageGet("unipa.lesson.bulletins");
@@ -7123,4 +7125,61 @@ test("履修授業の掲示 本番HAR形式: 既読後も消えないこと・�
   await page.waitForSelector("#unipa-ext-tab-hidden .unipa-restore-btn", { timeout: 5000 });
   await page.locator("#unipa-ext-tab-hidden .unipa-restore-btn").first().click();
   await page.waitForFunction(() => (document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent || "").includes("(2)"), null, { timeout: 10000 });
+});
+
+test("既存ユーザー自動認証（E2Eブラウザ実環境）: 検知関数とlegacy_autoレコードが実ページで正しく機能する", async (t) => {
+  const savedLicense = await storageGet("ksmappyon.license.state");
+  t.after(async () => {
+    if (savedLicense) await storageSet({ "ksmappyon.license.state": savedLicense });
+    else await storageRemove("ksmappyon.license.state");
+  });
+
+  const popup = await context.newPage();
+  t.after(async () => { await popup.close().catch(() => {}); });
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popup.waitForSelector("#dashboardEnabled", { timeout: 10000 });
+
+  const evalResult = await popup.evaluate(() => {
+    const lic = globalThis.UnipaExt?.license;
+    if (!lic) return { ok: false, reason: "no-license-module" };
+    const proConfig = {
+      provider: "booth_worker",
+      boothVerifyEndpoint: "https://example.workers.dev/verify",
+      proFeatures: ["custom_theme", "custom_bg", "dashboard"],
+      cacheGraceMs: 7 * 24 * 60 * 60 * 1000,
+      legacyCutoffAt: "2026-12-07T20:00:00+09:00"
+    };
+    const legacy = lic.detectLegacyExistingUser(
+      { "ksmappyon.install.spotlight": { installedAt: "2026-12-01T00:00:00+09:00" } },
+      { config: proConfig }
+    );
+    const fresh = lic.detectLegacyExistingUser(
+      {},
+      { installDetails: { reason: "install" }, config: proConfig }
+    );
+    const autoRec = lic.createLegacyAutoLicenseRecord({
+      now: Date.parse("2026-12-07T21:00:00+09:00"),
+      reason: legacy.reason
+    });
+    const activeAfter30d = lic.isProActive(
+      autoRec,
+      Date.parse("2027-01-10T00:00:00+09:00"),
+      proConfig
+    );
+    return {
+      ok: true,
+      legacy,
+      fresh,
+      isLegacyAuto: lic.isLegacyAutoRecord(autoRec),
+      activeAfter30d
+    };
+  });
+
+  assert.equal(evalResult.ok, true);
+  assert.equal(evalResult.legacy.eligible, true);
+  assert.equal(evalResult.legacy.reason, "before-cutoff-date");
+  assert.equal(evalResult.fresh.eligible, false);
+  assert.equal(evalResult.fresh.reason, "new-install");
+  assert.equal(evalResult.isLegacyAuto, true);
+  assert.equal(evalResult.activeAfter30d, true);
 });
