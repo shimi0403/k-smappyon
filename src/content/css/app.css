@@ -1769,6 +1769,23 @@ html.unipa-ext-active .unipa-hidden-official-row.is-submitted-entry {
   border-color: color-mix(in srgb, var(--unipa-success) 52%, var(--unipa-line)) !important;
 }
 
+html.unipa-ext-active .unipa-hidden-official-row.is-lesson-bulletin-entry {
+  border-top: 3px solid var(--unipa-lesson-accent, var(--unipa-primary)) !important;
+}
+
+html.unipa-ext-active .unipa-lesson-bulletin-new {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  background: var(--unipa-warning-soft);
+  color: var(--unipa-on-warning-soft);
+  border: 1px solid var(--unipa-warning);
+}
+
 html.unipa-ext-active .unipa-hidden-official-row .unipa-ext-official-status {
   font-size: 11.5px;
   font-weight: 600;

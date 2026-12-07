@@ -16,6 +16,26 @@
   });
 
   const PRO_PREVIEW_DURATION_MS = 30 * 1000;
+  const LEGACY_AUTO_PROVIDER = "legacy_auto";
+  const DEFAULT_LEGACY_CUTOFF_AT = "2026-12-08T01:30:00+09:00";
+  const LEGACY_MIN_VALID_EPOCH_MS = Date.parse("2020-01-01T00:00:00Z");
+  const LEGACY_STORAGE_KEYS = Object.freeze([
+    "ksmappyon.install.meta",
+    "ksmappyon.install.spotlight",
+    "ksmappyon.update.notice",
+    "unipa.settings",
+    "submittedCache",
+    "unipa.autosave.entries",
+    "unipa.hidden.portal-items",
+    "unipa.questionnaire.course-map",
+    "unipa.profile.course-state",
+    "unipa.enrolled.courses",
+    "unipa.deadline.entries",
+    "unipa.questionnaire.entries",
+    "unipa.test.entries",
+    "unipa.lesson.bulletins",
+    "unipa.custom.bg-image"
+  ]);
 
   const DEFAULT_CONFIG = Object.freeze({
     provider: "none", // "none" | "unconfigured" | "lemonsqueezy" | "booth_worker"
@@ -23,7 +43,8 @@
     boothVerifyEndpoint: "",
     purchaseUrl: "",
     proFeatures: Object.freeze([]),
-    cacheGraceMs: 7 * 24 * 60 * 60 * 1000
+    cacheGraceMs: 7 * 24 * 60 * 60 * 1000,
+    legacyCutoffAt: DEFAULT_LEGACY_CUTOFF_AT
   });
 
   function isLicensingEnabled(config = DEFAULT_CONFIG) {
@@ -58,6 +79,16 @@
     return `${"*".repeat(Math.min(12, key.length - 4))}-${key.slice(-4)}`;
   }
 
+  function isLegacyAutoRecord(record) {
+    return Boolean(
+      record
+      && typeof record === "object"
+      && record.status === "active"
+      && record.provider === LEGACY_AUTO_PROVIDER
+      && record.autoGranted === true
+    );
+  }
+
   function isProActive(record, now = Date.now(), config = DEFAULT_CONFIG) {
     if (!isLicensingEnabled(config)) return true;
     if (!record || record.status !== "active") return false;
@@ -65,6 +96,7 @@
       const exp = Date.parse(record.expiresAt);
       if (Number.isFinite(exp) && now > exp) return false;
     }
+    if (isLegacyAutoRecord(record)) return true;
     const verifiedAt = Date.parse(record.verifiedAt || "");
     if (!Number.isFinite(verifiedAt)) return false;
     const grace = Number(config?.cacheGraceMs) || DEFAULT_CONFIG.cacheGraceMs;
@@ -137,7 +169,16 @@
 
   function sanitizePublicRecord(record) {
     if (!record || typeof record !== "object") {
-      return { status: "inactive", keyMasked: "", plan: "", provider: "", verifiedAt: "", expiresAt: "" };
+      return {
+        status: "inactive",
+        keyMasked: "",
+        plan: "",
+        provider: "",
+        verifiedAt: "",
+        expiresAt: "",
+        autoGranted: false,
+        grantReason: ""
+      };
     }
     return {
       status: String(record.status || "inactive"),
@@ -145,7 +186,186 @@
       plan: String(record.plan || ""),
       provider: String(record.provider || ""),
       verifiedAt: String(record.verifiedAt || ""),
-      expiresAt: String(record.expiresAt || "")
+      expiresAt: String(record.expiresAt || ""),
+      autoGranted: Boolean(record.autoGranted),
+      grantReason: String(record.grantReason || "")
+    };
+  }
+
+  const LEGACY_TIMESTAMP_FIELDS = Object.freeze([
+    "savedAt",
+    "updatedAt",
+    "submittedAt",
+    "createdAt",
+    "checkedAt",
+    "hiddenAt",
+    "recordedAt",
+    "detectedAt",
+    "timestamp"
+  ]);
+
+  function parseValidLegacyTimestamp(value, now = Date.now()) {
+    let ts = NaN;
+    if (typeof value === "number") {
+      ts = value;
+    } else if (typeof value === "string" && value.trim()) {
+      const raw = value.trim();
+      ts = /^\d{10,15}$/.test(raw) ? Number(raw) : Date.parse(raw);
+    }
+    if (!Number.isFinite(ts)) return null;
+    if (ts < LEGACY_MIN_VALID_EPOCH_MS || ts > now + 5 * 60 * 1000) return null;
+    return ts;
+  }
+
+  function extractEarliestLegacyTimestamp(snapshot, now = Date.now()) {
+    if (!snapshot || typeof snapshot !== "object") return null;
+    const refNow = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+    let earliest = null;
+    const recordCandidate = (raw) => {
+      const ts = parseValidLegacyTimestamp(raw, refNow);
+      if (ts !== null && (earliest === null || ts < earliest)) {
+        earliest = ts;
+      }
+    };
+
+    recordCandidate(snapshot["ksmappyon.install.spotlight"]?.installedAt);
+    recordCandidate(snapshot["ksmappyon.update.notice"]?.dismissedAt);
+    recordCandidate(snapshot["ksmappyon.update.notice"]?.recordedAt);
+
+    const scanContainer = (container, depth = 0) => {
+      if (!container || typeof container !== "object" || depth > 2) return;
+      if (Array.isArray(container)) {
+        const limit = Math.min(container.length, 200);
+        for (let i = 0; i < limit; i += 1) {
+          const item = container[i];
+          if (item && typeof item === "object") {
+            for (const field of LEGACY_TIMESTAMP_FIELDS) {
+              if (field in item) recordCandidate(item[field]);
+            }
+          }
+        }
+        return;
+      }
+      for (const field of LEGACY_TIMESTAMP_FIELDS) {
+        if (field in container) recordCandidate(container[field]);
+      }
+      const values = Object.values(container);
+      const limit = Math.min(values.length, 200);
+      for (let i = 0; i < limit; i += 1) {
+        const val = values[i];
+        if (val && typeof val === "object") {
+          scanContainer(val, depth + 1);
+        } else if (typeof val === "number" || typeof val === "string") {
+          recordCandidate(val);
+        }
+      }
+    };
+
+    [
+      "unipa.autosave.entries",
+      "submittedCache",
+      "unipa.deadline.entries",
+      "unipa.questionnaire.entries",
+      "unipa.test.entries",
+      "unipa.lesson.bulletins",
+      "unipa.hidden.portal-items"
+    ].forEach((key) => {
+      if (snapshot[key]) scanContainer(snapshot[key], 0);
+    });
+
+    return earliest;
+  }
+
+  function hasNonEmptyCollection(val) {
+    if (!val || typeof val !== "object") return false;
+    if (Array.isArray(val)) return val.length > 0;
+    return Object.keys(val).length > 0;
+  }
+
+  function hasLegacyStorageFootprint(snapshot) {
+    if (!snapshot || typeof snapshot !== "object") return false;
+    const settings = snapshot["unipa.settings"];
+    if (settings && typeof settings === "object" && !Array.isArray(settings) && Object.keys(settings).length > 0) {
+      return true;
+    }
+    const updateNotice = snapshot["ksmappyon.update.notice"];
+    if (
+      updateNotice
+      && typeof updateNotice === "object"
+      && (Boolean(updateNotice.version) || Boolean(updateNotice.dismissedAt) || Boolean(updateNotice.previousVersion))
+    ) {
+      return true;
+    }
+    const spotlight = snapshot["ksmappyon.install.spotlight"];
+    if (spotlight && typeof spotlight === "object" && Boolean(spotlight.installedAt)) {
+      return true;
+    }
+    const nonEmptyKeys = [
+      "submittedCache",
+      "unipa.autosave.entries",
+      "unipa.hidden.portal-items",
+      "unipa.questionnaire.course-map",
+      "unipa.profile.course-state",
+      "unipa.enrolled.courses",
+      "unipa.deadline.entries",
+      "unipa.questionnaire.entries",
+      "unipa.test.entries",
+      "unipa.lesson.bulletins"
+    ];
+    for (const key of nonEmptyKeys) {
+      if (hasNonEmptyCollection(snapshot[key])) return true;
+    }
+    if (typeof snapshot["unipa.custom.bg-image"] === "string" && snapshot["unipa.custom.bg-image"].trim().length > 0) {
+      return true;
+    }
+    return false;
+  }
+
+  function detectLegacyExistingUser(snapshot, options = {}) {
+    const now = Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now();
+    const config = { ...DEFAULT_CONFIG, ...(options.config || {}) };
+    const installDetails = options.installDetails || null;
+    const bag = snapshot && typeof snapshot === "object" ? snapshot : {};
+    const meta = bag["ksmappyon.install.meta"];
+    const earliestTimestamp = extractEarliestLegacyTimestamp(bag, now);
+    const cutoffMs = Date.parse(String(config.legacyCutoffAt || DEFAULT_LEGACY_CUTOFF_AT));
+
+    if (meta && typeof meta === "object" && meta.legacyEligible === false) {
+      return { eligible: false, reason: "recorded-new-install", earliestTimestamp };
+    }
+    if (meta && typeof meta === "object" && meta.legacyEligible === true) {
+      return { eligible: true, reason: "recorded-legacy-user", earliestTimestamp };
+    }
+    if (installDetails?.reason === "update") {
+      return { eligible: true, reason: "extension-update", earliestTimestamp };
+    }
+    if (Number.isFinite(earliestTimestamp) && Number.isFinite(cutoffMs) && earliestTimestamp < cutoffMs) {
+      return { eligible: true, reason: "before-cutoff-date", earliestTimestamp };
+    }
+    if (installDetails?.reason === "install") {
+      if (!hasLegacyStorageFootprint(bag)) {
+        return { eligible: false, reason: "new-install", earliestTimestamp };
+      }
+      return { eligible: true, reason: "legacy-storage-footprint", earliestTimestamp };
+    }
+    if (hasLegacyStorageFootprint(bag)) {
+      return { eligible: true, reason: "legacy-storage-footprint", earliestTimestamp };
+    }
+    return { eligible: false, reason: "no-legacy-signal", earliestTimestamp };
+  }
+
+  function createLegacyAutoLicenseRecord({ now = Date.now(), reason = "legacy" } = {}) {
+    const ts = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+    return {
+      status: "active",
+      key: "",
+      keyMasked: "",
+      provider: LEGACY_AUTO_PROVIDER,
+      plan: "Pro（既存ユーザー特典）",
+      autoGranted: true,
+      grantReason: String(reason || "legacy"),
+      verifiedAt: new Date(ts).toISOString(),
+      expiresAt: ""
     };
   }
 
@@ -317,8 +537,12 @@
   namespace.license = {
     PRO_FEATURE_IDS,
     PRO_PREVIEW_DURATION_MS,
+    LEGACY_AUTO_PROVIDER,
+    DEFAULT_LEGACY_CUTOFF_AT,
+    LEGACY_STORAGE_KEYS,
     DEFAULT_CONFIG,
     isLicensingEnabled,
+    isLegacyAutoRecord,
     normalizeLicenseKey,
     isValidKeyFormat,
     maskLicenseKey,
@@ -327,6 +551,10 @@
     getFeatureAccess,
     applyFeatureGate,
     sanitizePublicRecord,
+    extractEarliestLegacyTimestamp,
+    hasLegacyStorageFootprint,
+    detectLegacyExistingUser,
+    createLegacyAutoLicenseRecord,
     verifyLicenseRemote,
     deactivateLicenseRemote
   };

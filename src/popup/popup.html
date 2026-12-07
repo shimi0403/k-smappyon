@@ -182,6 +182,16 @@
 
 <section aria-labelledby="tab-behavior" class="tab-panel" data-popup-panel="behavior" hidden="" id="panel-behavior" role="tabpanel">
 <details class="settings-section is-primary-group" open=""><summary>ポータル表示とログイン</summary>
+<div class="nested-settings compact-grid" id="group-portal-tabs">
+<p class="nested-settings__title">ホーム上部の表示タブ</p>
+<label class="toggle-row"><span><strong>重要</strong></span><input id="showImportantTab" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>期限あり</strong></span><input id="showLegacyDeadlinePanel" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>履修授業の掲示</strong></span><input id="showLessonBulletinTab" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>テスト</strong></span><input id="showTestsTab" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>提出済み</strong></span><input id="showSubmittedTab" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>非表示</strong></span><input id="showHiddenTab" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>ショートカット</strong><small>掲示・CP・アンケ・検索</small></span><input id="showPortalShortcutTabs" type="checkbox"/></label>
+</div>
 <label class="toggle-row"><span><strong>重要タブに課題・アンケートを統合表示</strong></span><input id="portalConsolidationEnabled" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>サブポータルを表示</strong><small>右側のインフォメーション・リンク欄を表示</small></span><input data-invert="true" id="portalCleanupEnabled" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>自動ログイン</strong><small>サインインボタンへ自動で進む</small></span><input id="autoLoginClickEnabled" type="checkbox"/></label>
@@ -210,7 +220,6 @@
 
 <details class="settings-section advanced-settings" data-detail-group="true"><summary>高度な設定・デバッグ</summary>
 <label class="toggle-row"><span><strong>設定を固定</strong><small>公式UI表示トグルの誤操作防止</small></span><input id="lockOfficialSettings" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>元の「期限あり」パネルを表示</strong></span><input id="showLegacyDeadlinePanel" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>デバッグログ</strong></span><input id="debugLoggingEnabled" type="checkbox"/></label>
 </details>
 

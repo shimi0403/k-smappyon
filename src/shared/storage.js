@@ -159,6 +159,8 @@
       storageKeys.deadlineEntries,
       storageKeys.questionnaireEntries,
       storageKeys.testEntries,
+      storageKeys.lessonBulletinEntries,
+      storageKeys.enrolledCourses,
       storageKeys.assignmentDetails,
       storageKeys.attendanceEntries,
       // 旧バージョン残留データの清掃用

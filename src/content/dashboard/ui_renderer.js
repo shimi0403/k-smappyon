@@ -79,6 +79,8 @@
       type,
       title: String(item.title || "").slice(0, 140),
       lessonName: String(item.lessonName || item.from || item.category || "").slice(0, 80),
+      ...(item.from ? { from: String(item.from).slice(0, 80) } : {}),
+      ...(item.rawLessonName ? { rawLessonName: String(item.rawLessonName).slice(0, 80) } : {}),
       date: String(item.date || "").slice(0, 60),
       source: String(item.source || "").slice(0, 32),
       hiddenAt: item.hiddenAt || new Date().toISOString()
@@ -143,6 +145,13 @@
       if (hidden) {
         map[record.key] = record;
       } else {
+        const dp = namespace.dataProcessor;
+        const targetItem = record ? { ...item, ...record } : item;
+        if (dp?.isHiddenItem) {
+          Object.keys(map).forEach((k) => {
+            if (dp.isHiddenItem(targetItem, { [k]: map[k] })) delete map[k];
+          });
+        }
         if (record?.key) delete map[record.key];
         if (item?.key) delete map[item.key];
         if (item?.id) delete map[item.id];
@@ -514,6 +523,58 @@
       !namespace.dataProcessor?.isExpired?.(item) &&
       !isHidden(item, state)
     );
+  }
+
+  function visibleLessonBulletins(state) {
+    const check = namespace.dataProcessor?.isLessonBulletinEntry;
+    return (state?.lessonBulletins || []).filter((item) => item && item.title && (!check || check(item)) && !isHidden(item, state));
+  }
+
+  function findOfficialBulletinLinkInDom(item) {
+    if (!item?.title) return null;
+    const norm = namespace.utils.normalizeKey;
+    const targetTitle = norm(item.title);
+    const targetLesson = norm(item.lessonName);
+    if (!targetTitle) return null;
+
+    const keijiPartSel = domSelectors.lessonKeijiScanItem || domSelectors.lessonKeijiItem || ".lessonKeijiArea p, .lessonKeijiArea li";
+    const rowSel = [
+      ...keijiPartSel.split(",").map((p) => p.trim()).filter(Boolean).flatMap((part) => [
+        `${domSelectors.portalLessonList || "#portalLessonList"} ${part}`,
+        `${domSelectors.portalSchedule2 || "#portalSchedule2"} ${part}`
+      ]),
+      domSelectors.portalListItem || "#portalSupport li.ui-datalist-item"
+    ].join(", ");
+    const rows = Array.from(document.querySelectorAll?.(rowSel) || []).filter(
+      (row) => !row.hasAttribute?.("data-unipa-extension") && !row.closest?.("[data-unipa-extension], [data-unipa-ext-panel]")
+    );
+    const matches = [];
+    rows.forEach((row) => {
+      const links = Array.from(row.querySelectorAll?.("a.textTitle, a.ui-commandlink, a") || []).filter(
+        (node) => !node.closest?.("[data-unipa-extension]")
+      );
+      const link = links.find((node) => norm(node.textContent) === targetTitle);
+      if (!link) return;
+      const card = row.closest?.(domSelectors.lessonArea || ".lessonArea");
+      const rowLesson = norm(
+        card?.querySelector?.(domSelectors.lessonTitle || ".lessonTitle")?.textContent
+        || row.querySelector?.(domSelectors.textFrom || ".textFrom")?.textContent
+        || ""
+      );
+      const exactLesson = Boolean(targetLesson && rowLesson && (rowLesson.includes(targetLesson) || targetLesson.includes(rowLesson)));
+      matches.push({ link, exactLesson });
+    });
+    const exact = matches.find((m) => m.exactLesson);
+    return (exact || matches[0])?.link || null;
+  }
+
+  function openLessonBulletinItem(item) {
+    const domLink = findOfficialBulletinLinkInDom(item);
+    if (domLink) {
+      activateOfficialElement(domLink);
+      return;
+    }
+    navigateRoute("bulletin");
   }
 
   function submittedAssignmentItems(state) {
@@ -1015,7 +1076,7 @@
 
   function injectImportantExtras(state) {
     const extraRowSelector = '#portalSupport li.ui-datalist-item[data-unipa-extension="true"]:not(.unipa-hidden-official-row)';
-    if (!state || state.settings?.portalConsolidationEnabled !== true) {
+    if (!state || state.settings?.showImportantTab === false || state.settings?.portalConsolidationEnabled !== true) {
       document.querySelectorAll(extraRowSelector).forEach((node) => {
         if (!isOfficialExtPanelNode(node)) node.remove();
       });
@@ -1251,8 +1312,9 @@
     if (!row) return null;
     if (row._unipaItemData?.title) return { ...row._unipaItemData };
     const domSelectors = namespace.selectors?.DOM || {};
-    const titleEl = row.querySelector(domSelectors.textTitle || ".textTitle") || row.querySelector("a");
-    const title = cleanDomText(titleEl);
+    const title = cleanDomText(row.querySelector(domSelectors.textTitle || ".textTitle"))
+      || Array.from(row.querySelectorAll("a") || []).map(cleanDomText).find(Boolean)
+      || "";
     if (!title) return null;
     const rawSign = cleanDomText(signEl);
     const type = /アンケ/.test(rawSign)
@@ -1270,11 +1332,22 @@
       .trim();
     const cleanedFrom = /^(?:アンケート|掲示|重要|期限あり)$/.test(fromRaw) ? "" : fromRaw;
     const lessonCard = typeof row.closest === "function" ? row.closest(domSelectors.lessonArea || ".lessonArea") : null;
-    const lessonName = cleanedFrom || (lessonCard ? cleanDomText(lessonCard.querySelector(domSelectors.lessonTitle || ".lessonTitle")) : "");
+    const rawCardTitle = lessonCard ? cleanDomText(lessonCard.querySelector(domSelectors.lessonTitle || ".lessonTitle")) : "";
+    const cleanedCard = rawCardTitle ? (namespace.scanner?.cleanCourseLabel?.(rawCardTitle) || rawCardTitle) : "";
+    const lessonName = cleanedCard || cleanedFrom;
+    const from = cleanedFrom || cleanedCard;
     const source = lessonCard
       ? "lesson-keiji"
       : (typeof row.closest === "function" && row.closest("#portalSupport") ? "portal-support" : "");
-    return { type, title, date, lessonName, from: lessonName, source };
+    return {
+      type,
+      title,
+      date,
+      lessonName,
+      from,
+      ...(rawCardTitle && rawCardTitle !== lessonName ? { rawLessonName: rawCardTitle } : {}),
+      source
+    };
   }
 
   function renderPortalDateBadges(state) {
@@ -1320,7 +1393,7 @@
         return;
       }
       const deadlineTab = Array.from(document.querySelectorAll("#portalSupport .ui-tabs-nav a"))
-        .find((node) => /期限あり/.test(node.textContent || ""));
+        .find((node) => /期限あり/.test(node.textContent || "") && !node.closest("li")?.classList?.contains("unipa-user-hidden"));
       if (deadlineTab) deadlineTab.click();
       else navigateRoute("profile");
     });
@@ -1345,7 +1418,7 @@
     const signSelector = domSelectors.signPortal || ".signPortal";
     const rowSelector = [
       domSelectors.portalListItem || "#portalSupport .ui-datalist-item",
-      domSelectors.lessonKeijiItem || ".lessonKeijiArea p"
+      domSelectors.lessonKeijiScanItem || domSelectors.lessonKeijiItem || ".lessonKeijiArea p, .lessonKeijiArea li"
     ].join(", ");
 
     document.querySelectorAll?.(rowSelector).forEach((row) => {
@@ -1365,12 +1438,18 @@
       const hidden = isHidden(item, state);
       row.classList?.toggle?.("unipa-user-hidden", hidden);
 
-      const statusText = namespace.dataProcessor?.extractStatusText?.(row)
-        || cleanDomText(row.querySelector?.(".sign, .ans, dd.stateIcon"));
-      // .signAlreadyAns は「回答中」でも付く公式クラスのため完了判定に使わない
-      const completed = isTaskCompleted(item, state)
+      const isCompletableTask = item.type === "課題" || item.type === "アンケート" || item.type === "テスト";
+      const statusText = isCompletableTask
+        ? (namespace.dataProcessor?.extractStatusText?.(row)
+          || cleanDomText(row.querySelector?.(".sign, .ans, dd.stateIcon")))
+        : "";
+      // .signAlreadyAns は「回答中」でも付く公式クラスのため完了判定に使わない。
+      // 掲示・コース行は何度閲覧・確認しても完了非表示にしない。
+      const completed = isCompletableTask && (
+        isTaskCompleted(item, state)
         || Boolean(namespace.dataProcessor?.isSubmittedAssignmentStatus?.(statusText, row))
-        || /回答済/.test(statusText);
+        || /回答済/.test(statusText)
+      );
       row.classList?.toggle?.("unipa-item-completed", completed);
       row.classList?.toggle?.("unipa-completed-hidden", completed);
       if (hidden || completed) row.setAttribute?.("aria-hidden", "true");
@@ -1495,6 +1574,7 @@
   }
 
   const OFFICIAL_EXT_TAB_SPECS = [
+    { key: "lessonBulletins", liId: "unipa-ext-tab-lesson-bulletins-li", panelId: "unipa-ext-tab-lesson-bulletins", extKind: "lesson-bulletins-tab" },
     { key: "tests", liId: "unipa-ext-tab-tests-li", panelId: "unipa-ext-tab-tests", extKind: "tests-tab" },
     { key: "submitted", liId: "unipa-ext-tab-submitted-li", panelId: "unipa-ext-tab-submitted", extKind: "submitted-tab" },
     { key: "hidden", liId: "unipa-ext-tab-hidden-li", panelId: "unipa-ext-tab-hidden", extKind: "hidden-tab" }
@@ -1503,6 +1583,7 @@
   const PORTAL_TAB_ICON_PATHS = {
     important: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M12 8v4", "M12 16h.01"],
     deadline: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M12 6v6l4 2"],
+    lessonBulletins: ["M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21V5.5z", "M8 7h8", "M8 11h6"],
     tests: ["M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z", "M14 3v5h5", "M9 13h6", "M9 17h3"],
     submitted: ["M22 11.08V12a10 10 0 1 1-5.93-9.14", "M9 11l3 3L22 4"],
     hidden: ["M3 6h18", "M8 6V4h8v2", "M19 6l-1 14H6L5 6", "M10 11v6", "M14 11v6"]
@@ -1538,12 +1619,13 @@
     anchor.closest?.("li")?.classList?.add?.("unipa-portal-tab-with-icon");
   }
 
-  function createOfficialExtRow({ signClass, signText, title, date, from, leftControl, rightControl, onOpen, extraRowClass = "" }) {
+  function createOfficialExtRow({ signClass, signText, title, date, from, leftControl, rightControl, extraBadge = null, onOpen, extraRowClass = "" }) {
     const li = el("li", `ui-datalist-item unipa-hidden-official-row unipa-ext-official-row${extraRowClass ? ` ${extraRowClass}` : ""}`);
     li.dataset.unipaExtension = "true";
     const wrap = el("span", "unipa-hidden-official-wrap");
     if (leftControl) wrap.append(leftControl);
     wrap.append(el("span", signClass, signText));
+    if (extraBadge) wrap.append(extraBadge);
     if (date) wrap.append(el("span", "textDate unipa-hidden-date", date));
     if (typeof onOpen === "function") {
       const link = el("a", "ui-commandlink ui-widget textTitle unipa-hidden-title", title);
@@ -1597,6 +1679,32 @@
     });
 
     const allPanels = Array.from(panelsWrap.children || []).filter((node) => node.classList?.contains?.("ui-tabs-panel"));
+    const isHiddenByExt = (node) => Boolean(node?.classList?.contains?.("unipa-user-hidden"));
+    const setSupportEmptyHidden = (node, hidden) => {
+      if (!node) return;
+      if (hidden) {
+        node.classList?.add?.("unipa-user-hidden");
+        if (node.dataset) node.dataset.unipaHiddenReason = "portal-support-empty";
+      } else if (node.dataset?.unipaHiddenReason === "portal-support-empty") {
+        node.classList?.remove?.("unipa-user-hidden");
+        delete node.dataset.unipaHiddenReason;
+      }
+    };
+    const visibleOfficialLis = Array.from(nav.children || []).filter((li) => !li?.dataset?.unipaExtension && !isHiddenByExt(li));
+    const portalSupportEl = tabsRoot.closest?.("#portalSupport") || document.getElementById?.("portalSupport") || null;
+    if (!visibleOfficialLis.length && !extLis.size) {
+      allPanels.forEach((panel) => {
+        panel.style.display = "none";
+        panel.setAttribute?.("aria-hidden", "true");
+      });
+      setSupportEmptyHidden(panelsWrap, true);
+      const hasShortcutBtns = Boolean(nav.querySelector?.('li[data-unipa-extension="portal-nav-shortcut"]'));
+      setSupportEmptyHidden(portalSupportEl, !hasShortcutBtns);
+      return;
+    }
+    setSupportEmptyHidden(panelsWrap, false);
+    setSupportEmptyHidden(portalSupportEl, false);
+
     const targetLi = activeKey ? extLis.get(activeKey) : null;
     const targetPanel = activeKey ? extPanels.get(activeKey) : null;
 
@@ -1643,24 +1751,105 @@
       return;
     }
 
-    // rescan / 再描画時は現在表示中の公式タブ（「期限あり」等）を絶対に戻さない
+    // rescan / 再描画時は現在表示中の公式タブ（「重要」「期限あり」等）を絶対に戻さない
     const hasVisibleOfficialPanel = officialPanels.some((panel) =>
+      !isHiddenByExt(panel) &&
       panel.style?.display !== "none" &&
       !panel.classList?.contains?.("ui-helper-hidden") &&
       panel.getAttribute?.("aria-hidden") !== "true"
     );
     if (hasVisibleOfficialPanel) return;
 
-    const currentOfficialLi = Array.from(nav.children || []).find((li) =>
-      !li?.dataset?.unipaExtension && (
-        li.classList?.contains?.("ui-tabs-selected") ||
-        li.classList?.contains?.("ui-state-active") ||
-        li.getAttribute?.("aria-selected") === "true"
-      )
+    const currentOfficialLi = visibleOfficialLis.find((li) =>
+      li.classList?.contains?.("ui-tabs-selected") ||
+      li.classList?.contains?.("ui-state-active") ||
+      li.getAttribute?.("aria-selected") === "true"
     );
-    const fallbackLi = currentOfficialLi || Array.from(nav.children || []).find((li) => !li?.dataset?.unipaExtension);
-    const fallbackPanel = resolveTabPanelByLink(fallbackLi?.querySelector?.("a"), nav, panelsWrap) || officialPanels[0] || null;
+    const fallbackLi = currentOfficialLi || visibleOfficialLis[0] || null;
+    if (!fallbackLi) {
+      const fallbackExtKey = OFFICIAL_EXT_TAB_SPECS.map((spec) => spec.key).find((key) => extLis.has(key) && extPanels.has(key));
+      if (fallbackExtKey) {
+        const autoLi = extLis.get(fallbackExtKey);
+        const autoPanel = extPanels.get(fallbackExtKey);
+        Array.from(nav.children || []).forEach((li) => {
+          const isTarget = li === autoLi;
+          li.classList?.toggle?.("ui-tabs-selected", isTarget);
+          li.classList?.toggle?.("ui-state-active", isTarget);
+          li.setAttribute?.("aria-selected", String(isTarget));
+        });
+        allPanels.forEach((panel) => {
+          const isTarget = panel === autoPanel;
+          panel.style.display = isTarget ? "block" : "none";
+          if (isTarget) panel.classList?.remove?.("ui-helper-hidden");
+          panel.setAttribute?.("aria-hidden", String(!isTarget));
+        });
+      }
+      return;
+    }
+    const fallbackPanel = resolveTabPanelByLink(fallbackLi?.querySelector?.("a"), nav, panelsWrap)
+      || officialPanels.find((panel) => !isHiddenByExt(panel))
+      || null;
     syncOfficialSelection(fallbackLi, fallbackPanel, nav, officialPanels);
+  }
+
+  function renderSearchableExtTabPanel({
+    panel,
+    state,
+    cfg,
+    searchId,
+    placeholder,
+    noMatchPrefix,
+    queryValue,
+    onQueryChange,
+    getItems,
+    filterItems,
+    fullSig
+  }) {
+    let searchInput = panel.querySelector(`#${searchId}`);
+    let countEl = panel.querySelector(".unipa-submitted-search__count");
+    let resultsHost = panel.querySelector(".unipa-submitted-results");
+    const renderRows = (sourceItems, q, activeState = lastState || state) => {
+      if (!resultsHost) return;
+      resultsHost.textContent = "";
+      const filtered = filterItems(sourceItems, q, activeState);
+      if (countEl) countEl.textContent = `${filtered.length}/${sourceItems.length}件`;
+      if (!sourceItems.length) {
+        resultsHost.append(el("div", "unipa-hidden-official-empty", cfg.empty));
+        return;
+      }
+      if (!filtered.length) {
+        resultsHost.append(el("div", "unipa-hidden-official-empty", `「${String(q || "").trim()}」に一致する${noMatchPrefix}はありません。`));
+        return;
+      }
+      const list = el("ul", "ui-datalist-data unipa-hidden-official-list");
+      filtered.forEach((item) => list.append(cfg.buildRow(item)));
+      resultsHost.append(list);
+    };
+    let rebuilt = false;
+    if (!searchInput || !resultsHost) {
+      rebuilt = true;
+      panel.textContent = "";
+      const { bar, input, count } = createSubmittedSearchBar({
+        id: searchId,
+        value: queryValue,
+        totalCount: cfg.items.length,
+        filteredCount: filterItems(cfg.items, queryValue, state).length,
+        placeholder,
+        onInput: (q) => {
+          onQueryChange(q);
+          const curState = lastState || state;
+          renderRows(getItems(curState), q, curState);
+        }
+      });
+      searchInput = input;
+      countEl = count;
+      resultsHost = el("div", "unipa-submitted-results");
+      panel.append(bar, resultsHost);
+    }
+    if (rebuilt || panel.dataset?.unipaTabSig !== fullSig) {
+      renderRows(cfg.items, queryValue, state);
+      if (panel.dataset) panel.dataset.unipaTabSig = fullSig;
+    }
   }
 
   function renderOfficialExtensionTabs(state) {
@@ -1684,6 +1873,12 @@
           event.stopPropagation();
           activeOfficialExtTab = extKey;
           activateOfficialExtPanel(tabsRoot, extKey);
+          if (extKey === "lessonBulletins") {
+            const rawCount = (lastState || state)?.lessonBulletins?.length || 0;
+            if (rawCount === 0) {
+              Promise.resolve(namespace.deadlineDashboard?.rescan?.()).catch(() => {});
+            }
+          }
           return;
         }
         activeOfficialExtTab = null;
@@ -1691,13 +1886,50 @@
       });
     }
 
+    const lessonBulletinList = visibleLessonBulletins(state);
     const testsList = visibleTests(state);
     const submittedList = submittedAssignmentItems(state);
     const hiddenList = hiddenEntries(state);
+    const hasKnownCourseSource = Boolean(
+      (state?.enrolledCourses || []).length
+      || document.querySelector?.("#portalLessonList .lessonArea, #portalSchedule2 .lessonArea")
+    );
 
     const configs = {
+      lessonBulletins: {
+        visible: state.settings?.showLessonBulletinTab !== false,
+        label: lessonBulletinList.length ? `履修授業の掲示 (${lessonBulletinList.length})` : "履修授業の掲示",
+        items: lessonBulletinList,
+        empty: hasKnownCourseSource
+          ? "履修授業の掲示はありません。"
+          : "現在表示できる履修授業の掲示はありません。下の「履修授業」タブや「掲示」画面を開くと履修科目の掲示が自動取得されます。",
+        buildRow: (entry) => {
+          const trashBtn = createTrashButton(entry.title, (target) => toggleHiddenItem(lastState || state, target, true));
+          trashBtn._unipaItemData = entry;
+          const fallbackSpec = signSpecForType(entry.type);
+          const signClass = entry.signClass || fallbackSpec.signClass;
+          const signText = entry.signText || fallbackSpec.signText;
+          const newBadge = entry.isNew ? el("span", "unipa-lesson-bulletin-new", "新着") : null;
+          const row = createOfficialExtRow({
+            signClass,
+            signText,
+            extraBadge: newBadge,
+            title: entry.title,
+            date: entry.date,
+            from: entry.lessonName || entry.from,
+            leftControl: trashBtn,
+            onOpen: () => openLessonBulletinItem(entry),
+            extraRowClass: "is-lesson-bulletin-entry"
+          });
+          if (state?.settings?.courseColorCodingEnabled !== false && entry.lessonName) {
+            const palette = namespace.courseColors?.colorForCourse?.(entry.lessonName);
+            if (palette?.border) row.style?.setProperty?.("--unipa-lesson-accent", palette.border);
+          }
+          return row;
+        }
+      },
       tests: {
-        visible: testsList.length > 0,
+        visible: state.settings?.showTestsTab !== false && testsList.length > 0,
         label: "テスト",
         items: testsList,
         empty: "",
@@ -1717,7 +1949,7 @@
         }
       },
       submitted: {
-        visible: true,
+        visible: state.settings?.showSubmittedTab !== false,
         label: submittedList.length ? `提出済み (${submittedList.length})` : "提出済み",
         items: submittedList,
         empty: "提出済みの課題はありません。",
@@ -1736,7 +1968,7 @@
         })
       },
       hidden: {
-        visible: true,
+        visible: state.settings?.showHiddenTab !== false,
         label: hiddenList.length ? `非表示 (${hiddenList.length})` : "非表示",
         items: hiddenList,
         empty: "非表示にした項目はありません。掲示パネル左側のゴミ箱アイコンから追加できます。",
@@ -1804,61 +2036,35 @@
             Array.isArray(detail?.attachmentNames) ? detail.attachmentNames.join(",") : ""
           ].join(":"))
           .join("|");
-        const fullSig = `${buildSig}#d${detailsSig}`;
-        let searchInput = panel.querySelector(domSelectors.officialSubmittedSearch || "#unipa-official-submitted-search");
-        let countEl = panel.querySelector(".unipa-submitted-search__count");
-        let resultsHost = panel.querySelector(".unipa-submitted-results");
-        const renderSubmittedRows = (sourceItems, q, activeState = lastState || state) => {
-          if (!resultsHost) return;
-          resultsHost.textContent = "";
-          const filtered = filterSubmittedEntries(sourceItems, q, activeState?.assignmentDetails);
-          if (countEl) countEl.textContent = `${filtered.length}/${sourceItems.length}件`;
-          if (!sourceItems.length) {
-            resultsHost.append(el("div", "unipa-hidden-official-empty", cfg.empty));
-            return;
-          }
-          if (!filtered.length) {
-            resultsHost.append(el("div", "unipa-hidden-official-empty", `「${String(q || "").trim()}」に一致する提出済み課題はありません。`));
-            return;
-          }
-          const list = el("ul", "ui-datalist-data unipa-hidden-official-list");
-          filtered.forEach((item) => list.append(cfg.buildRow(item)));
-          resultsHost.append(list);
-        };
-        if (!searchInput || !resultsHost) {
+        const searchId = (domSelectors.officialSubmittedSearch || "#unipa-official-submitted-search").replace(/^#/, "");
+        renderSearchableExtTabPanel({
+          panel,
+          state,
+          cfg,
+          searchId,
+          placeholder: "提出済み課題を検索（課題名・科目・本文）",
+          noMatchPrefix: "提出済み課題",
+          queryValue: officialSubmittedQuery,
+          onQueryChange: (q) => { officialSubmittedQuery = q; },
+          getItems: submittedAssignmentItems,
+          filterItems: (items, q, curState) => filterSubmittedEntries(items, q, curState?.assignmentDetails),
+          fullSig: `${buildSig}#d${detailsSig}`
+        });
+      } else {
+        const panelSig = spec.key === "lessonBulletins"
+          ? `${buildSig}#lb:${cfg.items.map((item) => `${item.isNew ? 1 : 0}:${item.source || ""}:${item.from || ""}`).join("|")}#c:${state?.settings?.courseColorCodingEnabled !== false ? 1 : 0}#hc:${hasKnownCourseSource ? 1 : 0}`
+          : buildSig;
+        if (panel.dataset?.unipaTabSig !== panelSig || !panel.children.length) {
           panel.textContent = "";
-          const { bar, input, count } = createSubmittedSearchBar({
-            id: (domSelectors.officialSubmittedSearch || "#unipa-official-submitted-search").replace(/^#/, ""),
-            value: officialSubmittedQuery,
-            totalCount: cfg.items.length,
-            filteredCount: filterSubmittedEntries(cfg.items, officialSubmittedQuery, state?.assignmentDetails).length,
-            placeholder: "提出済み課題を検索（課題名・科目・本文）",
-            onInput: (q) => {
-              officialSubmittedQuery = q;
-              const curState = lastState || state;
-              const curItems = submittedAssignmentItems(curState);
-              renderSubmittedRows(curItems, q, curState);
-            }
-          });
-          searchInput = input;
-          countEl = count;
-          resultsHost = el("div", "unipa-submitted-results");
-          panel.append(bar, resultsHost);
+          if (!cfg.items.length) {
+            panel.append(el("div", "unipa-hidden-official-empty", cfg.empty));
+          } else {
+            const list = el("ul", "ui-datalist-data unipa-hidden-official-list");
+            cfg.items.forEach((item) => list.append(cfg.buildRow(item)));
+            panel.append(list);
+          }
+          if (panel.dataset) panel.dataset.unipaTabSig = panelSig;
         }
-        if (panel.dataset?.unipaTabSig !== fullSig) {
-          renderSubmittedRows(cfg.items, officialSubmittedQuery, state);
-          if (panel.dataset) panel.dataset.unipaTabSig = fullSig;
-        }
-      } else if (panel.dataset?.unipaTabSig !== buildSig) {
-        panel.textContent = "";
-        if (!cfg.items.length) {
-          panel.append(el("div", "unipa-hidden-official-empty", cfg.empty));
-        } else {
-          const list = el("ul", "ui-datalist-data unipa-hidden-official-list");
-          cfg.items.forEach((item) => list.append(cfg.buildRow(item)));
-          panel.append(list);
-        }
-        if (panel.dataset) panel.dataset.unipaTabSig = buildSig;
       }
     });
 
@@ -1896,6 +2102,7 @@
     });
     document.querySelectorAll?.(".unipa-completed-hidden, .unipa-item-completed, .unipa-user-hidden").forEach((node) => {
       node.classList?.remove?.("unipa-completed-hidden", "unipa-item-completed", "unipa-user-hidden");
+      if (node.dataset?.unipaHiddenReason === "portal-support-empty") delete node.dataset.unipaHiddenReason;
       if (node.getAttribute?.("aria-hidden") === "true" && !node.classList?.contains?.("ui-tabs-panel")) {
         node.removeAttribute?.("aria-hidden");
       }

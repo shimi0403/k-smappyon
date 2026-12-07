@@ -166,20 +166,80 @@
     return { submittedCache: next, cacheModified };
   }
 
+  function normalizeHiddenScope(value) {
+    return String(value || "")
+      .normalize("NFKC")
+      .replace(/【[^】]*】/g, " ")
+      .replace(/\(\d+\)/g, " ")
+      .replace(/^[×✕✖○●〇◎□◇☆★0-9\s．・:：\-–ー]+/, "")
+      .replace(/[（）()[\]［］「」『』・:：\s\u3000]/g, "")
+      .toLowerCase();
+  }
+
+  function hiddenGroupOf(item) {
+    const rawType = String(item?.type || "");
+    return /アンケ/.test(rawType) ? "enq" : /課題|テスト/.test(rawType) ? "task" : "notice";
+  }
+
+  function hiddenScopesOf(item) {
+    const scopes = new Set();
+    [item?.lessonName, item?.from, item?.rawLessonName].forEach((val) => {
+      const raw = normalizeRawText(val);
+      if (raw) scopes.add(raw);
+      const cleaned = normalizeHiddenScope(val);
+      if (cleaned) scopes.add(cleaned);
+    });
+    return Array.from(scopes);
+  }
+
   function makeHiddenKey(item) {
     if (!item?.title) return "";
-    const rawType = String(item.type || "");
-    const group = /アンケ/.test(rawType) ? "enq" : /課題|テスト/.test(rawType) ? "task" : "notice";
+    const group = hiddenGroupOf(item);
     const title = normalizeRawText(item.title);
     const scope = normalizeRawText(item.lessonName || item.from || "");
     return `hid:${group}:${title}|${scope}`;
   }
 
+  function hiddenKeyCandidates(item) {
+    if (!item) return [];
+    const keys = new Set();
+    if (item.id) keys.add(String(item.id));
+    if (item.key) keys.add(String(item.key));
+    if (!item.title) return Array.from(keys);
+    const group = hiddenGroupOf(item);
+    const title = normalizeRawText(item.title);
+    if (!title) return Array.from(keys);
+    const primary = makeHiddenKey(item);
+    if (primary) keys.add(primary);
+    const scopes = hiddenScopesOf(item);
+    if (!scopes.length) {
+      keys.add(`hid:${group}:${title}|`);
+    } else {
+      scopes.forEach((scope) => {
+        keys.add(`hid:${group}:${title}|${scope}`);
+      });
+    }
+    return Array.from(keys);
+  }
+
   function isHiddenItem(item, hiddenItems) {
     if (!item || !hiddenItems || typeof hiddenItems !== "object") return false;
-    if (item.id && hiddenItems[item.id]) return true;
-    const key = makeHiddenKey(item);
-    return Boolean(key && hiddenItems[key]);
+    const candidates = hiddenKeyCandidates(item);
+    if (candidates.some((k) => Boolean(hiddenItems[k]))) return true;
+    if (!item.title) return false;
+    const itemGroup = hiddenGroupOf(item);
+    const itemTitle = normalizeRawText(item.title);
+    if (!itemTitle) return false;
+    const itemScopes = hiddenScopesOf(item);
+    return Object.values(hiddenItems).some((entry) => {
+      if (!entry || !entry.title) return false;
+      if (hiddenGroupOf(entry) !== itemGroup) return false;
+      if (normalizeRawText(entry.title) !== itemTitle) return false;
+      const entryScopes = hiddenScopesOf(entry);
+      if (!entryScopes.length && !itemScopes.length) return true;
+      if (!entryScopes.length || !itemScopes.length) return false;
+      return itemScopes.some((s) => entryScopes.includes(s));
+    });
   }
 
   // 公式一覧・巡回結果のどれにも存在しなくなった古い非表示項目を自動整理する。
@@ -207,6 +267,7 @@
     const deadlines = Array.isArray(context.deadlines) ? context.deadlines : [];
     const questionnaires = Array.isArray(context.questionnaires) ? context.questionnaires : [];
     const tests = Array.isArray(context.tests) ? context.tests : [];
+    const lessonBulletins = Array.isArray(context.lessonBulletins) ? context.lessonBulletins : [];
     const questionnaireFetched = Boolean(context.questionnaireFetched);
     const testFetched = Boolean(context.testFetched);
     const courseMap = context.courseMap && typeof context.courseMap === "object" ? context.courseMap : {};
@@ -263,12 +324,12 @@
           const parsed = namespace.dateUtils?.extractDueDate?.(entryDate);
           if (parsed && parsed.getTime() < now - 2 * 24 * 60 * 60 * 1000) keep = false;
         }
-      } else if (source === "lesson-keiji") {
+      } else if (source === "lesson-keiji" || source === "portal-lesson" || source === "bulletin-page") {
         if (lessonKeijiScanned) {
-          keep = matchesAny(lessonKeijiRows, key, entry) || matchesAny(portalRows, key, entry);
+          keep = matchesAny(lessonKeijiRows, key, entry) || matchesAny(portalRows, key, entry) || matchesAny(lessonBulletins, key, entry);
         }
       } else if (portalScanned && !portalHasMore) {
-        keep = matchesAny(portalRows, key, entry) || matchesAny(lessonKeijiRows, key, entry);
+        keep = matchesAny(portalRows, key, entry) || matchesAny(lessonKeijiRows, key, entry) || matchesAny(lessonBulletins, key, entry);
       }
 
       if (keep) next[key] = entry;
@@ -470,6 +531,127 @@
     return collect(row).join(" ").replace(/[\s\u3000]+/g, " ").trim();
   }
 
+  const LESSON_BULLETIN_MAX_AGE_MS = 30 * 86400000;
+  const LESSON_BULLETIN_LIMIT = 200;
+  const LESSON_BULLETIN_PRIORITY = {
+    "portal-lesson": 3,
+    "portal-support": 2,
+    "bulletin-page": 1
+  };
+
+  function bulletinDateSortValue(entry) {
+    const raw = String(entry?.date || "").trim();
+    const m = raw.match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?/);
+    if (!m) return 0;
+    const yyyy = Number(m[1]);
+    const mm = Number(m[2]) - 1;
+    const dd = Number(m[3]);
+    const hh = m[4] ? Number(m[4]) : 0;
+    const mi = m[5] ? Number(m[5]) : 0;
+    return Date.UTC(yyyy, mm, dd, hh, mi);
+  }
+
+  const NON_BULLETIN_SIGN_RE = /課題|アンケ|テスト|コース|授業評価|シラバス|成績|就活|終日/;
+  const NON_BULLETIN_CLASS_RE = /\b(?:signPortalKadai|signPortalPjKadai|signPortalCoursekadai|signPortalEnquete|signPortalTest|signPortalCourseTest|signPortalCourse|signPortalJugyohyoka)\b/;
+
+  function isLessonBulletinEntry(entry) {
+    if (!entry || !entry.title) return false;
+    const sign = String(entry.signText || entry.type || "").replace(/[\s\u3000]+/g, "");
+    if (NON_BULLETIN_SIGN_RE.test(sign)) return false;
+    if (NON_BULLETIN_CLASS_RE.test(String(entry.signClass || ""))) return false;
+    return true;
+  }
+
+  function mergeLessonBulletins(existingEntries = [], incomingEntries = [], options = {}) {
+    const now = Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now();
+    const fullLessonListScanned = Boolean(options.fullLessonListScanned);
+    const portalSupportScanned = Boolean(options.portalSupportScanned);
+    const bulletinPageScanned = Boolean(options.bulletinPageScanned);
+    const activeDayKeys = new Set(Array.from(options.activeDayCourseKeys || []).filter(Boolean));
+    const normTitleKey = (v) => String(v || "")
+      .normalize("NFKC")
+      .replace(/[\s\u3000]+/g, "")
+      .toLowerCase();
+    const normCourseKey = (v) => String(v || "")
+      .normalize("NFKC")
+      .replace(/【[^】]*】/g, "")
+      .replace(/[（(]\d{2,}[)）]/g, "")
+      .replace(/[（）()[\]［］「」『』・:：\s\u3000]/g, "")
+      .toLowerCase();
+    const extractYmdKey = (raw) => {
+      const m = String(raw || "").trim().match(/(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/);
+      if (!m) return "";
+      return `${m[1]}-${String(Number(m[2])).padStart(2, "0")}-${String(Number(m[3])).padStart(2, "0")}`;
+    };
+
+    const keptExisting = (Array.isArray(existingEntries) ? existingEntries : []).filter((entry) => {
+      if (!isLessonBulletinEntry(entry)) return false;
+      const seenMs = Date.parse(entry.lastSeenAt || "");
+      if (Number.isFinite(seenMs) && now - seenMs > LESSON_BULLETIN_MAX_AGE_MS) return false;
+      const src = String(entry.source || "");
+      if (src === "portal-lesson") {
+        if (fullLessonListScanned) return false;
+        if (activeDayKeys.size) {
+          const courseKey = normCourseKey(entry.lessonName || entry.from);
+          if (courseKey && activeDayKeys.has(courseKey)) return false;
+        }
+      } else if (src === "portal-support" && portalSupportScanned) {
+        return false;
+      } else if (src === "bulletin-page" && bulletinPageScanned) {
+        return false;
+      }
+      return true;
+    });
+
+    const combined = keptExisting.concat((Array.isArray(incomingEntries) ? incomingEntries : []).filter(isLessonBulletinEntry));
+    const bucketsByKey = new Map();
+    combined.forEach((entry) => {
+      const baseKey = `${normTitleKey(entry.title)}|${normCourseKey(entry.lessonName || entry.from)}`;
+      const entryYmd = extractYmdKey(entry.date);
+      const bucket = bucketsByKey.get(baseKey) || [];
+      const existingIdx = bucket.findIndex((existing) => {
+        const existingYmd = extractYmdKey(existing.date);
+        return !entryYmd || !existingYmd || entryYmd === existingYmd;
+      });
+      if (existingIdx < 0) {
+        bucket.push({ ...entry });
+        bucketsByKey.set(baseKey, bucket);
+        return;
+      }
+      const existing = bucket[existingIdx];
+      const nextPri = LESSON_BULLETIN_PRIORITY[entry.source] || 0;
+      const prevPri = LESSON_BULLETIN_PRIORITY[existing.source] || 0;
+      const primary = nextPri >= prevPri ? entry : existing;
+      const secondary = nextPri >= prevPri ? existing : entry;
+      bucket[existingIdx] = {
+        ...secondary,
+        ...primary,
+        date: primary.date || secondary.date || "",
+        lessonName: primary.lessonName || secondary.lessonName || "",
+        from: primary.from || secondary.from || "",
+        signText: primary.signText || secondary.signText || "掲示",
+        signClass: primary.signClass || secondary.signClass || "signPortal signPortalKeiji signPortalLetterSpace",
+        category: primary.category || secondary.category || "",
+        isNew: Boolean(primary.isNew || secondary.isNew),
+        isImportant: Boolean(primary.isImportant || secondary.isImportant),
+        lastSeenAt: String(primary.lastSeenAt || "") >= String(secondary.lastSeenAt || "")
+          ? (primary.lastSeenAt || secondary.lastSeenAt || "")
+          : (secondary.lastSeenAt || primary.lastSeenAt || "")
+      };
+    });
+
+    const merged = [];
+    bucketsByKey.forEach((bucket) => {
+      bucket.forEach((entry) => merged.push(entry));
+    });
+    return merged
+      .sort((a, b) => (
+        (bulletinDateSortValue(b) - bulletinDateSortValue(a))
+        || String(b.lastSeenAt || "").localeCompare(String(a.lastSeenAt || ""))
+      ))
+      .slice(0, LESSON_BULLETIN_LIMIT);
+  }
+
   namespace.dataProcessor = {
     deduplicateAndSort,
     cleanExpiredCache,
@@ -479,11 +661,14 @@
     isSubmittedAssignmentStatus,
     cacheMatches,
     makeHiddenKey,
+    hiddenKeyCandidates,
     isHiddenItem,
     pruneStaleHiddenItems,
     isCompletedItem,
     deduplicateQuestionnaires,
-    extractStatusText
+    extractStatusText,
+    isLessonBulletinEntry,
+    mergeLessonBulletins
   };
   globalThis.UnipaExt = namespace;
 })();

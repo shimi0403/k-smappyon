@@ -105,6 +105,7 @@
   }
 
   namespace.courseColors = {
+    colorForCourse,
     clearCourseColor,
     applyCourseColor,
     applyWeekdayColor,

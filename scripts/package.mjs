@@ -67,6 +67,9 @@ try {
 
   const stagedLicensePath = path.join(stageDir, "src", "shared", "license.js");
   const licenseSrc = fs.readFileSync(stagedLicensePath, "utf8");
+  const legacyCutoffLiteral = proConfig.legacyCutoffAt
+    ? JSON.stringify(String(proConfig.legacyCutoffAt))
+    : "DEFAULT_LEGACY_CUTOFF_AT";
   const replacementConfig = `  const DEFAULT_CONFIG = Object.freeze({
     provider: ${JSON.stringify(String(proConfig.provider))}, // "none" | "unconfigured" | "lemonsqueezy" | "booth_worker"
     lemonSqueezyStoreId: ${JSON.stringify(String(proConfig.lemonSqueezyStoreId || ""))},
@@ -77,7 +80,8 @@ try {
       PRO_FEATURE_IDS.customBg,
       PRO_FEATURE_IDS.dashboard
     ]),
-    cacheGraceMs: 7 * 24 * 60 * 60 * 1000
+    cacheGraceMs: 7 * 24 * 60 * 60 * 1000,
+    legacyCutoffAt: ${legacyCutoffLiteral}
   });`;
   const configPattern = /  const DEFAULT_CONFIG = Object\.freeze\(\{[\s\S]*?\n  \}\);/;
   if (!configPattern.test(licenseSrc)) {

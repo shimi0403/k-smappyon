@@ -609,6 +609,8 @@
 
   async function processPortal() {
     const keys = namespace.constants.storageKeys;
+    const lessonBulletinsKey = keys.lessonBulletinEntries || "unipa.lesson.bulletins";
+    const enrolledCoursesKey = keys.enrolledCourses || "unipa.enrolled.courses";
     const target = findPortalTarget();
     if (!target) return;
 
@@ -619,8 +621,11 @@
       keys.deadlineEntries,
       keys.questionnaireEntries,
       keys.testEntries,
+      lessonBulletinsKey,
+      enrolledCoursesKey,
       keys.assignmentDetails,
       keys.questionnaireCourseMap,
+      keys.profileCourseState,
       keys.attendanceEntries,
       keys.submittedCache,
       keys.revertedTasks,
@@ -718,7 +723,10 @@
     const storedTests = normalizeStoredList(result[keys.testEntries]);
     const domSelectors = namespace.selectors?.DOM || {};
     const extractRowSummary = (row, fallbackLessonName = "", source = "") => {
-      const title = String(row.querySelector?.(domSelectors.textTitle || ".textTitle")?.textContent || row.querySelector?.("a")?.textContent || "").replace(/[\s\u3000]+/g, " ").trim();
+      const cleanText = (node) => String(node?.textContent || "").replace(/[\s\u3000]+/g, " ").trim();
+      const title = cleanText(row.querySelector?.(domSelectors.textTitle || ".textTitle"))
+        || Array.from(row.querySelectorAll?.("a") || []).map(cleanText).find(Boolean)
+        || "";
       if (!title) return null;
       const signEl = row.querySelector?.(domSelectors.signPortal || ".signPortal");
       const signText = String(signEl?.textContent || "").replace(/[\s\u3000]+/g, "");
@@ -735,9 +743,21 @@
         .replace(/^\[|\]$/g, "")
         .trim();
       const cleanedFrom = /^(?:アンケート|掲示|重要|期限あり)$/.test(rawFrom) ? "" : rawFrom;
-      const lessonName = cleanedFrom || fallbackLessonName;
-      const date = String(row.querySelector?.(domSelectors.textDate || ".textDate")?.textContent || "").replace(/[\s\u3000]+/g, " ").trim();
-      return { type, title, from: lessonName, lessonName, date, source };
+      const cleanedFallback = fallbackLessonName
+        ? (namespace.scanner?.cleanCourseLabel?.(fallbackLessonName) || fallbackLessonName)
+        : "";
+      const lessonName = cleanedFallback || cleanedFrom;
+      const from = cleanedFrom || cleanedFallback;
+      const date = cleanText(row.querySelector?.(domSelectors.textDate || ".textDate"));
+      return {
+        type,
+        title,
+        from,
+        lessonName,
+        ...(fallbackLessonName && fallbackLessonName !== lessonName ? { rawLessonName: fallbackLessonName } : {}),
+        date,
+        source
+      };
     };
     const portalListRoot = document.querySelector?.("#portalSupport");
     const portalRows = [];
@@ -756,7 +776,7 @@
       })
     );
     const lessonKeijiRows = [];
-    const lessonKeijiSel = domSelectors.lessonKeijiItem || ".lessonKeijiArea p";
+    const lessonKeijiSel = domSelectors.lessonKeijiScanItem || domSelectors.lessonKeijiItem || ".lessonKeijiArea p, .lessonKeijiArea li";
     document.querySelectorAll?.(lessonKeijiSel).forEach((row) => {
       if (row.closest?.("[data-unipa-extension], [data-unipa-ext-panel]")) return;
       const card = row.closest?.(domSelectors.lessonArea || ".lessonArea");
@@ -764,7 +784,37 @@
       const summary = extractRowSummary(row, fallbackLesson, "lesson-keiji");
       if (summary) lessonKeijiRows.push(summary);
     });
-    const lessonKeijiScanned = Boolean(document.querySelector?.("#portalLessonList .lessonArea"));
+    const lessonAreaSel = domSelectors.lessonArea || ".lessonArea";
+    const lessonKeijiAreaSel = domSelectors.lessonKeijiArea || ".lessonKeijiArea";
+    const portalLessonListSel = domSelectors.portalLessonList || "#portalLessonList";
+    const portalLessonAreas = document.querySelectorAll?.(`${portalLessonListSel} ${lessonAreaSel}`) || [];
+    const lessonKeijiScanned = portalLessonAreas.length > 0 && Boolean(document.querySelector?.(`${portalLessonListSel} ${lessonKeijiAreaSel}`));
+    const storedEnrolled = normalizeStoredList(result[enrolledCoursesKey]?.courses || result[enrolledCoursesKey]);
+    const domEnrolled = namespace.scanner?.scanEnrolledCourses?.(document) || [];
+    const attendanceEnrolled = normalizeStoredList(result[keys.attendanceEntries])
+      .filter((item) => item?.title)
+      .map((item) => ({
+        name: item.title,
+        teachers: item.instructor ? [item.instructor] : []
+      }));
+    const extraCourseNames = [
+      ...Object.keys(result[keys.profileCourseState]?.courses || {}),
+      ...Object.keys(serverCounts),
+      ...deadlines.map((item) => item?.lessonName),
+      ...cleanedQuestionnaires.map((item) => item?.lessonName),
+      ...storedTests.map((item) => item?.lessonName)
+    ].filter(Boolean);
+    const mergedEnrolledCourses = mergeEnrolledCourses(storedEnrolled, domEnrolled.concat(attendanceEnrolled), extraCourseNames);
+    const rawBulletins = normalizeStoredList(result[lessonBulletinsKey]);
+    const scannedBulletins = namespace.scanner?.scanPortalLessonBulletins?.(document, mergedEnrolledCourses) || [];
+    // 一度取得した履修授業の掲示は既読や表示切替後に公式一覧から消えても30日間保持し、自動削除しない。
+    const mergedBulletins = namespace.dataProcessor?.mergeLessonBulletins
+      ? namespace.dataProcessor.mergeLessonBulletins(rawBulletins, scannedBulletins, {
+          fullLessonListScanned: false,
+          portalSupportScanned: false,
+          activeDayCourseKeys: []
+        })
+      : scannedBulletins;
 
     const allDayRoot = document.querySelector?.("#portalSchedule1");
     const allDayDate = String(document.querySelector?.(domSelectors.portalDateDisp || "#portalDate .dateDisp")?.textContent || "").replace(/[\s\u3000]+/g, " ").trim();
@@ -807,6 +857,7 @@
           deadlines,
           questionnaires: cleanedQuestionnaires,
           tests: storedTests,
+          lessonBulletins: mergedBulletins,
           questionnaireFetched,
           testFetched,
           courseMap
@@ -817,6 +868,21 @@
     }
 
     const portalWrites = {};
+    if (JSON.stringify(mergedEnrolledCourses) !== JSON.stringify(storedEnrolled)) {
+      portalWrites[enrolledCoursesKey] = {
+        courses: mergedEnrolledCourses,
+        fetchedAt: nowIso()
+      };
+    }
+    const nextBulletins = serializable(mergedBulletins);
+    const prevBulletins = serializable(rawBulletins);
+    if (JSON.stringify(nextBulletins) !== JSON.stringify(prevBulletins)) {
+      portalWrites[lessonBulletinsKey] = {
+        entries: nextBulletins,
+        fetchedAt: nowIso(),
+        source: "portal"
+      };
+    }
     const nextDeadlines = serializable(persistDeadlines);
     const prevDeadlines = serializable(normalizeStoredList(result[keys.deadlineEntries]));
     if (JSON.stringify(nextDeadlines) !== JSON.stringify(prevDeadlines)) {
@@ -851,6 +917,8 @@
       deadlines,
       questionnaires: cleanedQuestionnaires,
       tests: storedTests,
+      lessonBulletins: mergedBulletins,
+      enrolledCourses: mergedEnrolledCourses,
       courseMap,
       attendance: normalizeStoredList(result[keys.attendanceEntries]),
       submittedCache: cleaned.submittedCache,
@@ -869,6 +937,76 @@
     });
   }
 
+  function mergeEnrolledCourses(existingList = [], domCourses = [], extraNames = []) {
+    const normalizeMatch = namespace.scanner?.normalizeCourseMatchKey || normalizeKey;
+    const cleanName = namespace.scanner?.cleanCourseLabel || ((v) => String(v || "").replace(/[\s\u3000]+/g, " ").trim());
+    const byKey = new Map();
+    const upsert = (entry) => {
+      const rawName = typeof entry === "string" ? entry : entry?.name;
+      const name = cleanName(rawName) || String(rawName || "").replace(/[\s\u3000]+/g, " ").trim();
+      if (!name || name === namespace.constants.OTHER_LESSON_NAME || namespace.utils?.isGenericCourseLabel?.(name)) return;
+      if (/^(?:TOP|ホーム|もどる|戻る|一覧|ヘルプ)$/i.test(name)) return;
+      const key = String((typeof entry === "object" && entry?.key) || normalizeMatch(name));
+      if (!key || key.length < 2) return;
+      const current = byKey.get(key) || { name, key, teachers: [] };
+      if (name.length > current.name.length) current.name = name;
+      const teacherSet = new Set(current.teachers);
+      if (typeof entry === "object" && Array.isArray(entry?.teachers)) {
+        entry.teachers.forEach((teacher) => {
+          const cleanTeacher = String(teacher || "").replace(/[\s\u3000]+/g, " ").trim();
+          if (cleanTeacher) teacherSet.add(cleanTeacher);
+        });
+      }
+      current.teachers = Array.from(teacherSet);
+      byKey.set(key, current);
+    };
+    normalizeStoredList(existingList).forEach(upsert);
+    normalizeStoredList(domCourses).forEach(upsert);
+    normalizeStoredList(extraNames).forEach(upsert);
+    return Array.from(byKey.values());
+  }
+
+  async function processEnrolledCoursesSnapshot() {
+    const keys = namespace.constants.storageKeys;
+    const enrolledCoursesKey = keys.enrolledCourses || "unipa.enrolled.courses";
+    const domCourses = namespace.scanner?.scanEnrolledCourses?.(document) || [];
+    if (!domCourses.length) return;
+    const stored = await storageGet([enrolledCoursesKey]);
+    const prev = normalizeStoredList(stored[enrolledCoursesKey]?.courses || stored[enrolledCoursesKey]);
+    const merged = mergeEnrolledCourses(prev, domCourses);
+    if (JSON.stringify(merged) !== JSON.stringify(prev)) {
+      await storageSet({ [enrolledCoursesKey]: { courses: merged, fetchedAt: nowIso() } });
+    }
+  }
+
+  async function processBulletin() {
+    const keys = namespace.constants.storageKeys;
+    const lessonBulletinsKey = keys.lessonBulletinEntries || "unipa.lesson.bulletins";
+    const enrolledCoursesKey = keys.enrolledCourses || "unipa.enrolled.courses";
+    const hasToggle = Boolean(document.querySelector?.(namespace.selectors?.DOM?.bulletinLessonToggle || ".rishuJugyoButton"));
+    if (!hasToggle) return;
+    const result = await storageGet([lessonBulletinsKey, enrolledCoursesKey, keys.profileCourseState, keys.courseServerCounts]);
+    const prevBulletins = normalizeStoredList(result[lessonBulletinsKey]);
+    const enrolledCourses = mergeEnrolledCourses(
+      normalizeStoredList(result[enrolledCoursesKey]?.courses || result[enrolledCoursesKey]),
+      [],
+      [
+        ...Object.keys(result[keys.profileCourseState]?.courses || {}),
+        ...Object.keys(result[keys.courseServerCounts] || {})
+      ]
+    );
+    const scanned = namespace.scanner?.scanBulletinPageLessonBulletins?.(document, enrolledCourses) || [];
+    const merged = namespace.dataProcessor?.mergeLessonBulletins
+      ? namespace.dataProcessor.mergeLessonBulletins(prevBulletins, scanned, { bulletinPageScanned: false })
+      : scanned;
+    if (JSON.stringify(serializable(merged)) !== JSON.stringify(serializable(prevBulletins))) {
+      await storageSet({
+        [lessonBulletinsKey]: { entries: serializable(merged), fetchedAt: nowIso(), source: "bulletin-page" }
+      });
+    }
+    namespace.utils.debugLog?.("dashboard", `授業掲示走査 ${scanned.length}件`, { total: merged.length });
+  }
+
   async function processCurrentPage() {
     if (processing) {
       rerunRequested = true;
@@ -884,10 +1022,13 @@
         if (!isQuestionnaireAnswerOrEvalPage()) await processQuestionnaires({ fullList: true });
       }
       else if (route === "profile") {
+        await processEnrolledCoursesSnapshot();
         await processQuestionnaires();
         await processProfileAssignments();
         await processProfileTests();
       }
+      else if (route === "bulletin") await processBulletin();
+      else if (route === "timetable") await processEnrolledCoursesSnapshot();
       else if (route === "assignment") await processAssignment();
       else if (route === "attendance") await processAttendance();
       else if (route === "lottery") await processLottery();
@@ -962,8 +1103,9 @@
 
   function wizardActive() {
     // 更新wizard動作中は巡回が直接rescanするため、observer由来の重複走査を抑止する。
-    // (page_enhancerの展開抑止と同一判定)
-    if (document.getElementById("unipa-update-wizard")) return true;
+    // 完了バナー表示中は抑止しない。
+    const wizardEl = document.getElementById("unipa-update-wizard");
+    if (wizardEl && !wizardEl.classList?.contains?.("is-complete")) return true;
     try {
       return sessionStorage.getItem("unipa.update.wizard.active") === "1";
     } catch (_error) {
@@ -973,11 +1115,28 @@
 
   function startObserver() {
     if (observer || !document.documentElement) return;
+    const dom = namespace.selectors?.DOM || {};
+    const portalMutationSel = [
+      dom.portalMain || "#portalSupport",
+      dom.portalLessonList || "#portalLessonList",
+      "#portalSchedule1",
+      dom.portalSchedule2 || "#portalSchedule2"
+    ].join(", ");
+    const fastRescanSel = [
+      portalMutationSel,
+      dom.bulletinTabArea || "[id*='tabArea']",
+      dom.bulletinLessonToggle || ".rishuJugyoButton",
+      dom.bulletinKeijiItem || "dl.keiji, dl#keiji"
+    ].join(", ");
     observer = new MutationObserver((mutations) => {
       if (mutationIsOnlyExtension(mutations) || wizardActive()) return;
       const portalListChanged = mutations.some((mutation) => {
         const target = mutation.target?.nodeType === Node.ELEMENT_NODE ? mutation.target : mutation.target?.parentElement;
-        return Boolean(target?.closest?.("#portalSupport, #portalLessonList, #portalSchedule1, #portalSchedule2"));
+        return Boolean(target?.closest?.(portalMutationSel));
+      });
+      const bulletinListChanged = !portalListChanged && mutations.some((mutation) => {
+        const target = mutation.target?.nodeType === Node.ELEMENT_NODE ? mutation.target : mutation.target?.parentElement;
+        return Boolean(target?.closest?.(fastRescanSel));
       });
       if (portalListChanged) {
         const cachedState = namespace.uiRenderer?.getLastState?.();
@@ -985,9 +1144,22 @@
           withPausedObserver(() => namespace.uiRenderer?.syncPortalVisuals?.(cachedState, { skipDashboard: true }));
         }
       }
-      scheduleRescan(portalListChanged ? PORTAL_RESCAN_DELAY : RESCAN_DELAY);
+      scheduleRescan((portalListChanged || bulletinListChanged) ? PORTAL_RESCAN_DELAY : RESCAN_DELAY);
     });
     observeDocument();
+  }
+
+  function bindPortalTabRescan() {
+    const navSel = namespace.selectors?.DOM?.portalContTabLink || "#portalCont > .ui-tabs > .ui-tabs-nav a, #portalCont .ui-tabs-nav a";
+    const contRoot = document.querySelector?.(namespace.selectors?.DOM?.portalContTabs || "#portalCont > .ui-tabs, #portalCont");
+    if (!contRoot || contRoot.dataset?.unipaTabRescanBound === "1") return;
+    if (contRoot.dataset) contRoot.dataset.unipaTabRescanBound = "1";
+    contRoot.addEventListener("click", (event) => {
+      if (!started) return;
+      const anchor = event.target?.closest?.(navSel);
+      if (!anchor || anchor.closest?.("[data-unipa-extension]")) return;
+      scheduleRescan(300);
+    });
   }
 
   function start() {
@@ -996,6 +1168,7 @@
       started = true;
       startObserver();
     }
+    bindPortalTabRescan();
     const route = namespace.pageContext?.detectPageType?.() || document.documentElement?.dataset?.unipaPage || "unknown";
     if (wizardActive() && route !== "portal") {
       return processPromise || Promise.resolve();

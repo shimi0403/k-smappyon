@@ -6,6 +6,19 @@
   const SETTINGS_KEY = constants.storageKeys?.settings || "unipa.settings";
   const LICENSE_KEY = constants.storageKeys?.licenseState || "ksmappyon.license.state";
   const RELEASE_NOTES = Object.freeze({
+    "2.5.1": Object.freeze({
+      message: "k-smappyon 2.5.1 を公開しました！<br>ポータル上部タブの個別表示切替、「履修授業の掲示」タブ新設、自動ログアウト対策の強化、既存ユーザー向け Pro 自動認証を追加しました。",
+      features: Object.freeze([
+        "「履修授業の掲示」タブを新設：履修中科目の掲示のみをまとめて表示（既読後も保持・公式タブとの双方向非表示同期に対応）",
+        "ポータル上部タブの個別表示切替：重要・期限あり・履修授業の掲示・テスト・提出済み・非表示・ショートカットを個別に表示／非表示可能に",
+        "既存ユーザー向け Pro 自動認証：旧バージョンからアップデートした利用者はライセンスキー入力なしで Pro 機能をそのまま利用可能に"
+      ]),
+      fixes: Object.freeze([
+        "長時間放置時の自動ログアウト頻発を改善（keepalive とタイムアウト復帰処理を安定化）",
+        "更新案内表示中に課題検索が同時起動する不具合や、授業掲示にコース教材が混入する不具合を修正",
+        "履修授業の掲示取得漏れや公式タブ非表示時のタブ切替挙動を改善"
+      ])
+    }),
     "2.5": Object.freeze({
       message: "k-smappyon 2.5 を公開しました！<br>テスト画面での文章選択・コピペ有効化、提出済み課題のキーワード検索、機能一覧ページ、Pro 機能プレビュー＆簡単ライセンス認証を追加しました。",
       features: Object.freeze([
@@ -328,6 +341,13 @@
     const rawNotes = RELEASE_NOTES[manifest.version];
     const notes = (() => {
       if (!rawNotes) return null;
+      if (!licensingEnabled && manifest.version === "2.5.1") {
+        return {
+          message: "k-smappyon 2.5.1 を公開しました！<br>ポータル上部タブの個別表示切替、「履修授業の掲示」タブ新設、自動ログアウト対策の強化を行いました。",
+          features: rawNotes.features.filter((item) => !String(item).includes("Pro 自動認証")),
+          fixes: rawNotes.fixes
+        };
+      }
       if (licensingEnabled || manifest.version !== "2.5") return rawNotes;
       return {
         message: "k-smappyon 2.5 を公開しました！<br>テスト画面での文章選択・コピペ有効化、提出済み課題のキーワード検索、機能一覧ページ、初回設定スポットライトを追加しました。",

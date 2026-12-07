@@ -57,7 +57,13 @@
     autoLoginClickEnabled: false,
     autoReturnOnSessionTimeoutEnabled: true,
     closeStaleLoginTabsEnabled: false,
+    showImportantTab: true,
     showLegacyDeadlinePanel: true,
+    showLessonBulletinTab: true,
+    showTestsTab: true,
+    showSubmittedTab: true,
+    showHiddenTab: true,
+    showPortalShortcutTabs: true,
     portalConsolidationEnabled: false,
     portalCleanupEnabled: false,
     portalLessonBoxEnabled: true,
@@ -107,6 +113,8 @@
       deadlineEntries: "unipa.deadline.entries",
       questionnaireEntries: "unipa.questionnaire.entries",
       testEntries: "unipa.test.entries",
+      lessonBulletinEntries: "unipa.lesson.bulletins",
+      enrolledCourses: "unipa.enrolled.courses",
       assignmentDetails: "unipa.assignment.details",
       attendanceEntries: "unipa.attendance.entries",
       courseServerCounts: "unipa.course.server-counts",
@@ -121,8 +129,10 @@
       directNav: "unipa.questionnaire.direct",
       menuMap: "unipa.menu.map",
       updateNotice: "ksmappyon.update.notice",
+      installMeta: "ksmappyon.install.meta",
       installSpotlight: "ksmappyon.install.spotlight",
       licenseState: "ksmappyon.license.state",
+      licenseDeviceId: "ksmappyon.license.device-id",
       autoRefreshSession: "ksmappyon.auto-refresh.session",
       syllabusTexts: "unipa.syllabus.texts"
     },
@@ -130,6 +140,7 @@
     // 「設定の固定」がONのあいだ 入力できなくするキー：公式の表示トグル一式。
     // 値そのものは変えない (ユーザーの選んだ表示はそのまま使われる)。
     lockedVisibleSettingKeys: [
+      "showImportantTab",
       "showLegacyDeadlinePanel",
       "showTopMenuContainer",
       "showTopMenuCommon",

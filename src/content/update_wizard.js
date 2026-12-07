@@ -250,6 +250,10 @@
       throw error;
     }
     renderComplete(steps);
+    const route = namespace.pageContext?.detectPageType?.() || document.documentElement?.dataset?.unipaPage || "";
+    if (route === "portal") {
+      Promise.resolve(namespace.deadlineDashboard?.rescan?.()).catch(() => {});
+    }
     return true;
   }
 

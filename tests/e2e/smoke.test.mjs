@@ -199,9 +199,12 @@ let extensionId;
 const MANAGED_KEYS = [
   "unipa.deadline.entries",
   "unipa.bulletin.entries",
+  "unipa.lesson.bulletins",
+  "unipa.enrolled.courses",
   "unipa.assignment.details",
   "submittedCache",
   "ksmappyon.update.notice",
+  "ksmappyon.install.meta",
   "ksmappyon.install.spotlight",
   "ksmappyon.license.state",
   "unipa.settings",
@@ -5184,6 +5187,7 @@ test("上部メニュー改善(案1)・背景画像(B)・カスタムカラー(C
       ...(savedSettings || {}),
       extensionEnabled: true,
       themeMode: "light",
+      replaceHeaderLogoEnabled: false,
       showTopMenuContainer: true,
       topMenuRefineEnabled: true,
       customThemeEnabled: false,
@@ -6373,11 +6377,12 @@ test("提出済み課題検索: 公式提出済みタブ・ダッシュボード
   const portal = await openFakePortal();
   t.after(async () => { await portal.close().catch(() => {}); });
   await portal.evaluate(() => {
-    const main = document.querySelector("#portalSchedule2") || document.body;
+    const main = document.querySelector("#portalSchedule2");
     const support = document.createElement("div");
     support.id = "portalSupport";
     support.innerHTML = `<div class="ui-tabs"><ul class="ui-tabs-nav"><li class="ui-state-active"><a href="#tab-imp">重要</a></li></ul><div class="ui-tabs-panels"><div id="tab-imp" class="ui-tabs-panel"><ul class="ui-datalist-data"></ul></div></div></div>`;
-    main.parentElement.insertBefore(support, main);
+    if (main?.parentElement) main.parentElement.insertBefore(support, main);
+    else document.body.insertBefore(support, document.body.firstChild);
   });
   await portal.locator("#unipa-ext-tab-submitted-li a").waitFor({ timeout: 10000 });
   await portal.locator("#unipa-ext-tab-submitted-li a").click();
@@ -6516,4 +6521,665 @@ test("更新通知表示中は自動課題検索が同時発火せず、ホー�
   await portal.keyboard.press("/");
   await portal.waitForTimeout(400);
   assert.equal(await portal.locator("#unipa-update-wizard").count(), 0, "検索欄のないホーム画面で / キーを押しても課題検索が起動しないこと");
+});
+
+test("重要タブの表示切替と履修授業の掲示タブ: 非表示時は自動切替、授業掲示のみ表示・公式リンク起動・ゴミ箱・ダーク配色・設定連動が機能する", async (t) => {
+  const savedSettings = await storageGet("unipa.settings");
+  const savedHidden = await storageGet("unipa.hidden.portal-items");
+  const savedBulletins = await storageGet("unipa.lesson.bulletins");
+  const savedEnrolled = await storageGet("unipa.enrolled.courses");
+  t.after(async () => {
+    await storageSet({ "unipa.settings": savedSettings || {} });
+    if (savedHidden) await storageSet({ "unipa.hidden.portal-items": savedHidden });
+    else await storageRemove("unipa.hidden.portal-items");
+    if (savedBulletins) await storageSet({ "unipa.lesson.bulletins": savedBulletins });
+    else await storageRemove("unipa.lesson.bulletins");
+    if (savedEnrolled) await storageSet({ "unipa.enrolled.courses": savedEnrolled });
+    else await storageRemove("unipa.enrolled.courses");
+  });
+
+  await storageRemove("unipa.hidden.portal-items");
+  await storageRemove("unipa.lesson.bulletins");
+  await storageRemove("unipa.enrolled.courses");
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: true,
+      showLegacyDeadlinePanel: false,
+      portalConsolidationEnabled: false,
+      courseColorCodingEnabled: true,
+      themeMode: "dark"
+    }
+  });
+
+  const testUrl = "https://ksmapy.kokugakuin.ac.jp/__e2e__/important-lesson-bulletins";
+  const handler = (route) => route.fulfill({
+    status: 200,
+    contentType: "text/html; charset=utf-8",
+    body: `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>K-SMAPY ホーム</title></head><body>
+      <div id="headerForm"></div>
+      <div id="mainWrapBottomPortal">
+        <div id="portalSupport">
+          <div class="ui-tabs ui-widget">
+            <ul class="ui-tabs-nav ui-widget-header">
+              <li id="official-imp-tab-li" class="ui-state-default ui-tabs-selected ui-state-active"><a href="#tab-imp">重要</a></li>
+              <li id="official-dl-tab-li" class="ui-state-default"><a href="#tab-dl">期限あり</a></li>
+            </ul>
+            <div class="ui-tabs-panels">
+              <div id="tab-imp" class="ui-tabs-panel">
+                <ul class="ui-datalist-data">
+                  <li id="imp-row-course-match" class="ui-datalist-item"><span><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/09</span><a class="textTitle" href="#opened-course" onclick="window.__openedLinks.push('course'); return false;">補講日程の連絡</a><span class="textFrom">[経済学入門]</span></span></li>
+                  <li id="imp-row-teacher-match" class="ui-datalist-item"><span><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/08</span><a class="textTitle" href="#opened-teacher" onclick="window.__openedLinks.push('teacher'); return false;">台風に伴うオンデマンド変更</a><span class="textFrom">[佐藤　花子]</span></span></li>
+                  <li id="imp-row-office" class="ui-datalist-item"><span><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/10</span><a class="textTitle" href="#opened-office">定期試験の全学案内</a><span class="textFrom">[教学事務部 教務課]</span></span></li>
+                  <li id="imp-row-other-course" class="ui-datalist-item"><span><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/10</span><a class="textTitle" href="#opened-other">他科目の教室変更</a><span class="textFrom">[量子力学特論]</span></span></li>
+                  <li id="imp-row-task" class="ui-datalist-item"><span><span class="signPortal signPortalKadai">課題</span><span class="textDate">2099/11/12</span><a class="textTitle" href="#opened-task">レポート提出課題</a><span class="textFrom">[憲法論A]</span></span></li>
+                </ul>
+              </div>
+              <div id="tab-dl" class="ui-tabs-panel ui-helper-hidden"><ul class="ui-datalist-data"></ul></div>
+            </div>
+          </div>
+        </div>
+        <div id="portalCont">
+          <div id="portalDate"><p><span class="dateDisp">2099/11/09(月)</span></p></div>
+          <div id="portalLessonList">
+            <ul class="ui-datalist-data">
+              <li class="ui-datalist-item"><div class="lessonArea"><div class="lessonMain"><p class="lessonTitle">憲法論A</p><div class="lessonDetail"><a href="#">佐藤 花子</a></div><div class="lessonKeijiArea"><p><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/07</span><a class="textTitle" href="#opened-card" onclick="window.__openedLinks.push('card'); return false;">第4回講義の配布資料について</a></p></div></div></div></li>
+              <li class="ui-datalist-item"><div class="lessonArea"><div class="lessonMain"><p class="lessonTitle">経済学入門</p><div class="lessonDetail"><a href="#">鈴木 次郎</a></div></div></div></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <script>window.__openedLinks = [];</script>
+    </body></html>`
+  });
+  await context.route(testUrl, handler);
+  t.after(async () => { await context.unroute(testUrl, handler).catch(() => {}); });
+
+  const page = await context.newPage();
+  t.after(async () => { await page.close().catch(() => {}); });
+  await page.goto(testUrl);
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins-li a", { timeout: 10000 });
+
+  // 1) 履修授業の掲示タブ: 授業掲示3件のみ表示され、検索欄は存在せず、教務課・未履修・課題が混入しないこと
+  await page.locator("#unipa-ext-tab-lesson-bulletins-li a").click();
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins .unipa-hidden-official-row", { timeout: 10000 });
+  const tabData = await page.evaluate(() => {
+    const panel = document.getElementById("unipa-ext-tab-lesson-bulletins");
+    const rows = Array.from(panel?.querySelectorAll(".unipa-hidden-official-row") || []);
+    return {
+      tabLabel: document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent?.trim(),
+      titles: rows.map((r) => r.querySelector(".unipa-hidden-title")?.textContent?.trim()),
+      accentSet: rows.every((r) => Boolean(r.style.getPropertyValue("--unipa-lesson-accent"))),
+      darkBg: getComputedStyle(panel).backgroundColor,
+      impHidden: document.getElementById("official-imp-tab-li")?.classList.contains("unipa-user-hidden"),
+      searchInputCount: panel?.querySelectorAll("input, .unipa-submitted-search").length || 0
+    };
+  });
+  assert.equal(tabData.tabLabel, "履修授業の掲示 (3)");
+  assert.deepEqual(tabData.titles, [
+    "補講日程の連絡",
+    "台風に伴うオンデマンド変更",
+    "第4回講義の配布資料について"
+  ], "履修授業の掲示3件のみが日付降順で表示され、教務課・未履修・課題は含まれないこと");
+  assert.equal(tabData.accentSet, true, "科目アクセントカラーが付与されること");
+  assert.notEqual(tabData.darkBg, "rgb(255, 255, 255)", "ダークモード時に背景色が白のままにならないこと");
+  assert.equal(tabData.impHidden, false, "showImportantTab=true時は重要タブが表示されること");
+  assert.equal(tabData.searchInputCount, 0, "履修授業の掲示タブに検索欄が表示されないこと");
+
+  // 3) 重要タブを非表示にすると重要タブ・パネルが隠れ、自動で「履修授業の掲示」タブへ切り替わること
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: false,
+      showLegacyDeadlinePanel: false,
+      portalConsolidationEnabled: false,
+      themeMode: "dark"
+    }
+  });
+  // 別タブ（テストや公式）ではなく自然復帰状態を検証するため再読込で確認
+  await page.reload();
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins", { timeout: 10000 });
+  await page.waitForFunction(() => document.getElementById("official-imp-tab-li")?.classList.contains("unipa-user-hidden"), null, { timeout: 10000 });
+
+  const hiddenState = await page.evaluate(() => ({
+    impLiHidden: document.getElementById("official-imp-tab-li")?.classList.contains("unipa-user-hidden"),
+    impPanelHidden: document.getElementById("tab-imp")?.classList.contains("unipa-user-hidden"),
+    impLiDisplay: getComputedStyle(document.getElementById("official-imp-tab-li")).display,
+    lessonLiActive: document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.classList.contains("ui-state-active"),
+    lessonPanelDisplay: getComputedStyle(document.getElementById("unipa-ext-tab-lesson-bulletins")).display
+  }));
+  assert.equal(hiddenState.impLiHidden, true, "showImportantTab=falseで重要タブ見出しが隠れること");
+  assert.equal(hiddenState.impPanelHidden, true, "showImportantTab=falseで重要パネルが隠れること");
+  assert.equal(hiddenState.impLiDisplay, "none");
+  assert.equal(hiddenState.lessonLiActive, true, "公式タブ非表示時に自動で履修授業の掲示タブが選択されること");
+  assert.equal(hiddenState.lessonPanelDisplay, "block", "履修授業の掲示パネルが表示されること");
+
+  // 4) 重要タブ非表示中でも履修授業の掲示行クリックで裏の公式掲示リンクが発火すること
+  await page.locator("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title").first().click();
+  await page.waitForFunction(() => (window.__openedLinks || []).includes("course"), null, { timeout: 5000 });
+
+  // 5) ゴミ箱ボタンで非表示→非表示タブの元に戻すで復活すること
+  await page.locator("#unipa-ext-tab-lesson-bulletins .unipa-trash-btn").first().click();
+  await page.waitForFunction(() => (document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent || "").includes("(2)"), null, { timeout: 5000 });
+  await page.locator("#unipa-ext-tab-hidden-li a").click();
+  await page.waitForSelector("#unipa-ext-tab-hidden .unipa-restore-btn", { timeout: 5000 });
+  await page.locator("#unipa-ext-tab-hidden .unipa-restore-btn").first().click();
+  await page.waitForFunction(() => (document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent || "").includes("(3)"), null, { timeout: 5000 });
+
+  // 6) showImportantTab=true へ戻すと重要タブとパネルが表示復帰すること
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: true,
+      showLegacyDeadlinePanel: false,
+      themeMode: "dark"
+    }
+  });
+  await page.waitForFunction(() => !document.getElementById("official-imp-tab-li")?.classList.contains("unipa-user-hidden"), null, { timeout: 10000 });
+
+  // 7) ポップアップ設定: showImportantTab OFF時に重要タブ統合が依存無効化されること
+  const popup = await context.newPage();
+  t.after(async () => { await popup.close().catch(() => {}); });
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popup.waitForSelector("#tab-behavior", { timeout: 10000 });
+  await popup.locator("#tab-behavior").click();
+  await popup.waitForSelector("#showImportantTab", { timeout: 10000 });
+  assert.equal(await popup.locator("#showImportantTab").isChecked(), true);
+  await popup.locator("#showImportantTab").uncheck();
+  await popup.waitForFunction(() => document.getElementById("portalConsolidationEnabled")?.disabled === true, null, { timeout: 5000 });
+});
+
+test("ホーム上部全タブ個別切替: 期限あり・履修授業の掲示・テスト・提出済み・非表示・ショートカットの個別ON/OFFと全非表示時の空白整理", async (t) => {
+  const savedSettings = await storageGet("unipa.settings");
+  const savedTests = await storageGet("unipa.test.entries");
+  t.after(async () => {
+    await storageSet({ "unipa.settings": savedSettings || {} });
+    if (savedTests) await storageSet({ "unipa.test.entries": savedTests });
+    else await storageRemove("unipa.test.entries");
+  });
+
+  await storageSet({
+    "unipa.test.entries": {
+      entries: [{ id: "t-vis-1", type: "テスト", title: "確認小テスト", lessonName: "経済学入門", date: "2099/12/20", status: "unsubmitted", source: "profile-test" }],
+      fetchedAt: new Date().toISOString(),
+      source: "profile-tests"
+    },
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: true,
+      showLegacyDeadlinePanel: true,
+      showLessonBulletinTab: true,
+      showTestsTab: true,
+      showSubmittedTab: true,
+      showHiddenTab: true,
+      showPortalShortcutTabs: true
+    }
+  });
+
+  const testUrl = "https://ksmapy.kokugakuin.ac.jp/__e2e__/portal-tabs-visibility";
+  const handler = (route) => route.fulfill({
+    status: 200,
+    contentType: "text/html; charset=utf-8",
+    body: `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>K-SMAPY ホーム</title></head><body>
+      <div id="headerForm"></div>
+      <div id="mainWrapBottomPortal">
+        <div id="portalSupport">
+          <div class="ui-tabs ui-widget">
+            <ul class="ui-tabs-nav ui-widget-header">
+              <li id="vis-imp-li" class="ui-state-default ui-tabs-selected ui-state-active"><a href="#vis-imp-panel">重要</a></li>
+              <li id="vis-dl-li" class="ui-state-default"><a href="#vis-dl-panel">期限あり</a></li>
+            </ul>
+            <div class="ui-tabs-panels">
+              <div id="vis-imp-panel" class="ui-tabs-panel"><ul class="ui-datalist-data"><li class="ui-datalist-item"><span><span class="signPortal signPortalKeiji">掲示</span><a class="textTitle" href="#">重要案内</a></span></li></ul></div>
+              <div id="vis-dl-panel" class="ui-tabs-panel ui-helper-hidden"><ul class="ui-datalist-data"></ul></div>
+            </div>
+          </div>
+        </div>
+        <div id="portalCont"><div id="portalDate"><p><span class="dateDisp">2099/11/09(月)</span></p></div></div>
+      </div>
+    </body></html>`
+  });
+  await context.route(testUrl, handler);
+  t.after(async () => { await context.unroute(testUrl, handler).catch(() => {}); });
+
+  const page = await context.newPage();
+  t.after(async () => { await page.close().catch(() => {}); });
+  await page.goto(testUrl);
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins-li", { timeout: 10000 });
+  await page.waitForSelector("#unipa-ext-tab-tests-li", { timeout: 10000 });
+  await page.waitForSelector("#unipa-portal-shortcut-bulletin", { timeout: 10000 });
+
+  // 1) 期限あり・履修授業の掲示・テスト・非表示・ショートカットを個別OFFにし、重要と提出済みのみ残す
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: true,
+      showLegacyDeadlinePanel: false,
+      showLessonBulletinTab: false,
+      showTestsTab: false,
+      showSubmittedTab: true,
+      showHiddenTab: false,
+      showPortalShortcutTabs: false
+    }
+  });
+  await page.waitForFunction(() => (
+    document.getElementById("vis-dl-li")?.classList.contains("unipa-user-hidden") &&
+    !document.getElementById("unipa-ext-tab-lesson-bulletins-li") &&
+    !document.getElementById("unipa-ext-tab-tests-li") &&
+    Boolean(document.getElementById("unipa-ext-tab-submitted-li")) &&
+    !document.getElementById("unipa-ext-tab-hidden-li") &&
+    document.querySelectorAll('#portalSupport li[data-unipa-extension="portal-nav-shortcut"]').length === 0
+  ), null, { timeout: 10000 });
+
+  // 2) さらに重要タブもOFFにすると、残った「提出済み」タブへ自動切替されること
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: false,
+      showLegacyDeadlinePanel: false,
+      showLessonBulletinTab: false,
+      showTestsTab: false,
+      showSubmittedTab: true,
+      showHiddenTab: false,
+      showPortalShortcutTabs: false
+    }
+  });
+  await page.waitForFunction(() => (
+    document.getElementById("vis-imp-li")?.classList.contains("unipa-user-hidden") &&
+    document.getElementById("unipa-ext-tab-submitted-li")?.classList.contains("ui-state-active") &&
+    getComputedStyle(document.getElementById("unipa-ext-tab-submitted")).display === "block"
+  ), null, { timeout: 10000 });
+
+  // 3) 全6タブOFF + ショートカットON時は .ui-tabs-panels が隠れ、ショートカットバーのみ残ること
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: false,
+      showLegacyDeadlinePanel: false,
+      showLessonBulletinTab: false,
+      showTestsTab: false,
+      showSubmittedTab: false,
+      showHiddenTab: false,
+      showPortalShortcutTabs: true
+    }
+  });
+  await page.waitForFunction(() => {
+    const panelsWrap = document.querySelector("#portalSupport .ui-tabs-panels");
+    const support = document.getElementById("portalSupport");
+    return Boolean(
+      panelsWrap?.classList.contains("unipa-user-hidden") &&
+      !support?.classList.contains("unipa-user-hidden") &&
+      document.querySelectorAll('#portalSupport li[data-unipa-extension="portal-nav-shortcut"]').length === 4
+    );
+  }, null, { timeout: 10000 });
+
+  // 4) 全6タブOFF + ショートカットOFF時は #portalSupport 自体が隠れ、1つ戻すと復帰すること
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: false,
+      showLegacyDeadlinePanel: false,
+      showLessonBulletinTab: false,
+      showTestsTab: false,
+      showSubmittedTab: false,
+      showHiddenTab: false,
+      showPortalShortcutTabs: false
+    }
+  });
+  await page.waitForFunction(() => {
+    const support = document.getElementById("portalSupport");
+    return Boolean(support?.classList.contains("unipa-user-hidden") && getComputedStyle(support).display === "none");
+  }, null, { timeout: 10000 });
+
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: false,
+      showLegacyDeadlinePanel: true,
+      showLessonBulletinTab: false,
+      showTestsTab: false,
+      showSubmittedTab: false,
+      showHiddenTab: false,
+      showPortalShortcutTabs: false
+    }
+  });
+  await page.waitForFunction(() => {
+    const support = document.getElementById("portalSupport");
+    const dlLi = document.getElementById("vis-dl-li");
+    return Boolean(
+      !support?.classList.contains("unipa-user-hidden") &&
+      !dlLi?.classList.contains("unipa-user-hidden") &&
+      getComputedStyle(document.getElementById("vis-dl-panel")).display === "block"
+    );
+  }, null, { timeout: 10000 });
+
+  // 5) ポップアップ設定に全7トグルが表示・操作できること
+  const popup = await context.newPage();
+  t.after(async () => { await popup.close().catch(() => {}); });
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popup.locator("#tab-behavior").click();
+  await popup.waitForSelector("#group-portal-tabs", { timeout: 10000 });
+  const popupChecks = await popup.evaluate(() => {
+    const ids = [
+      "showImportantTab",
+      "showLegacyDeadlinePanel",
+      "showLessonBulletinTab",
+      "showTestsTab",
+      "showSubmittedTab",
+      "showHiddenTab",
+      "showPortalShortcutTabs"
+    ];
+    return ids.map((id) => {
+      const el = document.getElementById(id);
+      return { id, count: document.querySelectorAll(`#${id}`).length, visible: Boolean(el && getComputedStyle(el.closest("label")).display !== "none") };
+    });
+  });
+  assert.equal(popupChecks.every((c) => c.count === 1 && c.visible), true, "全7タブトグルがポップアップに重複なく表示されること");
+});
+
+test("履修授業の掲示 E2E: 【第n回】複数件・空textTitle+a・パネル空化後の再描画復帰が機能する", async (t) => {
+  const savedSettings = await storageGet("unipa.settings");
+  const savedBulletins = await storageGet("unipa.lesson.bulletins");
+  const savedEnrolled = await storageGet("unipa.enrolled.courses");
+  t.after(async () => {
+    await storageSet({ "unipa.settings": savedSettings || {} });
+    if (savedBulletins) await storageSet({ "unipa.lesson.bulletins": savedBulletins });
+    else await storageRemove("unipa.lesson.bulletins");
+    if (savedEnrolled) await storageSet({ "unipa.enrolled.courses": savedEnrolled });
+    else await storageRemove("unipa.enrolled.courses");
+  });
+
+  await storageRemove("unipa.lesson.bulletins");
+  await storageRemove("unipa.enrolled.courses");
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: true,
+      showLessonBulletinTab: true
+    }
+  });
+
+  const testUrl = "https://ksmapy.kokugakuin.ac.jp/__e2e__/lesson-bulletin-regression";
+  const handler = (route) => route.fulfill({
+    status: 200,
+    contentType: "text/html; charset=utf-8",
+    body: `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>K-SMAPY ホーム</title></head><body>
+      <div id="headerForm"></div>
+      <div id="mainWrapBottomPortal">
+        <div id="portalSupport">
+          <div class="ui-tabs ui-widget">
+            <ul class="ui-tabs-nav ui-widget-header">
+              <li class="ui-state-default ui-tabs-selected ui-state-active"><a href="#tab-imp">重要</a></li>
+            </ul>
+            <div class="ui-tabs-panels">
+              <div id="tab-imp" class="ui-tabs-panel">
+                <ul class="ui-datalist-data">
+                  <li class="ui-datalist-item"><span><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/09</span><a class="textTitle" href="#">緊急連絡</a><span class="textFrom">[林 茂]</span></span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="portalCont">
+          <div id="portalDate"><p><span class="dateDisp">2099/11/09(月)</span></p></div>
+          <div id="portalSchedule2">
+            <ul class="ui-datalist-data"><li class="ui-datalist-item"><div class="lessonArea"><div class="lessonMain"><p class="lessonTitle">統計学基礎</p></div></div></li></ul>
+          </div>
+          <div id="portalLessonList">
+            <ul class="ui-datalist-data">
+              <li class="ui-datalist-item"><div class="lessonArea"><div class="lessonMain"><p class="lessonTitle">統計学基礎</p><div class="lessonDetail"><a href="#">林 茂</a></div><div class="lessonKeijiArea">
+                <p><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/08</span><a class="textTitle" href="#">【第1回】講義資料</a></p>
+                <p><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/08</span><a class="textTitle" href="#">【第2回】講義資料</a></p>
+                <p><span class="signPortal signPortalCourse">コース</span><span class="textDate">2099/03/31</span><a class="textTitle" href="#">コース教材のお知らせ</a></p>
+                <p><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/05</span><span class="textTitle"></span><a href="#">空textTitle救済連絡</a></p>
+              </div></div></div></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </body></html>`
+  });
+  await context.route(testUrl, handler);
+  t.after(async () => { await context.unroute(testUrl, handler).catch(() => {}); });
+
+  const page = await context.newPage();
+  t.after(async () => { await page.close().catch(() => {}); });
+  await page.goto(testUrl);
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins-li a", { timeout: 10000 });
+  await page.locator("#unipa-ext-tab-lesson-bulletins-li a").click();
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins .unipa-hidden-official-row", { timeout: 10000 });
+
+  const initial = await page.evaluate(() => ({
+    label: document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent?.trim(),
+    titles: Array.from(document.querySelectorAll("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title")).map((el) => el.textContent?.trim()),
+    searchCount: document.querySelectorAll("#unipa-ext-tab-lesson-bulletins input").length
+  }));
+  assert.equal(initial.label, "履修授業の掲示 (4)");
+  assert.equal(initial.titles.includes("【第1回】講義資料"), true);
+  assert.equal(initial.titles.includes("【第2回】講義資料"), true);
+  assert.equal(initial.titles.includes("コース教材のお知らせ"), false, "コース教材は掲示タブに出さないこと");
+  assert.equal(initial.titles.includes("空textTitle救済連絡"), true);
+  assert.equal(initial.titles.includes("緊急連絡"), true, "2文字教員名の一致も表示されること");
+  assert.equal(initial.searchCount, 0);
+
+  // 外部要因でパネル中身が空になってもシグネチャ一致で空固定せず再描画で復旧すること
+  await page.evaluate(() => {
+    const panel = document.getElementById("unipa-ext-tab-lesson-bulletins");
+    if (panel) panel.textContent = "";
+    const li = document.createElement("li");
+    li.className = "ui-datalist-item";
+    li.innerHTML = '<span><span class="signPortal signPortalKeiji">掲示</span><span class="textDate">2099/11/10</span><a class="textTitle" href="#">追加通知</a><span class="textFrom">[林 茂]</span></span>';
+    document.querySelector("#tab-imp ul.ui-datalist-data")?.appendChild(li);
+  });
+  await page.waitForFunction(() => document.querySelectorAll("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title").length === 5, null, { timeout: 10000 });
+});
+
+test("履修授業の掲示 本番HAR形式: 既読後も消えないこと・確認済掲示の維持・公式タブとの双方向非表示と復元", async (t) => {
+  const savedSettings = await storageGet("unipa.settings");
+  const savedHidden = await storageGet("unipa.hidden.portal-items");
+  const savedBulletins = await storageGet("unipa.lesson.bulletins");
+  const savedEnrolled = await storageGet("unipa.enrolled.courses");
+  t.after(async () => {
+    await storageSet({ "unipa.settings": savedSettings || {} });
+    if (savedHidden) await storageSet({ "unipa.hidden.portal-items": savedHidden });
+    else await storageRemove("unipa.hidden.portal-items");
+    if (savedBulletins) await storageSet({ "unipa.lesson.bulletins": savedBulletins });
+    else await storageRemove("unipa.lesson.bulletins");
+    if (savedEnrolled) await storageSet({ "unipa.enrolled.courses": savedEnrolled });
+    else await storageRemove("unipa.enrolled.courses");
+  });
+
+  await storageRemove("unipa.hidden.portal-items");
+  await storageRemove("unipa.lesson.bulletins");
+  await storageRemove("unipa.enrolled.courses");
+  await storageSet({
+    "unipa.settings": {
+      ...(savedSettings || {}),
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      showImportantTab: true,
+      showLessonBulletinTab: true,
+      showHiddenTab: true
+    }
+  });
+
+  let serveAfterRead = false;
+  const testUrl = "https://ksmapy.kokugakuin.ac.jp/__e2e__/lesson-bulletin-read-and-hide-sync";
+  const handler = (route) => route.fulfill({
+    status: 200,
+    contentType: "text/html; charset=utf-8",
+    body: `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>K-SMAPY ホーム</title></head><body>
+      <div id="headerForm"></div>
+      <div id="mainWrapBottomPortal">
+        <div id="portalSupport">
+          <div class="ui-tabs ui-widget">
+            <ul class="ui-tabs-nav ui-widget-header">
+              <li class="ui-state-default ui-tabs-selected ui-state-active"><a href="#tab-imp">重要</a></li>
+            </ul>
+            <div class="ui-tabs-panels">
+              <div id="tab-imp" class="ui-tabs-panel">
+                <ul class="ui-datalist-data">
+                  ${serveAfterRead ? "" : '<li id="imp-read-drop" class="ui-datalist-item"><span><span class="signPortal signPortalKeiji signPortalLetterSpace">掲示</span><span class="textDate">2099/10/01</span><a class="ui-commandlink ui-widget textTitle" href="#read" onclick="window.__clickCount=(window.__clickCount||0)+1; return false;">一度見たら消える公式掲示</a><span class="textFrom">[ 佐藤 花子 ]</span></span></li>'}
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="portalCont">
+          <div id="portalDate"><p><span class="dateDisp">2099/11/09(月)</span></p></div>
+          <div id="portalLessonList">
+            <ul class="ui-datalist-data">
+              <li class="ui-datalist-item"><div class="lessonArea"><div class="lessonMain"><p class="lessonTitle">憲法論A 【火曜2限】(1042)</p><div class="lessonDetail"><a href="#">佐藤 花子</a></div><div class="lessonKeijiArea">
+                <p id="ll-row-unread"><span class="signPortal signPortalKeiji signPortalLetterSpace">掲示</span><span class="textDate">2099/11/08</span><a class="ui-commandlink ui-widget textTitle" href="#">未読授業掲示</a><span class="textFrom">[</span><span class="textFrom">佐藤 花子</span><span class="textFrom">]</span></p>
+                <p id="ll-row-confirmed"><span class="signPortal signPortalKeiji signPortalLetterSpace">掲示</span><span class="textDate">2099/11/06</span><a class="ui-commandlink ui-widget" href="#">既読連絡</a><span class="textFrom">[佐藤 花子]</span><span class="sign">確認済</span></p>
+                <p id="ll-row-course"><span class="signPortal signPortalCourse">コース</span><span class="textDate">2099/11/05</span><a class="ui-commandlink ui-widget textTitle" href="#">【第1回】教材公開のお知らせ</a><span class="textFrom">[佐藤 花子]</span></p>
+              </div></div></div></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </body></html>`
+  });
+  await context.route(testUrl, handler);
+  t.after(async () => { await context.unroute(testUrl, handler).catch(() => {}); });
+
+  const page = await context.newPage();
+  t.after(async () => { await page.close().catch(() => {}); });
+  await page.goto(testUrl);
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins-li a", { timeout: 10000 });
+  await page.locator("#unipa-ext-tab-lesson-bulletins-li a").click();
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins .unipa-hidden-official-row", { timeout: 10000 });
+
+  // 1) コース教材を除いた純粋な掲示3件が取得され、「確認済」付きの掲示も公式タブで非表示にならないこと
+  const initialState = await page.evaluate(() => ({
+    tabLabel: document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent?.trim(),
+    confirmedHidden: document.getElementById("ll-row-confirmed")?.classList.contains("unipa-completed-hidden"),
+    titles: Array.from(document.querySelectorAll("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title")).map((n) => n.textContent?.trim()),
+    searchCount: document.querySelectorAll("#unipa-ext-tab-lesson-bulletins input").length
+  }));
+  assert.equal(initialState.tabLabel, "履修授業の掲示 (3)", "コースを除き本番HAR形式の未読・既読・確認済・重要タブ掲示3件がすべて取得されること");
+  assert.equal(initialState.titles.includes("【第1回】教材公開のお知らせ"), false, "コース教材は掲示タブに含まれないこと");
+  assert.equal(initialState.confirmedHidden, false, "「確認済」付き掲示でも公式欄で完了非表示にならないこと");
+  assert.equal(initialState.searchCount, 0, "検索欄が存在しないこと");
+
+  // 2) 掲示を複数回閲覧し、次画面で公式欄から既読削除されても「履修授業の掲示」タブから消えないこと
+  await page.locator("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title", { hasText: "一度見たら消える公式掲示" }).click();
+  await page.locator("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title", { hasText: "一度見たら消える公式掲示" }).click();
+  serveAfterRead = true;
+  await page.reload();
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins-li a", { timeout: 10000 });
+  await page.locator("#unipa-ext-tab-lesson-bulletins-li a").click();
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins .unipa-hidden-official-row", { timeout: 10000 });
+  const afterReadTitles = await page.evaluate(() =>
+    Array.from(document.querySelectorAll("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title")).map((n) => n.textContent?.trim())
+  );
+  assert.equal(afterReadTitles.includes("一度見たら消える公式掲示"), true, "何度見ても・公式欄から消えても履修授業の掲示に残り続けること");
+
+  // 3) 公式「履修授業」タブのゴミ箱で非表示にすると、「履修授業の掲示」タブからも即座に消えること
+  await page.locator("#ll-row-confirmed .unipa-trash-btn").click();
+  await page.waitForFunction(() => {
+    const label = document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent || "";
+    const titles = Array.from(document.querySelectorAll("#unipa-ext-tab-lesson-bulletins .unipa-hidden-title")).map((n) => n.textContent?.trim());
+    return label.includes("(2)") && !titles.includes("既読連絡");
+  }, null, { timeout: 10000 });
+
+  // 4) 「履修授業の掲示」タブのゴミ箱で非表示にすると、公式「履修授業」タブ側からも即座に消えること
+  const unreadRow = page.locator("#unipa-ext-tab-lesson-bulletins .unipa-hidden-official-row", { hasText: "未読授業掲示" });
+  await unreadRow.locator(".unipa-trash-btn").click();
+  await page.waitForFunction(() => document.getElementById("ll-row-unread")?.classList.contains("unipa-user-hidden") === true, null, { timeout: 10000 });
+
+  // リロード後も公式側・拡張側どちらも非表示のまま維持されること
+  await page.reload();
+  await page.waitForSelector("#unipa-ext-tab-lesson-bulletins-li a", { timeout: 10000 });
+  const afterReloadHidden = await page.evaluate(() => ({
+    llConfirmedHidden: document.getElementById("ll-row-confirmed")?.classList.contains("unipa-user-hidden"),
+    llUnreadHidden: document.getElementById("ll-row-unread")?.classList.contains("unipa-user-hidden"),
+    tabLabel: document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent?.trim()
+  }));
+  assert.equal(afterReloadHidden.llConfirmedHidden, true);
+  assert.equal(afterReloadHidden.llUnreadHidden, true);
+  assert.equal(afterReloadHidden.tabLabel, "履修授業の掲示 (1)");
+
+  // 5) 非表示タブから「元に戻す」と公式側・履修授業の掲示側の両方へ復帰すること
+  await page.locator("#unipa-ext-tab-hidden-li a").click();
+  await page.waitForSelector("#unipa-ext-tab-hidden .unipa-restore-btn", { timeout: 5000 });
+  await page.locator("#unipa-ext-tab-hidden .unipa-restore-btn").first().click();
+  await page.waitForFunction(() => (document.getElementById("unipa-ext-tab-lesson-bulletins-li")?.textContent || "").includes("(2)"), null, { timeout: 10000 });
+});
+
+test("既存ユーザー自動認証（E2Eブラウザ実環境）: 検知関数とlegacy_autoレコードが実ページで正しく機能する", async (t) => {
+  const savedLicense = await storageGet("ksmappyon.license.state");
+  t.after(async () => {
+    if (savedLicense) await storageSet({ "ksmappyon.license.state": savedLicense });
+    else await storageRemove("ksmappyon.license.state");
+  });
+
+  const popup = await context.newPage();
+  t.after(async () => { await popup.close().catch(() => {}); });
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popup.waitForSelector("#dashboardEnabled", { timeout: 10000 });
+
+  const evalResult = await popup.evaluate(() => {
+    const lic = globalThis.UnipaExt?.license;
+    if (!lic) return { ok: false, reason: "no-license-module" };
+    const proConfig = {
+      provider: "booth_worker",
+      boothVerifyEndpoint: "https://example.workers.dev/verify",
+      proFeatures: ["custom_theme", "custom_bg", "dashboard"],
+      cacheGraceMs: 7 * 24 * 60 * 60 * 1000,
+      legacyCutoffAt: "2026-12-07T20:00:00+09:00"
+    };
+    const legacy = lic.detectLegacyExistingUser(
+      { "ksmappyon.install.spotlight": { installedAt: "2026-12-01T00:00:00+09:00" } },
+      { config: proConfig }
+    );
+    const fresh = lic.detectLegacyExistingUser(
+      {},
+      { installDetails: { reason: "install" }, config: proConfig }
+    );
+    const autoRec = lic.createLegacyAutoLicenseRecord({
+      now: Date.parse("2026-12-07T21:00:00+09:00"),
+      reason: legacy.reason
+    });
+    const activeAfter30d = lic.isProActive(
+      autoRec,
+      Date.parse("2027-01-10T00:00:00+09:00"),
+      proConfig
+    );
+    return {
+      ok: true,
+      legacy,
+      fresh,
+      isLegacyAuto: lic.isLegacyAutoRecord(autoRec),
+      activeAfter30d
+    };
+  });
+
+  assert.equal(evalResult.ok, true);
+  assert.equal(evalResult.legacy.eligible, true);
+  assert.equal(evalResult.legacy.reason, "before-cutoff-date");
+  assert.equal(evalResult.fresh.eligible, false);
+  assert.equal(evalResult.fresh.reason, "new-install");
+  assert.equal(evalResult.isLegacyAuto, true);
+  assert.equal(evalResult.activeAfter30d, true);
 });
