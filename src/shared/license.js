@@ -192,18 +192,6 @@
     };
   }
 
-  const LEGACY_TIMESTAMP_FIELDS = Object.freeze([
-    "savedAt",
-    "updatedAt",
-    "submittedAt",
-    "createdAt",
-    "checkedAt",
-    "hiddenAt",
-    "recordedAt",
-    "detectedAt",
-    "timestamp"
-  ]);
-
   function parseValidLegacyTimestamp(value, now = Date.now()) {
     let ts = NaN;
     if (typeof value === "number") {
@@ -220,59 +208,16 @@
   function extractEarliestLegacyTimestamp(snapshot, now = Date.now()) {
     if (!snapshot || typeof snapshot !== "object") return null;
     const refNow = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+    const candidates = [
+      snapshot["ksmappyon.install.spotlight"]?.installedAt,
+      snapshot["ksmappyon.update.notice"]?.dismissedAt,
+      snapshot["ksmappyon.update.notice"]?.recordedAt
+    ];
     let earliest = null;
-    const recordCandidate = (raw) => {
+    for (const raw of candidates) {
       const ts = parseValidLegacyTimestamp(raw, refNow);
-      if (ts !== null && (earliest === null || ts < earliest)) {
-        earliest = ts;
-      }
-    };
-
-    recordCandidate(snapshot["ksmappyon.install.spotlight"]?.installedAt);
-    recordCandidate(snapshot["ksmappyon.update.notice"]?.dismissedAt);
-    recordCandidate(snapshot["ksmappyon.update.notice"]?.recordedAt);
-
-    const scanContainer = (container, depth = 0) => {
-      if (!container || typeof container !== "object" || depth > 2) return;
-      if (Array.isArray(container)) {
-        const limit = Math.min(container.length, 200);
-        for (let i = 0; i < limit; i += 1) {
-          const item = container[i];
-          if (item && typeof item === "object") {
-            for (const field of LEGACY_TIMESTAMP_FIELDS) {
-              if (field in item) recordCandidate(item[field]);
-            }
-          }
-        }
-        return;
-      }
-      for (const field of LEGACY_TIMESTAMP_FIELDS) {
-        if (field in container) recordCandidate(container[field]);
-      }
-      const values = Object.values(container);
-      const limit = Math.min(values.length, 200);
-      for (let i = 0; i < limit; i += 1) {
-        const val = values[i];
-        if (val && typeof val === "object") {
-          scanContainer(val, depth + 1);
-        } else if (typeof val === "number" || typeof val === "string") {
-          recordCandidate(val);
-        }
-      }
-    };
-
-    [
-      "unipa.autosave.entries",
-      "submittedCache",
-      "unipa.deadline.entries",
-      "unipa.questionnaire.entries",
-      "unipa.test.entries",
-      "unipa.lesson.bulletins",
-      "unipa.hidden.portal-items"
-    ].forEach((key) => {
-      if (snapshot[key]) scanContainer(snapshot[key], 0);
-    });
-
+      if (ts !== null && (earliest === null || ts < earliest)) earliest = ts;
+    }
     return earliest;
   }
 
@@ -342,16 +287,14 @@
     if (Number.isFinite(earliestTimestamp) && Number.isFinite(cutoffMs) && earliestTimestamp < cutoffMs) {
       return { eligible: true, reason: "before-cutoff-date", earliestTimestamp };
     }
-    if (installDetails?.reason === "install") {
-      if (!hasLegacyStorageFootprint(bag)) {
-        return { eligible: false, reason: "new-install", earliestTimestamp };
-      }
-      return { eligible: true, reason: "legacy-storage-footprint", earliestTimestamp };
-    }
     if (hasLegacyStorageFootprint(bag)) {
       return { eligible: true, reason: "legacy-storage-footprint", earliestTimestamp };
     }
-    return { eligible: false, reason: "no-legacy-signal", earliestTimestamp };
+    return {
+      eligible: false,
+      reason: installDetails?.reason === "install" ? "new-install" : "no-legacy-signal",
+      earliestTimestamp
+    };
   }
 
   function createLegacyAutoLicenseRecord({ now = Date.now(), reason = "legacy" } = {}) {

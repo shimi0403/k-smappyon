@@ -1105,16 +1105,33 @@ test("既存ユーザーのみプレミアム自動認証: 日付カットオフ
   assert.equal(bySpotlightBeforeCutoff.eligible, true);
   assert.equal(bySpotlightBeforeCutoff.reason, "before-cutoff-date");
 
-  const byNoticeOrAutosaveBeforeCutoff = lic.detectLegacyExistingUser(
+  const byNoticeBeforeCutoff = lic.detectLegacyExistingUser(
     {
-      [storageKeys.updateNotice]: { version: "2.5", dismissedAt: "2026-12-07T19:59:59+09:00" },
-      [storageKeys.autosaveEntries]: [{ savedAt: "2026-11-20T09:00:00+09:00", text: "draft" }]
+      [storageKeys.updateNotice]: {
+        version: "2.5",
+        dismissedAt: "2026-12-07T19:59:59+09:00",
+        recordedAt: "2026-11-20T09:00:00+09:00"
+      },
+      [storageKeys.deadlineEntries]: [{ dueAt: "2025-05-01T10:00:00+09:00", title: "過去課題" }],
+      [storageKeys.lessonBulletins]: [{ postedDate: "2025-04-01", title: "過去掲示" }]
     },
     { config: proConfig }
   );
-  assert.equal(byNoticeOrAutosaveBeforeCutoff.eligible, true);
-  assert.equal(byNoticeOrAutosaveBeforeCutoff.reason, "before-cutoff-date");
-  assert.equal(byNoticeOrAutosaveBeforeCutoff.earliestTimestamp, Date.parse("2026-11-20T09:00:00+09:00"));
+  assert.equal(byNoticeBeforeCutoff.eligible, true);
+  assert.equal(byNoticeBeforeCutoff.reason, "before-cutoff-date");
+  assert.equal(
+    byNoticeBeforeCutoff.earliestTimestamp,
+    Date.parse("2026-11-20T09:00:00+09:00"),
+    "deadlineEntries/lessonBulletins内の過去日付文字列は誤抽出せず、updateNoticeの最古日時のみを使うこと"
+  );
+  assert.equal(
+    lic.extractEarliestLegacyTimestamp({
+      [storageKeys.deadlineEntries]: [{ dueAt: "2025-05-01T10:00:00+09:00" }],
+      [storageKeys.lessonBulletins]: [{ postedDate: "2025-04-01" }]
+    }),
+    null,
+    "コンテンツ配列内の日付文字列から経過日時は抽出しないこと"
+  );
 
   const byFootprintWithoutTimestamp = lic.detectLegacyExistingUser(
     {
@@ -1171,6 +1188,7 @@ test("既存ユーザーのみプレミアム自動認証: 日付カットオフ
   // 3. service_worker.js の統合テスト（Pro モード / Free モード / clearLocalData 耐性）
   const createSwHarness = ({ licensingEnabled, initialStorage = {} }) => {
     const memStore = new Map(Object.entries(initialStorage));
+    const getCalls = [];
     let onInstalledHandler = null;
     const swSb = {
       importScripts: () => {},
@@ -1190,6 +1208,7 @@ test("既存ユーザーのみプレミアム自動認証: 日付カットオフ
         storage: {
           local: {
             get: async (keys) => {
+              getCalls.push(Array.isArray(keys) ? [...keys] : keys);
               if (!keys) return Object.fromEntries(memStore.entries());
               const list = Array.isArray(keys) ? keys : [keys];
               const out = {};
@@ -1232,10 +1251,10 @@ test("既存ユーザーのみプレミアム自動認証: 日付カットオフ
         lic.detectLegacyExistingUser(snapshot, { ...opts, config: proConfig });
     }
     vm.runInContext(readSrc("src", "background", "service_worker.js"), ctx);
-    return { ctx, memStore, triggerInstalled: (details) => onInstalledHandler?.(details) };
+    return { ctx, memStore, getCalls, triggerInstalled: (details) => onInstalledHandler?.(details) };
   };
 
-  // (a) update イベント経由で自動認証付与
+  // (a) update イベント経由で自動認証付与 + 2回目以降の2キーファストパス確認
   const hUpdate = createSwHarness({ licensingEnabled: true });
   hUpdate.triggerInstalled({ reason: "update", previousVersion: "2.4" });
   const statusAfterUpdate = await hUpdate.ctx.UnipaExt.serviceWorkerHelpers.handleLicenseStatus();
@@ -1243,6 +1262,15 @@ test("既存ユーザーのみプレミアム自動認証: 日付カットオフ
   assert.equal(statusAfterUpdate.record.autoGranted, true);
   assert.equal(statusAfterUpdate.record.provider, "legacy_auto");
   assert.equal(hUpdate.memStore.get(storageKeys.installMeta)?.legacyEligible, true);
+
+  hUpdate.getCalls.length = 0;
+  const statusFastLegacy = await hUpdate.ctx.UnipaExt.serviceWorkerHelpers.handleLicenseStatus();
+  assert.equal(statusFastLegacy.active, true);
+  assert.equal(
+    hUpdate.getCalls.some((k) => Array.isArray(k) && k.includes("unipa.custom.bg-image")),
+    false,
+    "既存ユーザー確定後は重い背景画像を含む15キーを再読み込みしないこと"
+  );
 
   // (b) カットオフ前日時入り既存プロファイル（unpacked 上書き想定）で自動認証付与 + clearLocalData 耐性
   const hLegacyProfile = createSwHarness({
@@ -1269,8 +1297,14 @@ test("既存ユーザーのみプレミアム自動認証: 日付カットオフ
     [storageKeys.settings]: { dashboardEnabled: true },
     [storageKeys.submittedCache]: { "c1::t1": true }
   });
+  hNewUser.getCalls.length = 0;
   const statusNew2 = await hNewUser.ctx.UnipaExt.serviceWorkerHelpers.handleLicenseStatus();
   assert.equal(statusNew2.active, false, "新規ユーザーは設定・キャッシュ作成後も自動認証されないこと");
+  assert.equal(
+    hNewUser.getCalls.some((k) => Array.isArray(k) && k.includes("unipa.custom.bg-image")),
+    false,
+    "新規確定ユーザーも2キーファストパスで重い背景画像を読み込まないこと"
+  );
 
   // (d) 既定の認証なし版 (provider="none") では licenseState / installMeta を書き込まないこと
   const hFree = createSwHarness({ licensingEnabled: false });

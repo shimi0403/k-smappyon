@@ -503,30 +503,25 @@ function ensureLegacyAutoLicense({ installDetails = null } = {}) {
     }
     const licenseKey = storageKeys.licenseState || "ksmappyon.license.state";
     const installMetaKey = storageKeys.installMeta || "ksmappyon.install.meta";
+    const headBag = await read([licenseKey, installMetaKey]).catch(() => ({}));
+    const currentRecord = headBag?.[licenseKey] || null;
+    const headMeta = headBag?.[installMetaKey];
+
+    if (license.isProActive?.(currentRecord)) {
+      return { active: true, record: currentRecord, granted: false, reason: "already-active" };
+    }
+    if (headMeta && typeof headMeta === "object" && headMeta.legacyEligible === false) {
+      return { active: false, record: currentRecord, granted: false, reason: "recorded-new-install" };
+    }
+
     const probeKeys = Array.from(new Set([
       licenseKey,
       installMetaKey,
       ...(Array.isArray(license.LEGACY_STORAGE_KEYS) ? license.LEGACY_STORAGE_KEYS : [])
     ]));
     const bag = await read(probeKeys).catch(() => ({}));
-    const currentRecord = bag?.[licenseKey] || null;
     const currentVersion = String(chrome.runtime?.getManifest?.()?.version || "");
     const nowIso = new Date().toISOString();
-
-    if (license.isProActive?.(currentRecord)) {
-      if (license.isLegacyAutoRecord?.(currentRecord) && !bag?.[installMetaKey]) {
-        await write({
-          [installMetaKey]: {
-            firstInstalledAt: currentRecord.verifiedAt || nowIso,
-            firstInstalledVersion: currentVersion,
-            legacyEligible: true,
-            reason: currentRecord.grantReason || "legacy",
-            evaluatedAt: nowIso
-          }
-        }).catch(() => null);
-      }
-      return { active: true, record: currentRecord, granted: false, reason: "already-active" };
-    }
 
     const detection = license.detectLegacyExistingUser(bag, { installDetails });
     if (detection.eligible) {
@@ -559,7 +554,7 @@ function ensureLegacyAutoLicense({ installDetails = null } = {}) {
         }
       });
     }
-    return { active: false, record: currentRecord, granted: false, reason: detection.reason };
+    return { active: false, record: bag?.[licenseKey] || currentRecord, granted: false, reason: detection.reason };
   };
 
   const next = legacyAutoCheckChain.catch(() => null).then(run);
