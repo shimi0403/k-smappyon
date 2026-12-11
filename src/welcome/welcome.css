@@ -1,26 +1,28 @@
-/* welcome.css — 更新履歴 (更新時に出る画面) を Material You 仕様で。
-   公式と同じフォント指定 (無ければYu Gothicへフォールバック)。影は使わない (マット)。 */
+/* welcome.css — 初回案内・更新履歴画面をデジタル庁デザインシステム（DADS）基準で統一する。 */
 :root {
-  --bg: #fdfbff;
-  --surface: #fefeff;
-  --surface-soft: #f0f3f9;
-  --text: #1a1c1e;
-  --muted: #44474e;
-  --line: #c4c6cf;
-  --line-strong: #6b707c;
-  --primary: #29537e;
-  --on-primary: #fdfbff;
-  --success: #166e34;
-  --focus-ring: #0017c1;
-  --focus-gap: var(--bg);
-  --radius-md: 12px;
-  --radius-lg: 20px;
+  --bg: #f2f2f2;
+  --surface: #ffffff;
+  --surface-soft: #e8f1fe;
+  --text: #1a1a1c;
+  --muted: #666666;
+  --line: #c8c8cc;
+  --line-strong: #767676;
+  --primary: #0017c1;
+  --primary-hover: #00118f;
+  --primary-soft: #e8f1fe;
+  --on-primary: #ffffff;
+  --success: #197a4b;
+  --focus-ring: #000000;
+  --focus-gap: #ffd43d;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
   --radius-full: 999px;
   color-scheme: light dark;
-  font-family: "unipa_pc", "Yu Gothic", "Yu Gothic UI", Meiryo, system-ui, sans-serif;
+  font-family: "BIZ UDPGothic", "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, "unipa_pc", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
-html, body { min-height: 100%; margin: 0; font-family: "unipa_pc", "Yu Gothic", "Yu Gothic UI", Meiryo, system-ui, sans-serif; }
+html, body { min-height: 100%; margin: 0; font-family: "BIZ UDPGothic", "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, "unipa_pc", system-ui, sans-serif; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -29,9 +31,9 @@ body {
 }
 button { font: inherit; }
 :is(button, a, input, select, summary, [tabindex]):focus-visible {
-  outline: 3px solid var(--focus-ring, var(--primary));
+  outline: 4px solid var(--focus-ring, #000000);
   outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--focus-gap, var(--bg));
+  box-shadow: 0 0 0 2px var(--focus-gap, #ffd43d);
 }
 [hidden] { display: none !important; }
 .welcome-shell { width: min(1040px, calc(100% - 40px)); margin: 0 auto; padding: 54px 0 40px; }
@@ -54,14 +56,16 @@ h3, p { margin: 0; }
 }
 .final-actions { display: flex; align-items: center; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
 .primary-button, .secondary-button {
-  min-height: 42px;
-  padding: 9px 20px;
-  border-radius: var(--radius-full);
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: var(--radius-md);
   font-weight: 700;
   cursor: pointer;
 }
-.primary-button { border: 1px solid var(--primary); background: var(--primary); color: var(--on-primary); }
-.secondary-button { border: 1px solid var(--line); background: var(--surface-soft); color: var(--text); }
+.primary-button { border: 1.5px solid var(--primary); background: var(--primary); color: var(--on-primary); }
+.primary-button:hover { background: var(--primary-hover); border-color: var(--primary-hover); text-decoration: underline; text-underline-offset: 3px; }
+.secondary-button { border: 1px solid var(--line-strong); background: var(--surface); color: var(--primary); }
+.secondary-button:hover { background: var(--primary-soft); border-color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 button:disabled { opacity: .45; cursor: default; }
 .version-line { display: flex; align-items: center; gap: 10px; color: var(--muted); }
 .version-line strong { color: var(--primary); }
@@ -82,7 +86,7 @@ button:disabled { opacity: .45; cursor: default; }
   place-items: center;
   width: 23px;
   height: 23px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--success) 16%, var(--surface));
   color: var(--success);
   font-weight: 900;
@@ -108,10 +112,12 @@ button:disabled { opacity: .45; cursor: default; }
     --line: #343946;
     --line-strong: #6d7382;
     --primary: #5aa9ff;
+    --primary-hover: #7abaff;
+    --primary-soft: #1d395c;
     --on-primary: #06233f;
     --success: #7fd894;
     --focus-ring: #ffd43d;
-    --focus-gap: var(--bg);
+    --focus-gap: #000000;
   }
   .release-notes li::before { background: color-mix(in srgb, var(--success) 18%, var(--surface)); }
 }
@@ -128,28 +134,32 @@ body[data-unipa-theme-mode="dark"] {
   --line: #343946;
   --line-strong: #6d7382;
   --primary: #5aa9ff;
+  --primary-hover: #7abaff;
+  --primary-soft: #1d395c;
   --on-primary: #06233f;
   --success: #7fd894;
   --focus-ring: #ffd43d;
-  --focus-gap: var(--bg);
+  --focus-gap: #000000;
 }
 body[data-unipa-theme-mode="dark"] .release-notes li::before {
   background: color-mix(in srgb, var(--success) 18%, var(--surface));
 }
 body[data-unipa-theme-mode="light"] {
   color-scheme: light;
-  --bg: #fdfbff;
-  --surface: #fefeff;
-  --surface-soft: #f0f3f9;
-  --text: #1a1c1e;
-  --muted: #44474e;
-  --line: #c4c6cf;
-  --line-strong: #6b707c;
-  --primary: #29537e;
-  --on-primary: #fdfbff;
-  --success: #166e34;
-  --focus-ring: #0017c1;
-  --focus-gap: var(--bg);
+  --bg: #f2f2f2;
+  --surface: #ffffff;
+  --surface-soft: #e8f1fe;
+  --text: #1a1a1c;
+  --muted: #666666;
+  --line: #c8c8cc;
+  --line-strong: #767676;
+  --primary: #0017c1;
+  --primary-hover: #00118f;
+  --primary-soft: #e8f1fe;
+  --on-primary: #ffffff;
+  --success: #197a4b;
+  --focus-ring: #000000;
+  --focus-gap: #ffd43d;
 }
 @media (max-width: 680px) {
   .welcome-shell { width: min(100% - 24px, 560px); padding-top: 24px; }

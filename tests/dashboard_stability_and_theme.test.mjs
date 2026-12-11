@@ -510,13 +510,17 @@ test("DADSフォーカスリング・4段階階調とアイコン併用alt方針
   const welcomeCss = readFileSync(path.join(repoRoot, "src/welcome/welcome.css"), "utf8");
   const headerButtonJs = readFileSync(path.join(repoRoot, "src/content/header_button.js"), "utf8");
 
-  assert.ok(themeCss.includes("--unipa-focus-ring: #0017c1"), "theme.css ライトのDADSフォーカス色が欠如");
+  assert.ok(themeCss.includes("--unipa-primary: #0017c1"), "theme.css ライトのDADSプライマリ色が欠如");
+  assert.ok(themeCss.includes("--unipa-focus-ring: #000000"), "theme.css ライトのDADSフォーカス色が欠如");
+  assert.ok(themeCss.includes("--unipa-focus-gap: #ffd43d"), "theme.css ライトのDADSフォーカスギャップ色が欠如");
   assert.ok(themeCss.includes("--unipa-focus-ring: #ffd43d"), "theme.css ダークのDADSフォーカス色が欠如");
   assert.ok(themeCss.includes("--unipa-surface-high: #282d38"), "theme.css ダーク4段階階調が欠如");
   assert.ok(themeCss.includes("--unipa-line-strong: #6d7382"), "theme.css DADS 3:1境界トークンが欠如");
   assert.ok(themeCss.includes("var(--unipa-focus-gap)"), "theme.css に2重フォーカスギャップが未設定");
   assert.ok(popupCss.includes("--focus-ring: #ffd43d"), "popup.css にDADSダークフォーカス色が欠如");
+  assert.ok(popupCss.includes("--focus-ring: #000000") && popupCss.includes("--focus-gap: #ffd43d"), "popup.css にDADSライト2重フォーカス色が欠如");
   assert.ok(welcomeCss.includes("--focus-ring: #ffd43d"), "welcome.css にDADSダークフォーカス色が欠如");
+  assert.ok(welcomeCss.includes("--focus-ring: #000000") && welcomeCss.includes("--focus-gap: #ffd43d"), "welcome.css にDADSライト2重フォーカス色が欠如");
   assert.ok(headerButtonJs.includes('image.alt = ""'), "pyonボタンのテキスト併用アイコンはDADS準拠でalt空文字にすべき");
 });
 

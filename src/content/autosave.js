@@ -242,7 +242,7 @@
     const discardBtn = document.createElement("button");
     discardBtn.type = "button";
     discardBtn.className = "unipa-local-draft-bar__btn";
-    discardBtn.textContent = "破棄";
+    discardBtn.textContent = "下書きを削除";
     discardBtn.addEventListener("click", () => {
       clearCurrentLocalDraft().catch(() => {});
     });

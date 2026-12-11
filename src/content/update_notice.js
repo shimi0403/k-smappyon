@@ -85,16 +85,16 @@
     const card = el("div", "unipa-update-notice__card");
     const title = el("strong", "unipa-update-notice__title", `k-smappyon v${version} に更新されました`);
     const bodyText = licensingEnabled
-      ? "ポータル上部タブの個別表示切替、「履修授業の掲示」タブ新設、自動ログアウト対策の強化、既存ユーザー向け Pro 自動認証を追加しました。"
-      : "ポータル上部タブの個別表示切替、「履修授業の掲示」タブ新設、自動ログアウト対策の強化を行いました。";
+      ? "ポータル上部タブの個別表示切替、「履修授業の掲示」タブの新設、自動ログアウト対策の強化、既存ユーザー向け Pro 自動認証を追加しました。"
+      : "ポータル上部タブの個別表示切替、「履修授業の掲示」タブの新設、自動ログアウト対策の強化を行いました。";
     const body = el("span", "unipa-update-notice__text", bodyText);
     const highlights = el("ul", "unipa-update-notice__highlights");
     const highlightItems = [
-      "「履修授業の掲示」タブを新設（既読後も保持・公式タブと非表示同期）",
-      "ポータル上部タブ（重要・期限あり・テスト・提出済み等）を個別に表示切替可能に",
+      "「履修授業の掲示」タブを新設しました（既読後も保持・非表示同期）",
+      "ポータル上部タブを個別に表示／非表示できるようになりました",
       licensingEnabled
-        ? "旧バージョンからのアップデート時は Pro 機能を自動認証（新規導入時は 30 秒プレビュー可）"
-        : "長時間放置時の自動ログアウト対策や授業掲示の取得精度を改善"
+        ? "既存ユーザーは Pro 機能を自動認証します（新規導入時も 30 秒プレビュー可）"
+        : "長時間放置時の自動ログアウト対策や授業掲示の取得精度を改善しました"
     ];
     highlightItems.forEach((text) => {
       highlights.append(el("li", "", text));
@@ -104,7 +104,7 @@
     // 更新履歴 (リリースノート) は別ページへ飛ばさず、右上の設定と同じオーバーレイで見る
     const notesButton = el("button", "unipa-update-notice__button");
     notesButton.type = "button";
-    notesButton.textContent = "更新履歴";
+    notesButton.textContent = "更新履歴を見る";
     notesButton.addEventListener("click", (event) => {
       // 公式ページにクリックが伝わると遷移されるため止める
       event.preventDefault();
@@ -123,7 +123,7 @@
 
     const laterButton = el("button", "unipa-update-notice__button unipa-update-notice__button--ghost");
     laterButton.type = "button";
-    laterButton.textContent = "後で";
+    laterButton.textContent = "あとで閉じる";
     laterButton.addEventListener("click", async (event) => {
       event.preventDefault();
       event.stopPropagation();

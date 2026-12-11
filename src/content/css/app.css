@@ -2,33 +2,39 @@
    Visual restyling of native elements was removed; only hiding, layout guards
    for hidden states, and extension-owned UI remain. */
 :root {
-  --unipa-surface: #f2f5fa;
-  --unipa-surface-soft: #e6ebf4;
-  --unipa-surface-raised: #fdfbff;
-  --unipa-text: #181b20;
-  --unipa-text-muted: #434854;
-  --unipa-line: #bec6d6;
-  --unipa-line-strong: #646b79;
-  --unipa-primary: #29537e;
-  --unipa-on-primary: #fdfbff;
-  --unipa-primary-soft: #d3e4ff;
-  --unipa-on-primary-soft: #001c38;
-  --unipa-success: #166e34;
-  --unipa-success-soft: #c6eed1;
-  --unipa-on-success-soft: #0a3818;
-  --unipa-warning: #7a5717;
-  --unipa-warning-soft: #fff0c7;
-  --unipa-on-warning-soft: #4a3204;
-  --unipa-danger: #b3261e;
-  --unipa-danger-soft: #f9dedc;
-  --unipa-on-danger-soft: #410e0b;
-  --unipa-info: #29537e;
-  --unipa-info-soft: #d3e4ff;
-  --unipa-state-hover: rgba(41, 83, 126, 0.08);
+  --unipa-surface: #f2f2f2;
+  --unipa-surface-soft: #e6e6e6;
+  --unipa-surface-raised: #fdfdff;
+  --unipa-text: #1a1a1c;
+  --unipa-text-muted: #666666;
+  --unipa-line: #c8c8cc;
+  --unipa-line-strong: #767676;
+  --unipa-primary: #0017c1;
+  --unipa-primary-hover: #00118f;
+  --unipa-on-primary: #fdfdff;
+  --unipa-primary-soft: #e8f1fe;
+  --unipa-on-primary-soft: #00118f;
+  --unipa-success: #197a4b;
+  --unipa-success-soft: #e6f5ec;
+  --unipa-on-success-soft: #0c472a;
+  --unipa-warning: #925700;
+  --unipa-warning-soft: #fff4d6;
+  --unipa-on-warning-soft: #5c3700;
+  --unipa-danger: #d60000;
+  --unipa-danger-soft: #fdeeee;
+  --unipa-on-danger-soft: #660000;
+  --unipa-info: #0017c1;
+  --unipa-info-soft: #e8f1fe;
+  --unipa-state-hover: rgba(0, 23, 193, 0.08);
   --unipa-accent: #c0a27c;
-  --unipa-on-accent: #1a1c1e;
+  --unipa-on-accent: #1a1a1c;
   --unipa-inverse-bg: #333333;
-  --unipa-inverse-text: #fdfbff;
+  --unipa-inverse-text: #fdfdff;
+  --unipa-focus-ring: #050505;
+  --unipa-focus-gap: #ffd43d;
+  --unipa-radius-sm: 6px;
+  --unipa-radius-md: 8px;
+  --unipa-radius-lg: 12px;
   --unipa-shadow-sm: none;
   --unipa-shadow-md: none;
   --unipa-content-width: 1440px;
@@ -40,8 +46,9 @@ html[data-unipa-wizard-active="true"] {
 }
 
 html.unipa-ext-active :focus-visible {
-  outline: 3px solid var(--unipa-focus-ring, var(--unipa-primary)) !important;
+  outline: 4px solid var(--unipa-focus-ring, #050505) !important;
   outline-offset: 2px !important;
+  box-shadow: 0 0 0 2px var(--unipa-focus-gap, #ffd43d) !important;
 }
 
 html.unipa-ext-active input[type="hidden"] {
@@ -62,16 +69,50 @@ html.unipa-ext-active nav#mainMenu.isFixed {
 html.unipa-ext-active #mainWrapBottom {
   min-height: 0 !important;
 }
-/* Squared UI: extension components use square corners. */
-html.unipa-ext-active .unipa-dashboard,
-html.unipa-ext-active .unipa-dashboard *,
-html.unipa-ext-active .unipa-update-wizard,
-html.unipa-ext-active .unipa-update-wizard *,
-html.unipa-ext-active .unipa-questionnaire-counter,
-html.unipa-ext-active .unipa-questionnaire-counter-summary,
-html.unipa-ext-active .unipa-navigation-status,
-html.unipa-ext-active [data-unipa-extension="true"],
-html.unipa-ext-active [data-unipa-extension="true"] *,
+/* DADS 統一角丸: コンテナ 12px / ボタン・カード・入力・アコーディオン 8px / バッジ 6px */
+html.unipa-ext-active :is(
+  .unipa-dashboard,
+  .unipa-update-wizard,
+  .unipa-update-notice__card,
+  #unipa-material-group-dialog,
+  #unipa-settings-spotlight .unipa-settings-spotlight__popover
+) {
+  border-radius: var(--unipa-radius-lg, 12px) !important;
+}
+
+html.unipa-ext-active :is(
+  .unipa-button,
+  .unipa-text-button,
+  .unipa-tab,
+  .unipa-filter-button,
+  .unipa-task-card,
+  .unipa-row-card,
+  .unipa-accordion-section,
+  .unipa-accordion-summary,
+  .unipa-update-wizard__button,
+  .unipa-update-notice__button,
+  .unipa-questionnaire-counter,
+  .unipa-questionnaire-counter-summary,
+  .unipa-navigation-status,
+  .unipa-submitted-search__input,
+  .unipa-submitted-search__clear,
+  .unipa-restore-btn,
+  button.unipa-material-bulk-btn
+) {
+  border-radius: var(--unipa-radius-md, 8px) !important;
+}
+
+html.unipa-ext-active :is(
+  .unipa-badge,
+  .unipa-accordion-count,
+  .unipa-status,
+  .unipa-syllabus-hit-badge,
+  .unipa-outage-attach-chip,
+  .unipa-lesson-copy-btn
+) {
+  border-radius: var(--unipa-radius-sm, 6px) !important;
+}
+
 html.unipa-ext-active .unipa-course-colored::before {
   border-radius: 0 !important;
 }
@@ -161,7 +202,10 @@ html.unipa-ext-active .unipa-tab {
 }
 
 html.unipa-ext-active .unipa-button:hover {
-  background: var(--unipa-state-hover) !important;
+  background: var(--unipa-primary-soft) !important;
+  border-color: var(--unipa-primary) !important;
+  text-decoration: underline !important;
+  text-underline-offset: 3px !important;
 }
 
 html.unipa-ext-active .unipa-button.is-primary {
@@ -171,7 +215,11 @@ html.unipa-ext-active .unipa-button.is-primary {
 }
 
 html.unipa-ext-active .unipa-button.is-primary:hover {
-  background: color-mix(in srgb, var(--unipa-primary) 88%, var(--unipa-on-primary)) !important;
+  border-color: var(--unipa-primary-hover, var(--unipa-primary)) !important;
+  background: var(--unipa-primary-hover, color-mix(in srgb, var(--unipa-primary) 88%, var(--unipa-on-primary))) !important;
+  color: var(--unipa-on-primary) !important;
+  text-decoration: underline !important;
+  text-underline-offset: 3px !important;
 }
 
 html.unipa-ext-active .unipa-button.is-task-search-cta {
@@ -879,9 +927,9 @@ html.unipa-ext-active .unipa-syllabus-hit-badge {
   display: inline-block !important;
   margin-right: 6px !important;
   padding: 1px 8px !important;
-  border-radius: 999px !important;
+  border-radius: var(--unipa-radius-sm, 6px) !important;
   background: var(--unipa-primary-soft) !important;
-  color: var(--unipa-primary) !important;
+  color: var(--unipa-on-primary-soft) !important;
   font-size: 11px !important;
   font-weight: 800 !important;
   white-space: nowrap !important;
@@ -915,11 +963,11 @@ html.unipa-ext-active .unipa-update-wizard {
   width: min(620px, calc(100vw - 36px));
   padding: 14px 16px;
   border: 1px solid color-mix(in srgb, var(--unipa-primary) 45%, var(--unipa-line)) !important;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--unipa-surface) 96%, transparent) !important;
+  border-radius: var(--unipa-radius-lg, 12px) !important;
+  background: var(--unipa-surface-raised) !important;
   color: var(--unipa-text) !important;
-  box-shadow: 0 20px 55px rgba(15, 23, 42, .25);
-  backdrop-filter: blur(14px);
+  box-shadow: none !important;
+  backdrop-filter: none !important;
 }
 
 html.unipa-ext-active .unipa-update-wizard.is-error {
@@ -960,12 +1008,12 @@ html.unipa-ext-active .unipa-update-wizard__actions {
 html.unipa-ext-active .unipa-update-wizard__button {
   min-height: 38px;
   padding: 8px 13px !important;
-  border: 1px solid var(--unipa-line) !important;
-  border-radius: 6px !important;
-  background: var(--unipa-surface-soft) !important;
-  color: var(--unipa-text) !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+  border-radius: var(--unipa-radius-md, 8px) !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-primary) !important;
   font: inherit !important;
-  font-weight: 800 !important;
+  font-weight: 700 !important;
   cursor: pointer;
 }
 
@@ -1056,23 +1104,26 @@ html.unipa-ext-active #unipa-settings-overlay .unipa-settings-dialog {
 html.unipa-ext-active #unipa-settings-overlay .unipa-settings-close {
   justify-self: end !important;
   padding: 5px 14px !important;
-  border: 1px solid var(--unipa-line-strong, #74777f) !important;
-  border-radius: 999px !important;
-  background: transparent !important;
-  color: var(--unipa-primary, #29537e) !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+  border-radius: var(--unipa-radius-md, 8px) !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-primary) !important;
   font-size: 12px !important;
   font-weight: 700 !important;
   line-height: 1.4 !important;
   cursor: pointer !important;
 }
 html.unipa-ext-active #unipa-settings-overlay .unipa-settings-close:hover {
-  background: var(--unipa-state-hover, rgba(41, 83, 126, 0.08)) !important;
+  background: var(--unipa-primary-soft) !important;
+  border-color: var(--unipa-primary) !important;
+  text-decoration: underline !important;
+  text-underline-offset: 3px !important;
 }
 html.unipa-ext-active #unipa-settings-overlay .unipa-settings-frame {
   width: 100% !important;
   height: 100% !important;
   border: 0 !important;
-  background: var(--unipa-surface-raised, #fff) !important;
+  background: var(--unipa-surface-raised) !important;
 }
 /* 更新履歴は画面中央に大きく表示する (設定オーバーレイは右上・小さめ) */
 html.unipa-ext-active #unipa-settings-overlay .unipa-settings-dialog--center {
@@ -1091,10 +1142,10 @@ html.unipa-ext-active #unipa-settings-overlay .unipa-settings-dialog--center {
   bottom: 12px;
   z-index: 2147483645;
   padding: 6px 10px;
-  border: 1px solid var(--unipa-line-strong, #74777f);
-  border-radius: 999px;
+  border: 1px solid var(--unipa-line-strong);
+  border-radius: var(--unipa-radius-md, 8px);
   background: var(--unipa-surface-raised);
-  color: var(--unipa-text, #1a1c1e);
+  color: var(--unipa-text);
   font-size: 12px;
   font-weight: 700;
   box-shadow: none;
@@ -1188,13 +1239,13 @@ html.unipa-ext-active .unipa-material-group-dialog__actions {
    「形」(radius) 方だけ app.css の全体 square 規定に !important で勝つ。
    「色」は重要マークを付けない → Dark Reader 有効時は DR の配色に譲る。 */
 
-/* --- 起案パネル --- */
+/* --- 停止中の下書きパネル (メンテナンスの課題入力・DADS) --- */
 html.unipa-ext-active #unipa-maintenance-draft-panel {
   width: min(720px, calc(100% - 32px));
   margin: 16px auto;
   padding: 20px;
   border: 1px solid color-mix(in srgb, var(--unipa-primary) 24%, var(--unipa-line));
-  border-radius: 20px !important;
+  border-radius: var(--unipa-radius-lg, 12px) !important;
   background: var(--unipa-surface-raised);
   color: var(--unipa-text);
   font-size: 13px;
@@ -1224,7 +1275,7 @@ html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-item {
   margin: 0 0 12px !important;
   padding: 14px;
   border: 1px solid var(--unipa-line);
-  border-radius: 12px !important;
+  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-surface-soft);
 }
 
@@ -1251,8 +1302,8 @@ html.unipa-ext-active #unipa-maintenance-draft-panel textarea.unipa-outage-area 
   box-sizing: border-box;
   margin-top: 4px;
   padding: 10px 12px !important;
-  border: 1px solid var(--unipa-line);
-  border-radius: 12px !important;
+  border: 1px solid var(--unipa-line-strong);
+  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-surface-raised);
   color: var(--unipa-text);
   font-size: 13px;
@@ -1262,7 +1313,6 @@ html.unipa-ext-active #unipa-maintenance-draft-panel textarea.unipa-outage-area 
 
 html.unipa-ext-active #unipa-maintenance-draft-panel textarea.unipa-outage-area:focus {
   border-color: var(--unipa-primary);
-  outline: none;
 }
 
 html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-status {
@@ -1277,8 +1327,8 @@ html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-status.is-fai
 html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-remove {
   margin-top: 8px;
   padding: 6px 14px;
-  border: 1px solid var(--unipa-line-strong);
-  border-radius: 999px !important;
+  border: 1.5px solid var(--unipa-danger);
+  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-surface-raised);
   color: var(--unipa-danger);
   font-size: 12px;
@@ -1298,7 +1348,7 @@ html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-header-row {
 html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-recover-btn {
   padding: 6px 14px;
   border: 1px solid var(--unipa-primary);
-  border-radius: 999px !important;
+  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-primary-soft);
   color: var(--unipa-on-primary-soft);
   font-size: 12px;
@@ -1335,7 +1385,7 @@ html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-attach-chip {
   margin: 2px 6px 2px 0;
   padding: 2px 8px;
   border: 1px solid var(--unipa-line-strong);
-  border-radius: 999px !important;
+  border-radius: var(--unipa-radius-sm, 6px) !important;
   background: var(--unipa-surface-soft);
   font-size: 11px;
 }
@@ -1400,7 +1450,7 @@ html.unipa-ext-active .unipa-lesson-copy-btn {
   padding: 2px 6px;
   min-height: 20px;
   border: 1px solid var(--unipa-line-strong);
-  border-radius: 999px !important;
+  border-radius: var(--unipa-radius-sm, 6px) !important;
   background: var(--unipa-surface-soft);
   color: var(--unipa-text-muted);
   font-size: 10.5px;
@@ -1431,8 +1481,8 @@ html.unipa-ext-active #unipa-maintenance-draft-panel .unipa-outage-remove:hover 
 html.unipa-ext-active [data-unipa-paste] {
   margin-top: 4px;
   padding: 6px 14px;
-  border: 0;
-  border-radius: 999px !important;
+  border: 1px solid var(--unipa-primary);
+  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-primary-soft);
   color: var(--unipa-on-primary-soft);
   font-size: 12px;
@@ -1459,7 +1509,7 @@ html.unipa-ext-active .unipa-outage-dialog {
   overflow: auto;
   padding: 24px !important;
   border: 1px solid var(--unipa-line);
-  border-radius: 24px !important;
+  border-radius: var(--unipa-radius-lg, 12px) !important;
   background: var(--unipa-surface-raised);
   color: var(--unipa-text);
   font-size: 14px;
@@ -1488,8 +1538,8 @@ html.unipa-ext-active .unipa-outage-dialog-field {
   min-height: 120px;
   box-sizing: border-box;
   padding: 10px 12px !important;
-  border: 1px solid var(--unipa-line);
-  border-radius: 12px !important;
+  border: 1px solid var(--unipa-line-strong);
+  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-surface-soft);
   color: var(--unipa-text);
   font-size: 13px;
@@ -1505,21 +1555,31 @@ html.unipa-ext-active .unipa-outage-dialog-actions {
 
 html.unipa-ext-active .unipa-outage-button {
   padding: 9px 18px;
-  border: 1px solid color-mix(in srgb, var(--unipa-line-strong) 72%, transparent);
-  border-radius: 999px !important;
-  background: transparent;
+  border: 1px solid var(--unipa-line-strong);
+  border-radius: var(--unipa-radius-md, 8px) !important;
+  background: var(--unipa-surface-raised);
   color: var(--unipa-primary);
   font-weight: 700;
   font-size: 13px;
   cursor: pointer;
 }
 
-html.unipa-ext-active .unipa-outage-button:hover { background: var(--unipa-state-hover); }
+html.unipa-ext-active .unipa-outage-button:hover {
+  background: var(--unipa-primary-soft);
+  border-color: var(--unipa-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 html.unipa-ext-active .unipa-outage-button.is-primary {
   border-color: var(--unipa-primary);
   background: var(--unipa-primary);
   color: var(--unipa-on-primary);
+}
+
+html.unipa-ext-active .unipa-outage-button.is-primary:hover {
+  border-color: var(--unipa-primary-hover, var(--unipa-primary));
+  background: var(--unipa-primary-hover, color-mix(in srgb, var(--unipa-primary) 90%, var(--unipa-on-primary)));
 }
 
 /* --- 下書き保存バナー / トースト --- */
@@ -1533,7 +1593,7 @@ html.unipa-ext-active #unipa-cleanup-toast {
   z-index: 2147483647;
   max-width: min(520px, calc(100vw - 32px));
   padding: 12px 20px;
-  border-radius: 999px !important;
+  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-inverse-bg, #333333);
   color: var(--unipa-inverse-text);
   font-size: 13px;
@@ -1551,7 +1611,7 @@ html.unipa-ext-active #unipa-hidden-undo-toast {
   max-width: min(460px, calc(100vw - 32px)) !important;
   padding: 10px 14px 10px 16px !important;
   border: 1px solid #3c4352 !important;
-  border-radius: 0 !important;
+  border-radius: var(--unipa-radius-md, 8px) !important;
   background: #1e2430 !important;
   color: #f4f6fa !important;
   font-size: 13px !important;
@@ -1572,7 +1632,7 @@ html.unipa-ext-active #unipa-hidden-undo-toast .unipa-hidden-undo-toast__undo {
   margin: 0 !important;
   padding: 4px 12px !important;
   border: 1px solid var(--unipa-primary) !important;
-  border-radius: 0 !important;
+  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-primary) !important;
   color: var(--unipa-on-primary) !important;
   font: inherit !important;
@@ -2277,7 +2337,7 @@ html.unipa-ext-active button.unipa-material-bulk-btn {
   gap: 6px !important;
   padding: 5px 12px !important;
   border: 1px solid var(--unipa-primary) !important;
-  border-radius: 0 !important;
+  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-primary-soft) !important;
   color: var(--unipa-on-primary-soft) !important;
   font-weight: 700 !important;
@@ -3417,7 +3477,7 @@ html.unipa-ext-active .unipa-submitted-search__input {
   min-width: 0 !important;
   padding: 6px 10px !important;
   border: 1px solid var(--unipa-line-strong) !important;
-  border-radius: 0 !important;
+  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-surface-raised) !important;
   color: var(--unipa-text) !important;
   font-size: 13px !important;
@@ -3435,8 +3495,9 @@ html.unipa-ext-active .unipa-submitted-search__clear {
   flex: 0 0 auto !important;
   padding: 5px 10px !important;
   border: 1px solid var(--unipa-line-strong) !important;
-  background: var(--unipa-surface-soft) !important;
-  color: var(--unipa-text) !important;
+  border-radius: var(--unipa-radius-md, 8px) !important;
+  background: var(--unipa-surface-raised) !important;
+  color: var(--unipa-primary) !important;
   font-size: 12px !important;
   font-weight: 700 !important;
   cursor: pointer !important;
@@ -3454,7 +3515,7 @@ html.unipa-ext-active #unipa-settings-spotlight .unipa-settings-spotlight__ring 
   position: fixed !important;
   pointer-events: auto !important;
   border: 3px solid var(--unipa-primary) !important;
-  border-radius: 4px !important;
+  border-radius: var(--unipa-radius-md, 8px) !important;
   background: transparent !important;
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45) !important;
 }
@@ -3467,6 +3528,7 @@ html.unipa-ext-active #unipa-settings-spotlight .unipa-settings-spotlight__popov
   gap: 8px !important;
   padding: 12px 14px !important;
   border: 2px solid var(--unipa-primary) !important;
+  border-radius: var(--unipa-radius-lg, 12px) !important;
   background: var(--unipa-surface-raised) !important;
   color: var(--unipa-text) !important;
   font-size: 13px !important;
