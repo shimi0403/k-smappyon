@@ -85,16 +85,16 @@
     const card = el("div", "unipa-update-notice__card");
     const title = el("strong", "unipa-update-notice__title", `k-smappyon v${version} に更新されました`);
     const bodyText = licensingEnabled
-      ? "ポータル上部タブの個別表示切替、「履修授業の掲示」タブの新設、自動ログアウト対策の強化、既存ユーザー向け Pro 自動認証を追加しました。"
-      : "ポータル上部タブの個別表示切替、「履修授業の掲示」タブの新設、自動ログアウト対策の強化を行いました。";
+      ? "上部タブの個別切替、「履修授業の掲示」タブ、自動ログアウト対策、既存ユーザー向け Pro 自動認証を追加しました。"
+      : "上部タブの個別切替、「履修授業の掲示」タブ、自動ログアウト対策を追加しました。";
     const body = el("span", "unipa-update-notice__text", bodyText);
     const highlights = el("ul", "unipa-update-notice__highlights");
     const highlightItems = [
-      "「履修授業の掲示」タブを新設しました（既読後も保持・非表示同期）",
-      "ポータル上部タブを個別に表示／非表示できるようになりました",
+      "「履修授業の掲示」タブを新設しました。",
+      "ホーム上部の各タブを個別に表示／非表示にできます。",
       licensingEnabled
-        ? "既存ユーザーは Pro 機能を自動認証します（新規導入時も 30 秒プレビュー可）"
-        : "長時間放置時の自動ログアウト対策や授業掲示の取得精度を改善しました"
+        ? "既存ユーザーはキー入力なしで Pro 機能を利用できます。"
+        : "自動ログアウト対策と授業掲示の取得精度を改善しました。"
     ];
     highlightItems.forEach((text) => {
       highlights.append(el("li", "", text));

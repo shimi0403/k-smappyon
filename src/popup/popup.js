@@ -1030,7 +1030,7 @@
   }
 
   async function clearData() {
-    if (!confirm("収集した課題・アンケート・出欠などのキャッシュと操作履歴を削除しますか？\n（設定値・非表示項目・下書き・背景画像は残ります。削除後は元に戻せません。）")) return;
+    if (!confirm("収集した課題・アンケートなどのデータと履歴を削除しますか？\n（設定・非表示項目・下書き・背景画像は残ります。）")) return;
     try {
       const storage = globalThis.UnipaExt?.storage;
       const response = await storage?.sendMessage?.({ type: "UNIPA_CLEAR_LOCAL_DATA" });
@@ -1044,7 +1044,7 @@
   }
 
   async function resetSettingsOnly() {
-    if (!confirm("非表示項目・提出済み履歴・下書き・背景画像は残したまま、設定値のみを初期状態に戻しますか？\n（直後であれば画面上部の「元に戻す」から取り消せます。）")) return;
+    if (!confirm("非表示項目・履歴・下書き・背景画像は残し、設定値のみ初期化しますか？\n（直後なら「元に戻す」で取り消せます。）")) return;
     clearTimeout(saveTimer);
     try {
       const previousFull = sanitizeSettingsObject(latestSettings);
@@ -1596,13 +1596,13 @@
         else buyLink.removeAttribute("href");
       }
       if (noteEl && active && isLegacyAuto) {
-        noteEl.textContent = "既存ユーザーとして Pro 機能が自動認証されています（ライセンスキーの入力は不要です）。";
+        noteEl.textContent = "既存ユーザーとして Pro 機能が自動認証されています（キー入力不要）。";
       } else if (noteEl && res?.provider === "lemonsqueezy") {
-        noteEl.textContent = "Lemon Squeezy のライセンスキーを上部の「簡単ライセンス認証」欄に入力すると常時適用されます。";
+        noteEl.textContent = "Lemon Squeezy のキーを上部の「Pro 認証」欄に入力すると常時適用されます。";
       } else if (noteEl && res?.provider === "booth_worker") {
-        noteEl.textContent = "BOOTH のシリアルキーを上部の「簡単ライセンス認証」欄に入力すると常時適用されます。";
+        noteEl.textContent = "BOOTH のシリアルキーを上部の「Pro 認証」欄に入力すると常時適用されます。";
       } else if (noteEl) {
-        noteEl.textContent = "Pro 対象：カスタムカラー・背景画像・学習ダッシュボード（未認証時は 30 秒プレビューを利用できます）。";
+        noteEl.textContent = "Pro 対象：カスタムカラー・背景画像・学習ダッシュボード（30 秒プレビュー対応）。";
       }
       syncProFeatureUi();
     } catch (_error) {
@@ -1650,7 +1650,7 @@
 
   async function handleDeactivateLicense() {
     if (!globalThis.UnipaExt?.license?.isLicensingEnabled?.()) return;
-    if (!confirm("このブラウザのライセンス認証を解除しますか？\n解除すると Pro 機能はプレビューのみに戻ります（再認証はいつでも可能です）。")) return;
+    if (!confirm("このブラウザの認証を解除しますか？\n解除すると Pro 機能はプレビューのみに戻ります。")) return;
     try {
       const msgTypes = globalThis.UnipaExt?.constants?.messages || {};
       const res = await globalThis.UnipaExt?.storage?.sendMessage?.({

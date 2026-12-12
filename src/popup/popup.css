@@ -20,6 +20,9 @@
   --danger-soft: #fdeeee;
   --focus-ring: #000000;
   --focus-gap: #ffd43d;
+  --switch-off-bg: #dcdce0;
+  --switch-off-thumb: #525258;
+  --on-success: #ffffff;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
@@ -109,29 +112,53 @@ body.is-extension-disabled .brand--simple > small { color: var(--danger); }
 .header-master-toggle span {
   position: relative;
   display: block;
-  width: 42px;
+  width: 46px;
   height: 24px;
-  border: 1px solid var(--line-strong);
+  border: 1.5px solid var(--line-strong);
   border-radius: 999px;
-  background: var(--line-strong);
+  background: var(--switch-off-bg);
   transition: background 140ms ease, border-color 140ms ease;
+}
+.header-master-toggle span::before {
+  content: "×";
+  position: absolute;
+  top: 0;
+  right: 4px;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
 }
 .header-master-toggle span::after {
   content: "";
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
+  top: 2px;
+  left: 2px;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
-  background: #ffffff;
-  transition: transform 140ms ease;
+  background: var(--switch-off-thumb);
+  transition: transform 140ms ease, background 140ms ease;
 }
 .header-master-toggle input:checked + span {
   border-color: var(--success);
   background: var(--success);
 }
-.header-master-toggle input:checked + span::after { transform: translateX(18px); }
+.header-master-toggle input:checked + span::before {
+  content: "✓";
+  left: 4px;
+  right: auto;
+  color: var(--on-success);
+}
+.header-master-toggle input:checked + span::after {
+  transform: translateX(22px);
+  background: var(--on-success);
+}
 .header-master-toggle input:focus-visible + span {
   outline: 4px solid var(--focus-ring, #000000);
   outline-offset: 2px;
@@ -430,34 +457,57 @@ h2 { font-size: 13px; }
 }
 
 input[type="checkbox"] {
-  width: 40px;
-  height: 22px;
+  position: relative;
+  width: 46px;
+  height: 24px;
   flex: 0 0 auto;
   margin: 0;
   appearance: none;
   border: 1.5px solid var(--line-strong);
   border-radius: 999px;
-  background: var(--surface-soft);
+  background: var(--switch-off-bg);
   cursor: pointer;
   transition: background 140ms ease, border-color 140ms ease;
 }
 input[type="checkbox"]::before {
   content: "";
-  display: block;
-  width: 15px;
-  height: 15px;
-  margin: 2px;
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
-  background: var(--muted);
+  background: var(--switch-off-thumb);
   transition: transform 140ms ease, background 140ms ease;
+}
+input[type="checkbox"]::after {
+  content: "×";
+  position: absolute;
+  top: 0;
+  right: 4px;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
 }
 input[type="checkbox"]:checked {
   border-color: var(--primary);
   background: var(--primary);
 }
 input[type="checkbox"]:checked::before {
-  transform: translateX(18px);
-  background: #ffffff;
+  transform: translateX(22px);
+  background: var(--on-primary);
+}
+input[type="checkbox"]:checked::after {
+  content: "✓";
+  left: 4px;
+  right: auto;
+  color: var(--on-primary);
 }
 input[type="checkbox"]:disabled,
 input[type="number"]:disabled,
@@ -826,6 +876,9 @@ body[data-unipa-theme-mode="dark"] {
   --danger-soft: #3d1a17;
   --focus-ring: #ffd43d;
   --focus-gap: #000000;
+  --switch-off-bg: #2a2f3b;
+  --switch-off-thumb: #aeb6c7;
+  --on-success: #06233f;
   color-scheme: dark;
 }
 
@@ -841,7 +894,7 @@ body[data-unipa-theme-mode="dark"] .storage-usage-note,
 body[data-unipa-theme-mode="dark"] .nested-settings__title { color: var(--muted); }
 body[data-unipa-theme-mode="dark"] .nested-settings .group-reason,
 body[data-unipa-theme-mode="dark"] .setting-reason { color: var(--warning); }
-body[data-unipa-theme-mode="dark"] input[type="checkbox"]:checked::before { background: #0b1c30; }
+body[data-unipa-theme-mode="dark"] input[type="checkbox"]:checked::before { background: var(--on-primary); }
 body[data-unipa-custom-theme="true"] input[type="checkbox"]:checked::before { background: var(--on-primary, #ffffff); }
 body[data-unipa-custom-theme="true"] .shell :where(h1, h2, h3, p, li, label, summary) { color: var(--text); }
 body[data-unipa-custom-theme="true"] .settings-section.is-primary-group > summary { color: var(--primary); }

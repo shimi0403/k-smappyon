@@ -7374,3 +7374,66 @@ test("popup: 変更済みの設定のみ表示フィルタ・AND検索・0件エ
   assert.equal(afterClear.emptyHidden, true);
   await popup.close();
 });
+
+test("popup: 標準表示項目の既定ON統一・スイッチ記号(✓/×)・420px全展開時はみ出し無し", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+
+  const defaultDisplayIds = [
+    "showAssignmentButton", "showMaterialsButton", "showSyllabusButton", "showClassProfileButton",
+    "showTestButton", "showQuestionnaireButton", "showLearningStatusButton", "showQuestionAnswerButton",
+    "showProjectButton", "showCourseLearningButton", "showCourseEvaluationAnswerButton",
+    "showCourseEvaluationResultsButton", "showClickerButton",
+    "showImportantTab", "showLegacyDeadlinePanel", "showLessonBulletinTab", "showTestsTab",
+    "showSubmittedTab", "showHiddenTab", "showPortalShortcutTabs",
+    "showTopMenuContainer", "showTopMenuCommon", "showTopMenuAcademic",
+    "showTopMenuRegistration", "showTopMenuAttendance", "showTopMenuCareer",
+    "showHeaderActionButtons", "showMyScheduleAdd", "showLessonMemo",
+    "hideMonthScheduleTabEnabled", "portalCleanupEnabled", "hideHeaderPersonalInfo", "hideFooterEnabled"
+  ];
+
+  for (const mode of ["light", "dark"]) {
+    await storageSet({ "unipa.settings": { themeMode: mode } });
+    const popup = await context.newPage();
+    t.after(async () => { await popup.close().catch(() => {}); });
+    await popup.setViewportSize({ width: 420, height: 720 });
+    await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+    await popup.waitForFunction((m) => document.body.dataset.unipaThemeMode === m, mode, { timeout: 10000 });
+
+    const check = await popup.evaluate((ids) => {
+      const boxes = Array.from(document.querySelectorAll("input[type='checkbox']"));
+      const missingRole = boxes.filter((el) => el.getAttribute("role") !== "switch").map((el) => el.id);
+      const notDefaultOn = ids.filter((id) => !document.getElementById(id)?.checked);
+
+      const masterOn = getComputedStyle(document.querySelector(".header-master-toggle span"), "::before").content;
+      const sample = document.getElementById("showImportantTab");
+      const switchOn = sample ? getComputedStyle(sample, "::after").content : "";
+
+      const portalSwitch = document.getElementById("portalConsolidationEnabled");
+      const switchOff = portalSwitch ? getComputedStyle(portalSwitch, "::after").content : "";
+      const switchOffBg = portalSwitch ? getComputedStyle(portalSwitch).backgroundColor : "";
+      const switchOnBg = sample ? getComputedStyle(sample).backgroundColor : "";
+
+      document.querySelectorAll("details.settings-section").forEach((sec) => { sec.open = true; });
+      const tabs = ["today", "tasks", "behavior"];
+      const overflows = tabs.map((tabName) => {
+        document.querySelector(`[data-popup-tab="${tabName}"]`)?.click();
+        return {
+          tab: tabName,
+          overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
+        };
+      });
+
+      return { missingRole, notDefaultOn, masterOn, switchOn, switchOff, switchOffBg, switchOnBg, overflows };
+    }, defaultDisplayIds);
+
+    assert.deepEqual(check.missingRole, [], `[${mode}] 全チェックボックスに role="switch" が付いていること`);
+    assert.deepEqual(check.notDefaultOn, [], `[${mode}] 公式標準表示項目がすべて既定ON(checked=true)であること`);
+    assert.ok(check.masterOn.includes("✓"), `[${mode}] マスタースイッチON時に✓が表示されること: ${check.masterOn}`);
+    assert.ok(check.switchOn.includes("✓"), `[${mode}] スイッチON時に✓が表示されること: ${check.switchOn}`);
+    assert.ok(check.switchOff.includes("×"), `[${mode}] スイッチOFF時に×が表示されること: ${check.switchOff}`);
+    assert.notEqual(check.switchOffBg, check.switchOnBg, `[${mode}] ON/OFFで明確な色コントラスト差があること`);
+    assert.ok(check.overflows.every((x) => !x.overflow), `[${mode}] 420px全展開時に横スクロールしないこと: ${JSON.stringify(check.overflows)}`);
+    await popup.close();
+  }
+});

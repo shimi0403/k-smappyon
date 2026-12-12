@@ -7,31 +7,31 @@
   const LICENSE_KEY = constants.storageKeys?.licenseState || "ksmappyon.license.state";
   const RELEASE_NOTES = Object.freeze({
     "2.5.1": Object.freeze({
-      message: "k-smappyon 2.5.1 を公開しました。<br>上部タブの個別表示切替、「履修授業の掲示」タブの新設、自動ログアウト対策の強化、既存ユーザー向け Pro 自動認証を追加しました。",
+      message: "k-smappyon 2.5.1 を公開しました。<br>上部タブの個別切替、「履修授業の掲示」タブ、自動ログアウト対策、既存ユーザー向け Pro 自動認証を追加しました。",
       features: Object.freeze([
-        "「履修授業の掲示」タブ：履修科目の掲示だけをまとめて表示します（既読保持・非表示同期）",
-        "ポータル上部タブの個別表示切替：重要・期限あり・テスト・提出済み等を個別に ON/OFF できます",
-        "既存ユーザー向け Pro 自動認証：アップデート利用者はキー入力なしで Pro 機能を利用できます"
+        "「履修授業の掲示」タブ：履修科目の掲示だけをまとめて表示します。",
+        "上部タブの個別切替：各タブを個別に ON/OFF できます。",
+        "既存ユーザー向け Pro 自動認証：キー入力なしで Pro 機能を利用できます。"
       ]),
       fixes: Object.freeze([
-        "長時間放置時の自動ログアウト頻発を改善しました（セッション維持と復帰処理を安定化）",
-        "更新案内中の課題検索同時起動や、授業掲示へのコース教材混入を修正しました",
-        "授業掲示の取得漏れや公式タブ非表示時の切替挙動を改善しました"
+        "自動ログアウトの頻発を抑えるよう復帰処理を安定化しました。",
+        "更新案内中の課題検索同時起動や教材混入を修正しました。",
+        "授業掲示の取得漏れやタブ切替時の挙動を改善しました。"
       ])
     }),
     "2.5": Object.freeze({
-      message: "k-smappyon 2.5 を公開しました。<br>テスト画面のコピペ有効化、提出済み検索、機能一覧ページ、Pro プレビュー＆ライセンス認証を追加しました。",
+      message: "k-smappyon 2.5 を公開しました。<br>テスト画面のコピペ有効化、提出済み検索、機能一覧ページ、Pro 認証を追加しました。",
       features: Object.freeze([
-        "テスト画面のコピペ有効化：選択・コピー・貼り付け・右クリック制限を解除（設定で切替可）",
-        "提出済み課題のキーワード検索：課題名・科目・本文・添付ファイル名で絞り込み",
-        "機能一覧ページ（features.html）：全機能をカテゴリー別・キーワード検索で確認",
-        "Pro プレビュー＆認証枠：カスタムカラー・背景画像・ダッシュボードの 30 秒試用と上部認証枠",
-        "初回スポットライト：初回導入時に右上の pyon 設定ボタンをハイライト案内"
+        "テスト画面のコピペ有効化：選択・コピー・貼り付け制限を解除します。",
+        "提出済み課題のキーワード検索：課題名・科目・本文・添付名で絞り込めます。",
+        "機能一覧ページ（features.html）：全機能を検索・一覧で確認できます。",
+        "Pro プレビュー＆認証枠：30 秒プレビューと上部認証枠を追加しました。",
+        "初回スポットライト：導入時に右上の pyon ボタンを案内します。"
       ]),
       fixes: Object.freeze([
-        "Pro プレビュー終了後に設定画面が標準テーマへ戻らない不具合を修正",
-        "「等幅フォント」をテーマ設定の下部へ移動",
-        "セレクタ集約・提出済み詳細キャッシュ反映・BOOTH 連携時の端末解除（/deactivate）対応"
+        "Pro プレビュー終了後に標準テーマへ戻らない不具合を修正しました。",
+        "「等幅フォント」をテーマ設定の下部へ移動しました。",
+        "セレクタ整理・詳細キャッシュ反映・端末解除（/deactivate）に対応しました。"
       ])
     }),
     "2.4": Object.freeze({
@@ -317,7 +317,7 @@
       document.body.classList.add("is-embedded");
     }
     $("welcomeTitle").textContent = `k-smappyon ${manifest.version}`;
-    $("welcomeLead").textContent = "更新が完了しました。新しくなった内容をご確認ください。";
+    $("welcomeLead").textContent = "更新が完了しました。主な変更点をご確認ください。";
     const updateContent = $("updateContent");
     if (updateContent) updateContent.hidden = false;
 
@@ -343,21 +343,21 @@
       if (!rawNotes) return null;
       if (!licensingEnabled && manifest.version === "2.5.1") {
         return {
-          message: "k-smappyon 2.5.1 を公開しました！<br>ポータル上部タブの個別表示切替、「履修授業の掲示」タブ新設、自動ログアウト対策の強化を行いました。",
+          message: "k-smappyon 2.5.1 を公開しました。<br>上部タブの個別切替、「履修授業の掲示」タブ、自動ログアウト対策を追加しました。",
           features: rawNotes.features.filter((item) => !String(item).includes("Pro 自動認証")),
           fixes: rawNotes.fixes
         };
       }
       if (licensingEnabled || manifest.version !== "2.5") return rawNotes;
       return {
-        message: "k-smappyon 2.5 を公開しました！<br>テスト画面での文章選択・コピペ有効化、提出済み課題のキーワード検索、機能一覧ページ、初回設定スポットライトを追加しました。",
+        message: "k-smappyon 2.5 を公開しました。<br>テスト画面のコピペ有効化、提出済み検索、機能一覧ページ、初回案内を追加しました。",
         features: rawNotes.features
-          .filter((item) => !String(item).includes("Pro 機能プレビュー"))
-          .concat(["初回インストール時の設定ボタン位置ハイライト（重複表示防止済み）"]),
+          .filter((item) => !String(item).includes("Pro プレビュー"))
+          .concat(["初回スポットライト：導入時に右上の pyon ボタンを案内します。"]),
         fixes: [
-          "設定画面やテーマ適用の表示安定性を改善",
-          "「等幅フォント」の設定項目を「テーマ配色・背景画像・色分け」詳細設定の下部へ移動",
-          "正規セレクタの集約強化・提出済み詳細キャッシュの更新反映改善を追加"
+          "設定画面とテーマ適用の表示安定性を改善しました。",
+          "「等幅フォント」をテーマ設定の下部へ移動しました。",
+          "セレクタ整理と提出済み詳細キャッシュの更新を改善しました。"
         ]
       };
     })();
