@@ -85,16 +85,16 @@
     const card = el("div", "unipa-update-notice__card");
     const title = el("strong", "unipa-update-notice__title", `k-smappyon v${version} に更新されました`);
     const bodyText = licensingEnabled
-      ? "上部タブの個別切替、「履修授業の掲示」タブ、自動ログアウト対策、既存ユーザー向け Pro 自動認証を追加しました。"
-      : "上部タブの個別切替、「履修授業の掲示」タブ、自動ログアウト対策を追加しました。";
+      ? "UI 刷新（DADS 準拠）、設定の「変更済みのみ」フィルタ、トグル視認性改善、文言整理を行いました。"
+      : "UI 刷新（DADS 準拠）、設定の「変更済みのみ」フィルタ、トグル視認性改善、授業掲示の精度改善を行いました。";
     const body = el("span", "unipa-update-notice__text", bodyText);
     const highlights = el("ul", "unipa-update-notice__highlights");
     const highlightItems = [
-      "「履修授業の掲示」タブを新設しました。",
-      "ホーム上部の各タブを個別に表示／非表示にできます。",
+      "設定画面・機能一覧・更新履歴の配色とレイアウトを整理しました。",
+      "既定値から変えた項目だけを絞れる「変更済みのみ」フィルタを追加しました。",
       licensingEnabled
-        ? "既存ユーザーはキー入力なしで Pro 機能を利用できます。"
-        : "自動ログアウト対策と授業掲示の取得精度を改善しました。"
+        ? "トグルスイッチの視認性と BOOTH 連携・端末管理を改善しました。"
+        : "トグルスイッチの視認性と授業掲示へのコース教材混入を修正しました。"
     ];
     highlightItems.forEach((text) => {
       highlights.append(el("li", "", text));

@@ -721,21 +721,18 @@
       .toLowerCase();
   }
 
+  // dataProcessor 未読込時 (テストでの単体読込など) のフォールバック。通常経路は共通判定を使う。
+  const FALLBACK_NON_BULLETIN_SIGN_RE = /課題|アンケ|テスト|コース|授業評価|シラバス|成績|就活|終日/;
+  const FALLBACK_NON_BULLETIN_CLASS_RE = /\b(?:signPortalKadai|signPortalPjKadai|signPortalCoursekadai|signPortalEnquete|signPortalTest|signPortalCourseTest|signPortalCourse|signPortalJugyohyoka)\b/;
+
   function isBulletinKind(rawSignText, signEl = null) {
     const sign = String(rawSignText || "").replace(/[\s\u3000]+/g, "");
-    if (/課題|アンケ|テスト|コース|授業評価|シラバス|成績|就活|終日/.test(sign)) return false;
-    if (
-      signEl?.classList?.contains?.("signPortalKadai")
-      || signEl?.classList?.contains?.("signPortalPjKadai")
-      || signEl?.classList?.contains?.("signPortalCoursekadai")
-      || signEl?.classList?.contains?.("signPortalEnquete")
-      || signEl?.classList?.contains?.("signPortalTest")
-      || signEl?.classList?.contains?.("signPortalCourseTest")
-      || signEl?.classList?.contains?.("signPortalCourse")
-      || signEl?.classList?.contains?.("signPortalJugyohyoka")
-    ) {
-      return false;
-    }
+    const signClass = String(signEl?.className || "");
+    const shared = namespace.dataProcessor?.isNonLessonBulletinSign;
+    const nonBulletin = typeof shared === "function"
+      ? shared(sign, signClass)
+      : FALLBACK_NON_BULLETIN_SIGN_RE.test(sign) || FALLBACK_NON_BULLETIN_CLASS_RE.test(signClass);
+    if (nonBulletin) return false;
     return Boolean(sign || signEl?.classList?.contains?.("signPortal"));
   }
 
@@ -1071,6 +1068,7 @@
     matchEnrolledCourse,
     scanPortalLessonBulletins,
     scanBulletinPageLessonBulletins,
+    isBulletinKind,
     normalizeCourseMatchKey,
     getPaginatorState,
     stripTransient,

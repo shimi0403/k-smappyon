@@ -993,6 +993,23 @@ test("履修授業の掲示: 共通判定は文言とクラスの両方でコー
   assert.equal(check("", "signPortal signPortalKeiji"), false, "文言が空の通常掲示は除外しないこと");
 });
 
+test("履修授業の掲示: scanner 単体でもコース教材を除外する (dataProcessor 未読込時)", () => {
+  const sb = loadInSandbox([
+    "src/shared/constants.js",
+    "src/shared/utils.js",
+    "src/content/dashboard/scanner.js"
+  ]);
+  const { scanner } = sb.UnipaExt;
+  assert.equal(typeof scanner.isBulletinKind, "function", "isBulletinKind が公開されること");
+  const signEl = (className) => ({
+    className,
+    classList: { contains: (c) => className.split(/\s+/).includes(c) }
+  });
+  assert.equal(scanner.isBulletinKind("掲示", signEl("signPortal signPortalCourse")), false, "dataProcessor 未読込でもコースクラスを除外すること");
+  assert.equal(scanner.isBulletinKind("コース", signEl("signPortal signPortalKeiji")), false, "文言コースを除外すること");
+  assert.equal(scanner.isBulletinKind("掲示", signEl("signPortal signPortalKeiji")), true, "通常掲示は通過させること");
+});
+
 test("ライセンス端末識別子: getOrCreateLicenseDeviceId は端末固有IDを永続化し handleLicenseVerify へ渡す", async () => {
   const memStore = new Map();
   const swSb = {

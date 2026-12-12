@@ -554,12 +554,17 @@
   const NON_BULLETIN_SIGN_RE = /課題|アンケ|テスト|コース|授業評価|シラバス|成績|就活|終日/;
   const NON_BULLETIN_CLASS_RE = /\b(?:signPortalKadai|signPortalPjKadai|signPortalCoursekadai|signPortalEnquete|signPortalTest|signPortalCourseTest|signPortalCourse|signPortalJugyohyoka)\b/;
 
+  // 授業掲示ではない種別 (課題・アンケ・コース教材など) を判定する。
+  // scanner と保存済みレコードの両方で同じ規則を使うため、ここに一本化する。
+  function isNonLessonBulletinSign(rawSignText = "", rawSignClass = "") {
+    const sign = String(rawSignText || "").replace(/[\s\u3000]+/g, "");
+    if (NON_BULLETIN_SIGN_RE.test(sign)) return true;
+    return NON_BULLETIN_CLASS_RE.test(String(rawSignClass || ""));
+  }
+
   function isLessonBulletinEntry(entry) {
     if (!entry || !entry.title) return false;
-    const sign = String(entry.signText || entry.type || "").replace(/[\s\u3000]+/g, "");
-    if (NON_BULLETIN_SIGN_RE.test(sign)) return false;
-    if (NON_BULLETIN_CLASS_RE.test(String(entry.signClass || ""))) return false;
-    return true;
+    return !isNonLessonBulletinSign(entry.signText || entry.type, entry.signClass);
   }
 
   function mergeLessonBulletins(existingEntries = [], incomingEntries = [], options = {}) {
@@ -667,6 +672,7 @@
     isCompletedItem,
     deduplicateQuestionnaires,
     extractStatusText,
+    isNonLessonBulletinSign,
     isLessonBulletinEntry,
     mergeLessonBulletins
   };
