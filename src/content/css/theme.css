@@ -4,42 +4,47 @@
    Dark Reader 検出時は [data-unipa-darkreader="true"] で自前の pin 色を解放して外部拡張に譲る。
    等幅フォントは独立設定 [data-unipa-monospace="true"] のときのみ適用する。 */
 html.unipa-ext-active {
-  --unipa-surface: #f2f5fa;
-  --unipa-surface-soft: #e6ebf4;
+  --unipa-surface: #f2f2f2;
+  --unipa-surface-soft: #e6e6e6;
   --unipa-surface-raised: #ffffff;
-  --unipa-surface-high: #dbe2ef;
-  --unipa-text: #181b20;
-  --unipa-text-muted: #434854;
-  --unipa-line: #bec6d6;
-  --unipa-line-strong: #646b79;
-  --unipa-primary: #29537e;
+  --unipa-surface-high: #d8d8d8;
+  --unipa-text: #1a1a1c;
+  --unipa-text-muted: #666666;
+  --unipa-line: #c8c8cc;
+  --unipa-line-strong: #767676;
+  --unipa-primary: #0017c1;
+  --unipa-primary-hover: #00118f;
   --unipa-on-primary: #ffffff;
-  --unipa-primary-soft: #d3e4ff;
-  --unipa-on-primary-soft: #001c38;
-  --unipa-success: #166e34;
-  --unipa-success-soft: #c6eed1;
-  --unipa-on-success-soft: #0a3818;
-  --unipa-warning: #7a5717;
-  --unipa-warning-soft: #fff0c7;
-  --unipa-on-warning-soft: #4a3204;
-  --unipa-danger: #b3261e;
-  --unipa-danger-soft: #f9dedc;
-  --unipa-on-danger-soft: #410e0b;
-  --unipa-badge-danger-bg: #b3261e;
+  --unipa-primary-soft: #e8f1fe;
+  --unipa-on-primary-soft: #00118f;
+  --unipa-success: #197a4b;
+  --unipa-success-soft: #e6f5ec;
+  --unipa-on-success-soft: #0c472a;
+  --unipa-warning: #925700;
+  --unipa-warning-soft: #fff4d6;
+  --unipa-on-warning-soft: #5c3700;
+  --unipa-danger: #d60000;
+  --unipa-danger-soft: #fdeeee;
+  --unipa-on-danger-soft: #660000;
+  --unipa-badge-danger-bg: #d60000;
   --unipa-badge-danger-fg: #ffffff;
-  --unipa-info: #29537e;
-  --unipa-info-soft: #d3e4ff;
-  --unipa-state-hover: rgba(41, 83, 126, 0.08);
+  --unipa-info: #0017c1;
+  --unipa-info-soft: #e8f1fe;
+  --unipa-state-hover: rgba(0, 23, 193, 0.08);
   /* 公式の茶アクセント (明モードは元の色) */
   --unipa-accent: #c0a27c;
-  --unipa-on-accent: #1a1c1e;
+  --unipa-on-accent: #1a1a1c;
   --unipa-accent-soft: rgba(210, 180, 140, 0.22);
   /* 反転面 (トースト等) */
   --unipa-inverse-bg: #333333;
   --unipa-inverse-text: #ffffff;
-  /* DADS準拠 高視認フォーカスリング */
-  --unipa-focus-ring: #0017c1;
-  --unipa-focus-gap: var(--unipa-surface);
+  /* DADS標準 2重フォーカスリング (黒外側 + 黄内側ギャップ) & 角丸・書体トークン */
+  --unipa-focus-ring: #000000;
+  --unipa-focus-gap: #ffd43d;
+  --unipa-radius-sm: 6px;
+  --unipa-radius-md: 8px;
+  --unipa-radius-lg: 12px;
+  --unipa-ui-font: "BIZ UDPGothic", "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, sans-serif;
   --unipa-font: Consolas, "Cascadia Mono", "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", "Noto Sans Mono CJK JP", ui-monospace, monospace;
 }
 
@@ -55,6 +60,7 @@ html.unipa-ext-active[data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="
   --unipa-line: #343946;
   --unipa-line-strong: #6d7382;
   --unipa-primary: #5aa9ff;
+  --unipa-primary-hover: #7abaff;
   --unipa-on-primary: #06233f;
   --unipa-primary-soft: #1d395c;
   --unipa-on-primary-soft: #d6e3ff;
@@ -79,7 +85,7 @@ html.unipa-ext-active[data-unipa-theme-mode="dark"]:not([data-unipa-darkreader="
   --unipa-inverse-bg: #e4e2e9;
   --unipa-inverse-text: #12141a;
   --unipa-focus-ring: #ffd43d;
-  --unipa-focus-gap: var(--unipa-surface);
+  --unipa-focus-gap: #000000;
   /* ネイティブUI (スクロールバー・select・日付入力) も暗色へ */
   color-scheme: dark;
 }
@@ -102,7 +108,8 @@ html.unipa-ext-active[data-unipa-monospace="true"] body *:not(.fa):not([class*="
   font-family: var(--unipa-font) !important;
 }
 
-html.unipa-ext-active :is(.unipa-dashboard, .unipa-update-notice, .unipa-update-wizard, .unipa-row-card, .unipa-task-card, #unipa-material-group-dialog) {
+html.unipa-ext-active :where(.unipa-dashboard, .unipa-update-notice, .unipa-update-wizard, #unipa-maintenance-draft-panel, .unipa-outage-dialog, .unipa-row-card, .unipa-task-card, #unipa-material-group-dialog, #unipa-settings-spotlight, #unipa-settings-overlay) {
+  font-family: var(--unipa-ui-font);
   line-height: 1.6;
   font-variant-numeric: tabular-nums;
 }
@@ -252,18 +259,21 @@ html.unipa-ext-active :where(#unipa-material-group-dialog) {
   backdrop-filter: none !important;
 }
 
-/* ---- ボタン: フラット outlined / filled ---- */
+/* ---- ボタン: DADS Outlined / Solid-fill ---- */
 html.unipa-ext-active :is(.unipa-button, .unipa-filter-button, .unipa-update-wizard__button) {
   border-width: 1px !important;
   border-style: solid !important;
   border-color: var(--unipa-line-strong) !important;
-  background: transparent !important;
+  background: var(--unipa-surface-raised) !important;
   color: var(--unipa-primary) !important;
-  font-weight: 500 !important;
+  font-weight: 700 !important;
 }
 
 html.unipa-ext-active :is(.unipa-button, .unipa-text-button, .unipa-tab, .unipa-filter-button, .unipa-update-wizard__button):hover {
-  background: var(--unipa-state-hover) !important;
+  background: var(--unipa-primary-soft) !important;
+  border-color: var(--unipa-primary) !important;
+  text-decoration: underline !important;
+  text-underline-offset: 3px !important;
 }
 
 html.unipa-ext-active :is(.unipa-button.is-primary, .unipa-update-wizard__button.is-primary) {
@@ -273,7 +283,9 @@ html.unipa-ext-active :is(.unipa-button.is-primary, .unipa-update-wizard__button
 }
 
 html.unipa-ext-active :is(.unipa-button.is-primary, .unipa-update-wizard__button.is-primary):hover {
-  background: color-mix(in srgb, var(--unipa-primary) 90%, var(--unipa-on-primary)) !important;
+  border-color: var(--unipa-primary-hover, var(--unipa-primary)) !important;
+  background: var(--unipa-primary-hover, color-mix(in srgb, var(--unipa-primary) 90%, var(--unipa-on-primary))) !important;
+  color: var(--unipa-on-primary) !important;
 }
 
 /* ---- タブ・フィルタ (選択は面の塗り、影なし) ---- */
@@ -346,7 +358,7 @@ html.unipa-ext-active[data-unipa-darkreader="true"] #portalSupport .ui-tabs-nav 
   border-color: unset !important;
 }
 
-/* ---- 更新通知 (全画面モーダル案内・角丸なし) ---- */
+/* ---- 更新通知 (全画面モーダル案内・DADS 角丸) ---- */
 .unipa-update-notice {
   position: fixed;
   inset: 0;
@@ -401,8 +413,7 @@ html.unipa-ext-active[data-unipa-darkreader="true"] #portalSupport .ui-tabs-nav 
 .unipa-update-notice__button {
   min-height: 44px;
   padding: 10px 26px;
-  border: none;
-  border-radius: 0;
+  border: 1px solid var(--unipa-primary);
   background: var(--unipa-primary);
   color: var(--unipa-on-primary);
   font-family: inherit;
@@ -413,16 +424,22 @@ html.unipa-ext-active[data-unipa-darkreader="true"] #portalSupport .ui-tabs-nav 
 
 .unipa-update-notice__button--ghost {
   border: 1px solid var(--unipa-line-strong);
-  background: transparent;
-  color: var(--unipa-text);
+  background: var(--unipa-surface-raised);
+  color: var(--unipa-primary);
 }
 
 .unipa-update-notice__button:hover {
-  background: color-mix(in srgb, var(--unipa-primary) 90%, var(--unipa-on-primary));
+  border-color: var(--unipa-primary-hover, var(--unipa-primary));
+  background: var(--unipa-primary-hover, color-mix(in srgb, var(--unipa-primary) 90%, var(--unipa-on-primary)));
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .unipa-update-notice__button--ghost:hover {
-  background: color-mix(in srgb, var(--unipa-primary) 10%, transparent);
+  border-color: var(--unipa-primary);
+  background: var(--unipa-primary-soft);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 @keyframes unipa-notice-in {
@@ -436,13 +453,14 @@ html.unipa-ext-active[data-unipa-darkreader="true"] #portalSupport .ui-tabs-nav 
 
 .unipa-update-notice__highlights {
   margin: 12px 0 4px;
-  padding: 10px 14px 10px 28px;
+  padding: 12px 16px 12px 28px;
   border: 1px solid var(--unipa-line);
-  border-radius: 0 !important;
+  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-surface-soft);
   color: var(--unipa-text);
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.65;
+  text-align: left;
 }
 
 .unipa-update-notice__highlights li + li {
@@ -521,7 +539,7 @@ html.unipa-ext-active :is(
   .ui-tabs-anchor,
   .ui-menuitem-link
 ):focus-visible {
-  outline: 3px solid var(--unipa-focus-ring) !important;
+  outline: 4px solid var(--unipa-focus-ring) !important;
   outline-offset: 2px !important;
   box-shadow: 0 0 0 2px var(--unipa-focus-gap) !important;
 }
@@ -1334,6 +1352,9 @@ html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="t
   .unipa-row-card:not(.tone-success),
   .unipa-task-card:not(.tone-success),
   .unipa-hidden-official-row:not(.is-submitted-entry),
+  .unipa-button:not(.is-primary),
+  .unipa-update-wizard__button:not(.is-primary),
+  .unipa-update-notice__button--ghost,
   .lessonArea,
   .myscheduleArea,
   .ourscheduleArea,

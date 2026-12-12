@@ -20,8 +20,8 @@
   min-width: 0;
   padding: 10px 14px;
   border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background: var(--surface-soft);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface);
   color: var(--text);
   font-size: 14px;
 }
@@ -30,7 +30,7 @@
   flex: 0 0 auto;
   padding: 4px 12px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-sm, 6px);
   background: var(--surface-soft);
   color: var(--muted);
   font-size: 12.5px;
@@ -51,24 +51,33 @@
 }
 
 .features-chip {
-  padding: 5px 12px;
+  padding: 6px 12px;
   border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface-soft);
-  color: var(--text);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface);
+  color: var(--primary);
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 
 .features-chip:hover {
   border-color: var(--primary);
+  background: var(--primary-soft, #e8f1fe);
   color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .features-chip.is-active {
   border-color: var(--primary);
   background: var(--primary);
+  color: var(--on-primary);
+}
+
+.features-chip.is-active:hover {
+  background: var(--primary-hover, var(--primary));
+  border-color: var(--primary-hover, var(--primary));
   color: var(--on-primary);
 }
 
@@ -142,7 +151,7 @@
   flex: 0 0 auto;
   padding: 2px 8px;
   border: 1px solid var(--line-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-sm, 6px);
   background: var(--surface);
   color: var(--muted);
   font-size: 11px;

@@ -144,7 +144,7 @@
       });
       const label = document.createElement("span");
       label.className = "ui-button-text ui-c";
-      label.textContent = "一括DL";
+      label.textContent = "一括ダウンロード";
       dlButton.append(...(icon ? [icon] : []), label);
       dlButton.addEventListener("click", openMaterialGroupDialog);
       wrap.append(dlButton);

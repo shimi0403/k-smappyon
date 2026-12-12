@@ -264,7 +264,7 @@
       const cancelButton = document.createElement("button");
       cancelButton.type = "button";
       cancelButton.className = "unipa-outage-button";
-      cancelButton.textContent = "後で手動提出";
+      cancelButton.textContent = "あとで手動提出";
       const done = (value) => {
         overlay.remove();
         resolve(value);
@@ -668,7 +668,7 @@
     box.className = "unipa-outage-dialog";
     const title = document.createElement("p");
     title.className = "unipa-outage-dialog-title";
-    title.textContent = "起案を貼り付けますか";
+    title.textContent = "メンテナンス中の下書きを貼り付けますか";
     const body = document.createElement("p");
     body.className = "unipa-outage-dialog-body";
     body.textContent = `「${draft.title || "無題"}」の内容は以下の通りです。`;
@@ -685,7 +685,7 @@
     const cancelButton = document.createElement("button");
     cancelButton.type = "button";
     cancelButton.className = "unipa-outage-button";
-    cancelButton.textContent = "やめる";
+    cancelButton.textContent = "キャンセル";
     okButton.addEventListener("click", () => {
       overlay.remove();
       if (!document.contains(field) || String(fieldValue(field) || "").trim()) {
@@ -720,7 +720,7 @@
       button.dataset.unipaPaste = draft.itemId;
       button.dataset.unipaExtension = "true";
       button.className = "unipa-button unipa-outage-paste";
-      button.textContent = "起案を貼り付け";
+      button.textContent = "下書きを貼り付け";
       button.addEventListener("click", () => {
         showPasteConfirm(draft, field);
       });
@@ -777,7 +777,7 @@
     });
     if (exactFilled) {
       removePasteButtons(draft.itemId);
-      showToast(`停止中の起案を${exactFilled}件復元しました。確認して提出してください。`);
+      showToast(`メンテナンス中の下書きを${exactFilled}件復元しました。内容を確認して提出してください。`);
       namespace.utils.debugLog?.("outage", "起案を設問へ復元", { title: draft.title, filled: exactFilled });
       // 手動提出の成功を見届けて起案を破棄する (失敗・離脱時は残す)
       waitForSubmitResult(30000).then((ok) => {
@@ -817,7 +817,7 @@
       markRestored(draftMarkKey(legacy));
       fillField(first, legacy.text || "");
       removePasteButtons(legacy.itemId);
-      showToast("停止中の起案を復元しました。確認して提出してください。");
+      showToast("メンテナンス中の下書きを復元しました。内容を確認して提出してください。");
       namespace.utils.debugLog?.("outage", "起案を復元", { title: legacy.title });
       // 手動提出の成功を見届けて起案を破棄する (失敗・離脱時は残す)
       waitForSubmitResult(30000).then((ok) => {
@@ -915,7 +915,7 @@
       const removeButton = document.createElement("button");
       removeButton.type = "button";
       removeButton.className = "unipa-outage-remove";
-      removeButton.textContent = "起案を削除";
+      removeButton.textContent = "下書きを削除";
       removeButton.addEventListener("click", () => {
         clearTimeout(timer);
         timer = null;
@@ -959,7 +959,7 @@
     headRow.className = "unipa-outage-header-row";
     const heading = document.createElement("h2");
     heading.className = "unipa-outage-heading";
-    heading.textContent = deadEnd ? "操作無効画面での起案メモ" : "停止中の課題入力（起案メモ）";
+    heading.textContent = deadEnd ? "操作無効画面の下書きメモ" : "メンテナンス中の下書きメモ";
     headRow.append(heading);
     if (deadEnd) {
       const recoverBtn = document.createElement("button");
@@ -980,7 +980,7 @@
     if (!items.length) {
       const empty = document.createElement("p");
       empty.className = "unipa-outage-empty";
-      empty.textContent = "未提出・未回答のキャッシュがありません。事前に各画面を開いて一覧を読み込んでください。";
+      empty.textContent = "保存済みの未提出課題・未回答アンケートデータがありません。事前に各画面を開いて一覧を読み込んでください。";
       panel.append(empty);
     }
     items.forEach((item) => {

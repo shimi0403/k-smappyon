@@ -181,7 +181,7 @@
       okBtn.type = "button";
       okBtn.className = "unipa-text-button";
       okBtn.dataset.unipaSpotlightDismiss = "true";
-      okBtn.textContent = "OK";
+      okBtn.textContent = "閉じる";
       okBtn.addEventListener("click", () => { dismissInstallSpotlight(); });
       actions.append(openBtn, okBtn);
       popover.append(title, desc, actions);

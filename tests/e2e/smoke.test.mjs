@@ -342,7 +342,7 @@ test("service worker が起動する", () => {
   assert.ok(sw.url().includes("src/background/service_worker.js"), `service worker URL が不正です: ${sw.url()}`);
 });
 
-test("content script が注入され、フラット/マット(影なし・角丸なし)が効く", async (t) => {
+test("content script が注入され、DADS標準のフラット/角丸(影なし・8px/12px)が効く", async (t) => {
   const saved = await storageGet("unipa.settings");
   t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
   await storageSet({ "unipa.settings": { ...(saved || {}), extensionEnabled: true, themeMode: "light" } });
@@ -370,15 +370,15 @@ test("content script が注入され、フラット/マット(影なし・角丸
   await page.close();
   assert.equal(state.active, true, "html.unipa-ext-active が無い (content script 未注入)");
   assert.equal(state.theme, null, "廃止済みの data-unipa-theme 属性が付かないこと");
-  assert.equal(state.primary, "#29537e", "theme.css のトークンが効いていない");
-  assert.equal(state.buttonRadius, "0px", "モダン角丸が廃止され角丸なし(0px)であること");
+  assert.equal(state.primary, "#0017c1", "theme.css の DADS トークンが効いていない");
+  assert.equal(state.buttonRadius, "8px", "ボタンに DADS 標準角丸 (8px) が付いていること");
   assert.equal(state.buttonShadow, "none");
   assert.equal(state.tabShadow, "none", "選択タブの下線影が残っている");
-  assert.equal(state.taskRadius, "0px", "課題カードにモダン角丸が付かないこと");
-  assert.notEqual(state.uiButtonRadius, "999px", "公式ボタンにモダン角丸(999px)が付かないこと");
+  assert.equal(state.taskRadius, "8px", "課題カードに DADS 標準角丸 (8px) が付いていること");
+  assert.notEqual(state.uiButtonRadius, "999px", "公式ボタンにピル角丸(999px)が付かないこと");
   assert.equal(state.uiButtonShadow, "none", "公式ボタンの影が残っている (マット)");
   assert.equal(state.uiDialogShadow, "none", "公式ダイアログの影が残っている (マット)");
-  assert.equal(state.wizardRadius, "0px", "更新ウィザードにモダン角丸が付かないこと");
+  assert.equal(state.wizardRadius, "12px", "更新ウィザードに DADS コンテナ角丸 (12px) が付いていること");
   assert.equal(state.wizardShadow, "none", "更新ウィザードに影が残っている (マット)");
 });
 
@@ -581,7 +581,7 @@ test("system+OS light は自前light・等幅フォントは独立設定(monospa
   }));
   assert.equal(state.mode, "light", "system (OS light) で mode属性が light になっていない");
   assert.equal(state.mono, null, "既定で等幅フォント属性は付かないこと");
-  assert.equal(state.surface, "rgb(242, 245, 250)", "dashboardの面が自前lightトークンになっていない");
+  assert.equal(state.surface, "rgb(242, 242, 242)", "dashboardの面が自前lightトークンになっていない");
   assert.ok(!state.bodyFont.includes("Consolas"), `等幅OFF時はbodyが等幅フォントにならないこと: ${state.bodyFont}`);
 
   await storageSet({ "unipa.settings": { ...(saved || {}), themeMode: "system", monospaceFontEnabled: true } });
@@ -688,10 +688,10 @@ test("Dark Reader互換: DR検出で自前pin色を解放し、外部CSSの色�
   assert.equal(state.buttonBg, "rgb(255, 0, 255)", "自部品の色がDark Reader相当のCSSで上書きできていない");
   assert.equal(state.surface, "rgb(43, 45, 66)", "dashboard面がDark Reader相当のCSSで上書きできていない");
   assert.equal(state.primaryBg, "rgba(0, 0, 0, 0)", "DR下で primary pin が解放されていない (unpin blockが効いていない)");
-  assert.notEqual(state.tabColor, "rgb(0, 28, 56)", "DR下でタブの文字色pin (on-primary-soft) が解放されていない (color: unset が効いていない)");
-  assert.equal(restored.surface, "rgb(242, 245, 250)", "Dark Reader 撤去後に自前lightに戻っていない");
-  assert.equal(restored.primaryBg, "rgb(41, 83, 126)", "Dark Reader 撤去後に primary ボタンの自前色へ戻っていない");
-  assert.equal(restored.tabColor, "rgb(0, 28, 56)", "Dark Reader 撤去後にタブの自前文字色へ戻っていない");
+  assert.notEqual(state.tabColor, "rgb(0, 17, 143)", "DR下でタブの文字色pin (on-primary-soft) が解放されていない (color: unset が効いていない)");
+  assert.equal(restored.surface, "rgb(242, 242, 242)", "Dark Reader 撤去後に自前lightに戻っていない");
+  assert.equal(restored.primaryBg, "rgb(0, 23, 193)", "Dark Reader 撤去後に primary ボタンの自前色へ戻っていない");
+  assert.equal(restored.tabColor, "rgb(0, 17, 143)", "Dark Reader 撤去後にタブの自前文字色へ戻っていない");
 });
 
 test("メンテナンス帯(#unipa-maintenance-banner)は廃止済みで生成されない", async () => {
@@ -741,15 +741,15 @@ test("更新案内: 版が変わるとページ内に出て、「後で」で現
     };
   });
   assert.equal(look.shadow, "none");
-  assert.equal(look.radius, "0px");
+  assert.equal(look.radius, "12px");
   assert.equal(look.rootFullScreen, true, "更新案内が全画面オーバーレイとして展開されること");
   assert.ok(look.cardWidth >= 500, `全画面案内カードが大きく視認しやすい幅を持つこと (${look.cardWidth}px)`);
   const version = await evalStorage(() => chrome.runtime.getManifest().version);
   assert.equal(look.title, `k-smappyon v${version} に更新されました`, "トーストのバージョンが古い");
   assert.ok(look.body.length > 10, "更新内容の本文が空");
-  assert.deepEqual(look.buttons, ["更新履歴", "後で"], "トーストのボタンが想定と違う");
-  // 「更新履歴」は別ページへ飛ばさずオーバーレイで見る
-  await page.getByRole("button", { name: "更新履歴" }).click();
+  assert.deepEqual(look.buttons, ["更新履歴を見る", "あとで閉じる"], "トーストのボタンが想定と違う");
+  // 「更新履歴を見る」は別ページへ飛ばさずオーバーレイで見る
+  await page.getByRole("button", { name: "更新履歴を見る" }).click();
   const overlay = page.locator("#unipa-settings-overlay");
   await overlay.waitFor({ timeout: 10000 });
   const frame = await overlay.evaluate((node) => {
@@ -775,7 +775,7 @@ test("更新案内: 「後で」でトーストを消して現行版を記録す
   const version = await evalStorage(() => chrome.runtime.getManifest().version);
   const page = await openFakePortal();
   await page.locator("#unipa-update-notice").waitFor({ timeout: 15000 });
-  await page.getByRole("button", { name: "後で" }).click();
+  await page.getByRole("button", { name: "あとで閉じる" }).click();
   await page.locator("#unipa-update-notice").waitFor({ state: "detached" });
   const record = await storageGet("ksmappyon.update.notice");
   await page.close();
@@ -832,7 +832,7 @@ test("更新履歴画面: 現行バージョンの新機能・修正が表示さ
   assert.equal(view.message.includes("<br>"), false, "リリース文の <br> が文字列として表示されている");
   assert.ok(view.features.length > 0, "新機能が表示されない");
   assert.ok(view.fixes.length > 0, "修正内容が表示されない");
-  assert.equal(view.radius, "20px", "更新履歴がMaterial You (角丸20px) になっていない");
+  assert.equal(view.radius, "12px", "更新履歴カードに DADS コンテナ角丸 (12px) が適用されていない");
   await page.close();
 });
 
@@ -1452,7 +1452,7 @@ test("実測ポータルレイアウト再現: アイコン黒灰混在解消・
   });
   assert.equal(focusStyle.hasFocusVisible, true, "Tab操作で :focus-visible が発火していない");
   assert.equal(focusStyle.outlineColor, "rgb(255, 212, 61)", "DADS ダークフォーカスリング色が適用されていない");
-  assert.equal(focusStyle.outlineWidth, "3px", "DADS フォーカスリング太さ (3px) が適用されていない");
+  assert.equal(focusStyle.outlineWidth, "4px", "DADS フォーカスリング太さ (4px) が適用されていない");
   assert.notEqual(focusStyle.boxShadow, "none", "DADS 2重フォーカスリングの内側ギャップが適用されていない");
 
   // 実ページ再現DOMの computedStyle 検証
@@ -1674,6 +1674,7 @@ test("公式UI・ダッシュボード連携: 提出済み/回答済み色変更
   });
 
   const page = await context.newPage();
+  t.after(async () => { await page.close().catch(() => {}); });
   await page.route("https://ksmapy.kokugakuin.ac.jp/__e2e__/portal-newfeat**", (route) => {
     const html = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>K-SMAPY portal</title>
       <style>
@@ -1814,7 +1815,7 @@ test("公式UI・ダッシュボード連携: 提出済み/回答済み色変更
   await page.locator('#unipa-learning-dashboard [role="tab"][data-unipa-tab="submitted"]').click();
   await page.waitForSelector("#unipa-learning-dashboard .unipa-task-card.tone-success", { timeout: 5000 });
   const dashCompletedBg = await page.evaluate(() => getComputedStyle(document.querySelector("#unipa-learning-dashboard .unipa-task-card.tone-success")).backgroundColor);
-  assert.equal(dashCompletedBg, "rgb(198, 238, 209)", "ダッシュボード完了カードの背景色が --unipa-success-soft になっていること");
+  assert.equal(dashCompletedBg, "rgb(230, 245, 236)", "ダッシュボード完了カードの背景色が DADS --unipa-success-soft になっていること");
 
   // 3. ゴミ箱クリック -> 非表示化 -> 公式「非表示」タブ＋ダッシュボード「非表示」タブ確認 -> 元に戻すで復帰
   await page.locator("#row-keiji-normal .unipa-trash-btn").click();
@@ -4021,7 +4022,7 @@ test("アンケート二重枠・上辺欠け解消＆フラットUI一本化(�
   assert.equal(portalChecks.filtersBg, "rgba(0, 0, 0, 0)", "アンケートフィルタ群の四角い灰色帯が付かないこと");
   assert.equal(portalChecks.filtersPad, "0px", "アンケートフィルタ群に余計な外余白が付かないこと");
   assert.equal(portalChecks.cardBorderTop, "1px", "課題・アンケートカード上辺が1px枠で囲まれること");
-  assert.equal(portalChecks.cardRadius, "0px", "モダン角丸が廃止されカードが角丸なし(0px)であること");
+  assert.equal(portalChecks.cardRadius, "8px", "課題・アンケートカードに DADS 角丸 (8px) が適用されていること");
   assert.equal(portalChecks.stripeWidth, "3px", "科目カラーが左内側3px縦アクセントであること");
   assert.equal(portalChecks.stripeTop, "8px");
   assert.equal(portalChecks.stripeLeft, "5px");
@@ -4271,8 +4272,8 @@ test("ダッシュボード修正＆角丸廃止・不要機能撤去: 均等2�
   assert.equal(checks.secBorderLeft, "1px", "アコーディオンパネル左辺に1px枠線があること");
   assert.equal(checks.secBorderRight, "1px", "アコーディオンパネル右辺に1px枠線があること");
   assert.notEqual(checks.secBg, "rgba(0, 0, 0, 0)", "アコーディオンセクションに統一トナル背景が付くこと");
-  assert.equal(checks.secRadius, "0px", "モダン角丸が廃止されアコーディオン角丸が0pxであること");
-  assert.equal(checks.sumRadius, "0px", "アコーディオン見出しバーが角丸0pxであること");
+  assert.equal(checks.secRadius, "8px", "アコーディオンセクションに DADS 角丸 (8px) が適用されていること");
+  assert.equal(checks.sumRadius, "8px", "アコーディオン見出しバーに DADS 角丸 (8px) が適用されていること");
 });
 
 test("キーボードショートカット(g h / g p / '/')・課題詳細ワンクリックコピー・拡張OFFクリーンアップ", async (t) => {
@@ -6176,7 +6177,7 @@ test("課題提出画面・アンケート回答画面でカスタム背景の�
     assert.equal(assignRes.fuContentBg, "rgba(0, 0, 0, 0)", `課題提出[${mode}]のFileUpload本文が透過されること`);
     assert.ok(assignRes.headerCellEff < 0.88 && assignRes.taEff < 0.88 && assignRes.frWrapEff < 0.88 && assignRes.frToolbarEff < 0.88 && assignRes.fuBarEff < 0.88,
       `課題提出[${mode}]の合成不透明度が0.88未満であること: ${JSON.stringify(assignRes)}`);
-    if (mode === "light") assert.equal(assignRes.fuBarColor, "rgb(24, 27, 32)", "ライト時のFileUploadバー文字色が黒系に保護されること");
+    if (mode === "light") assert.equal(assignRes.fuBarColor, "rgb(26, 26, 28)", "ライト時のFileUploadバー文字色が黒系に保護されること");
     if (mode === "dark") assert.equal(assignRes.frElColor, "rgb(228, 226, 233)", "ダーク時のFroala本文文字色が明色に保護されること");
 
     await page.goto(questUrl);
@@ -7182,4 +7183,284 @@ test("既存ユーザー自動認証（E2Eブラウザ実環境）: 検知関数
   assert.equal(evalResult.fresh.reason, "new-install");
   assert.equal(evalResult.isLegacyAuto, true);
   assert.equal(evalResult.activeAfter30d, true);
+});
+
+test("DADSデザイン・文言統一: ライト配色・角丸・2重フォーカスリング・略語廃止が全画面に適用される", async (t) => {
+  const savedSettings = await storageGet("unipa.settings");
+  const savedNotice = await storageGet("ksmappyon.update.notice");
+  t.after(async () => {
+    await storageSet({ "unipa.settings": savedSettings || {} });
+    if (savedNotice) await storageSet({ "ksmappyon.update.notice": savedNotice });
+    else await storageRemove("ksmappyon.update.notice");
+  });
+  await storageSet({
+    "unipa.settings": {
+      extensionEnabled: true,
+      themeMode: "light"
+    }
+  });
+  await storageSet({ "ksmappyon.update.notice": { version: "2.2" } });
+
+  // 1) ポータル内の DADS トークンとライト2重フォーカスリング
+  const portal = await openFakePortal();
+  t.after(async () => { await portal.close().catch(() => {}); });
+  await portal.focus("#e2e-button");
+  await portal.keyboard.press("Tab");
+  const portalLook = await portal.evaluate(() => {
+    const htmlStyle = getComputedStyle(document.documentElement);
+    const primaryBtn = document.getElementById("e2e-button-primary");
+    const active = document.activeElement;
+    const activeCs = active ? getComputedStyle(active) : null;
+    return {
+      primaryVar: htmlStyle.getPropertyValue("--unipa-primary").trim(),
+      focusRingVar: htmlStyle.getPropertyValue("--unipa-focus-ring").trim(),
+      focusGapVar: htmlStyle.getPropertyValue("--unipa-focus-gap").trim(),
+      primaryBtnBg: primaryBtn ? getComputedStyle(primaryBtn).backgroundColor : "",
+      primaryBtnRadius: primaryBtn ? getComputedStyle(primaryBtn).borderTopLeftRadius : "",
+      hasFocusVisible: Boolean(active && active.matches(":focus-visible")),
+      outlineColor: activeCs?.outlineColor || "",
+      outlineWidth: activeCs?.outlineWidth || "",
+      boxShadow: activeCs?.boxShadow || ""
+    };
+  });
+  assert.equal(portalLook.primaryVar, "#0017c1");
+  assert.equal(portalLook.focusRingVar, "#000000");
+  assert.equal(portalLook.focusGapVar, "#ffd43d");
+  assert.equal(portalLook.primaryBtnBg, "rgb(0, 23, 193)");
+  assert.equal(portalLook.primaryBtnRadius, "8px");
+  assert.equal(portalLook.hasFocusVisible, true);
+  assert.equal(portalLook.outlineColor, "rgb(0, 0, 0)");
+  assert.equal(portalLook.outlineWidth, "4px");
+  assert.notEqual(portalLook.boxShadow, "none");
+  await portal.close();
+
+  // 2) welcome.html (DADS 12pxカード・8pxプライマリボタン)
+  const welcome = await context.newPage();
+  t.after(async () => { await welcome.close().catch(() => {}); });
+  await welcome.goto(`chrome-extension://${extensionId}/src/welcome/welcome.html?mode=update`);
+  await welcome.waitForFunction(() => document.body.dataset.unipaThemeMode === "light", null, { timeout: 10000 });
+  const welcomeLook = await welcome.evaluate(() => {
+    const card = document.querySelector(".welcome-card");
+    const btn = document.getElementById("openSettingsAfterUpdateButton");
+    return {
+      bg: getComputedStyle(document.body).backgroundColor,
+      cardRadius: card ? getComputedStyle(card).borderTopLeftRadius : "",
+      btnBg: btn ? getComputedStyle(btn).backgroundColor : "",
+      btnRadius: btn ? getComputedStyle(btn).borderTopLeftRadius : "",
+      btnText: btn?.textContent?.trim() || ""
+    };
+  });
+  assert.equal(welcomeLook.bg, "rgb(242, 242, 242)");
+  assert.equal(welcomeLook.cardRadius, "12px");
+  assert.equal(welcomeLook.btnBg, "rgb(0, 23, 193)");
+  assert.equal(welcomeLook.btnRadius, "8px");
+  assert.equal(welcomeLook.btnText, "設定画面を開く");
+  await welcome.close();
+
+  // 3) features.html (日本語ラベル・角丸統一・略語廃止)
+  const features = await context.newPage();
+  t.after(async () => { await features.close().catch(() => {}); });
+  await features.goto(`chrome-extension://${extensionId}/src/features/features.html`);
+  await features.waitForSelector(".features-chip", { timeout: 10000 });
+  const featuresLook = await features.evaluate(() => {
+    const search = document.getElementById("featuresSearchInput");
+    const chip = document.querySelector(".features-chip");
+    const badge = document.querySelector(".feature-badge");
+    const text = document.body?.textContent || "";
+    return {
+      eyebrow: document.querySelector(".eyebrow")?.textContent?.trim() || "",
+      searchRadius: search ? getComputedStyle(search).borderTopLeftRadius : "",
+      chipRadius: chip ? getComputedStyle(chip).borderTopLeftRadius : "",
+      badgeRadius: badge ? getComputedStyle(badge).borderTopLeftRadius : "",
+      hasAbbr: /一括DL|起案/.test(text)
+    };
+  });
+  assert.equal(featuresLook.eyebrow, "機能ガイド");
+  assert.equal(featuresLook.searchRadius, "8px");
+  assert.equal(featuresLook.chipRadius, "8px");
+  if (featuresLook.badgeRadius) assert.equal(featuresLook.badgeRadius, "6px");
+  assert.equal(featuresLook.hasAbbr, false, "機能一覧に古い略語（一括DL・起案）が残っていないこと");
+  await features.close();
+});
+
+test("popup: 変更済みの設定のみ表示フィルタ・AND検索・0件エンプティステート・420px幅はみ出し無し", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  await storageSet({ "unipa.settings": {} });
+
+  const popup = await context.newPage();
+  t.after(async () => { await popup.close().catch(() => {}); });
+  await popup.setViewportSize({ width: 420, height: 720 });
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popup.waitForSelector("#modifiedOnlyButton", { timeout: 10000 });
+  await popup.waitForFunction(() => document.body.dataset.unipaThemeMode !== undefined, null, { timeout: 10000 });
+
+  // 1) 初期状態（変更 0件）と 420px はみ出し無し確認
+  const initialState = await popup.evaluate(() => ({
+    btnText: document.getElementById("modifiedOnlyButton")?.textContent?.trim() || "",
+    overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth
+  }));
+  assert.equal(initialState.btnText, "変更済みのみ（0）");
+  assert.equal(initialState.overflowX, false, "420px ポップアップ幅で横スクロールが発生しないこと");
+
+  // 2) 0件状態で「変更済みのみ」を押すと空状態と解除ボタンが出る
+  await popup.click("#modifiedOnlyButton");
+  const emptyState = await popup.evaluate(() => ({
+    pressed: document.getElementById("modifiedOnlyButton")?.getAttribute("aria-pressed"),
+    emptyHidden: document.getElementById("settingsFilterEmpty")?.hidden,
+    emptyText: document.getElementById("settingsFilterEmptyText")?.textContent?.trim() || ""
+  }));
+  assert.equal(emptyState.pressed, "true");
+  assert.equal(emptyState.emptyHidden, false);
+  assert.ok(emptyState.emptyText.includes("変更された設定"), `0件案内が不適切: ${emptyState.emptyText}`);
+
+  // 3) フィルターを解除し、2つの設定を変更する
+  await popup.click("#clearSettingsFilterButton");
+  await popup.waitForFunction(() => document.getElementById("settingsFilterEmpty")?.hidden === true, null, { timeout: 5000 });
+
+  await popup.locator('#panel-today details:has(#themeMode) > summary').click();
+  await popup.selectOption("#themeMode", "dark");
+  await popup.evaluate(() => {
+    const cb = document.getElementById("monospaceFontEnabled");
+    if (cb && !cb.checked) cb.click();
+  });
+  await popup.waitForFunction(
+    () => (document.getElementById("modifiedOnlyButton")?.textContent || "").includes("（2）"),
+    null,
+    { timeout: 10000 }
+  );
+
+  // 4) 「変更済みのみ」ON で 2項目だけ表示され、「変更済み」バッジが付くこと
+  await popup.click("#modifiedOnlyButton");
+  const filteredTwo = await popup.evaluate(() => {
+    const visibleIds = Array.from(document.querySelectorAll("main .toggle-row, main .field-row"))
+      .filter((row) => !row.hidden && !row.closest("details")?.hidden && !row.closest("[data-popup-panel]")?.hidden)
+      .map((row) => row.querySelector("input[id], select[id]")?.id)
+      .filter(Boolean);
+    const modifiedBadges = document.querySelectorAll("main .modified-badge").length;
+    return {
+      visibleIds,
+      modifiedBadges,
+      emptyHidden: document.getElementById("settingsFilterEmpty")?.hidden,
+      overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth
+    };
+  });
+  assert.deepEqual(filteredTwo.visibleIds.sort(), ["monospaceFontEnabled", "themeMode"]);
+  assert.equal(filteredTwo.modifiedBadges, 2);
+  assert.equal(filteredTwo.emptyHidden, true);
+  assert.equal(filteredTwo.overflowX, false);
+
+  // 5) キーワード検索「等幅」との AND 条件で monospaceFontEnabled のみに絞られること
+  await popup.fill("#settingsSearchInput", "等幅");
+  const andFiltered = await popup.evaluate(() => {
+    return Array.from(document.querySelectorAll("main .toggle-row, main .field-row"))
+      .filter((row) => !row.hidden && !row.closest("details")?.hidden && !row.closest("[data-popup-panel]")?.hidden)
+      .map((row) => row.querySelector("input[id], select[id]")?.id)
+      .filter(Boolean);
+  });
+  assert.deepEqual(andFiltered, ["monospaceFontEnabled"]);
+
+  // 6) 「絞り込みを解除」で通常画面に戻ること
+  await popup.fill("#settingsSearchInput", "該当しないキーワードXYZ");
+  await popup.waitForFunction(() => document.getElementById("settingsFilterEmpty")?.hidden === false, null, { timeout: 5000 });
+  await popup.click("#clearSettingsFilterButton");
+  const afterClear = await popup.evaluate(() => ({
+    pressed: document.getElementById("modifiedOnlyButton")?.getAttribute("aria-pressed"),
+    query: document.getElementById("settingsSearchInput")?.value || "",
+    emptyHidden: document.getElementById("settingsFilterEmpty")?.hidden
+  }));
+  assert.equal(afterClear.pressed, "false");
+  assert.equal(afterClear.query, "");
+  assert.equal(afterClear.emptyHidden, true);
+  await popup.close();
+});
+
+test("popup: 標準表示項目の既定ON統一・トグル構造正常性・420px全展開時はみ出し無し", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+
+  const defaultDisplayIds = [
+    "showAssignmentButton", "showMaterialsButton", "showSyllabusButton", "showClassProfileButton",
+    "showTestButton", "showQuestionnaireButton", "showLearningStatusButton", "showQuestionAnswerButton",
+    "showProjectButton", "showCourseLearningButton", "showCourseEvaluationAnswerButton",
+    "showCourseEvaluationResultsButton", "showClickerButton",
+    "showImportantTab", "showLegacyDeadlinePanel", "showLessonBulletinTab", "showTestsTab",
+    "showSubmittedTab", "showHiddenTab", "showPortalShortcutTabs",
+    "showTopMenuContainer", "showTopMenuCommon", "showTopMenuAcademic",
+    "showTopMenuRegistration", "showTopMenuAttendance", "showTopMenuCareer",
+    "showHeaderActionButtons", "showMyScheduleAdd", "showLessonMemo",
+    "hideMonthScheduleTabEnabled", "portalCleanupEnabled", "hideHeaderPersonalInfo", "hideFooterEnabled"
+  ];
+
+  for (const mode of ["light", "dark"]) {
+    await storageSet({ "unipa.settings": { themeMode: mode } });
+    const popup = await context.newPage();
+    t.after(async () => { await popup.close().catch(() => {}); });
+    await popup.setViewportSize({ width: 420, height: 720 });
+    await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+    await popup.waitForFunction((m) => document.body.dataset.unipaThemeMode === m, mode, { timeout: 10000 });
+
+    const check = await popup.evaluate((ids) => {
+      const boxes = Array.from(document.querySelectorAll("input[type='checkbox']"));
+      const missingRole = boxes.filter((el) => el.getAttribute("role") !== "switch").map((el) => el.id);
+      const notDefaultOn = ids.filter((id) => !document.getElementById(id)?.checked);
+
+      const masterWrap = document.querySelector(".header-master-toggle");
+      const masterInput = masterWrap?.querySelector("input");
+      const masterSpan = masterWrap?.querySelector("span");
+      const masterWidth = masterWrap ? Math.round(masterWrap.getBoundingClientRect().width) : 0;
+      const masterInputPos = masterInput ? getComputedStyle(masterInput).position : "";
+      const masterInputWidth = masterInput ? getComputedStyle(masterInput).width : "";
+      const masterBeforeContent = masterSpan ? getComputedStyle(masterSpan, "::before").content : "";
+
+      document.querySelectorAll("details.settings-section").forEach((sec) => { sec.open = true; });
+      const tabs = ["today", "tasks", "behavior"];
+      const overflows = tabs.map((tabName) => {
+        document.querySelector(`[data-popup-tab="${tabName}"]`)?.click();
+        return {
+          tab: tabName,
+          overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
+        };
+      });
+
+      const sample = document.getElementById("showImportantTab");
+      const sampleCs = sample ? getComputedStyle(sample) : null;
+      const sampleAfter = sample ? getComputedStyle(sample, "::after").content : "";
+
+      const portalSwitch = document.getElementById("portalConsolidationEnabled");
+      const offAfter = portalSwitch ? getComputedStyle(portalSwitch, "::after").content : "";
+      const switchOffBg = portalSwitch ? getComputedStyle(portalSwitch).backgroundColor : "";
+      const switchOnBg = sampleCs?.backgroundColor || "";
+
+      return {
+        missingRole,
+        notDefaultOn,
+        masterWidth,
+        masterInputPos,
+        masterInputWidth,
+        masterBeforeContent,
+        sampleWidth: sampleCs?.width || "",
+        sampleHeight: sampleCs?.height || "",
+        sampleAfter,
+        offAfter,
+        switchOffBg,
+        switchOnBg,
+        overflows
+      };
+    }, defaultDisplayIds);
+
+    assert.deepEqual(check.missingRole, [], `[${mode}] 全チェックボックスに role="switch" が付いていること`);
+    assert.deepEqual(check.notDefaultOn, [], `[${mode}] 公式標準表示項目がすべて既定ON(checked=true)であること`);
+    assert.ok(check.masterWidth >= 40 && check.masterWidth <= 46, `[${mode}] マスタースイッチ幅が正常範囲(40〜46px)であること: ${check.masterWidth}px`);
+    assert.equal(check.masterInputPos, "absolute", `[${mode}] マスタースイッチのinputがabsoluteで隠れていること`);
+    assert.equal(check.masterInputWidth, "1px", `[${mode}] マスタースイッチのinput幅が1pxであること`);
+    assert.equal(check.masterBeforeContent, "none", `[${mode}] マスタースイッチに✓/×疑似要素がないこと`);
+    assert.equal(check.sampleWidth, "42px", `[${mode}] 通常スイッチ幅が42pxであること`);
+    assert.equal(check.sampleHeight, "24px", `[${mode}] 通常スイッチ高さが24pxであること`);
+    assert.equal(check.sampleAfter, "none", `[${mode}] 通常スイッチON時に✓/×疑似要素がないこと`);
+    assert.equal(check.offAfter, "none", `[${mode}] 通常スイッチOFF時に✓/×疑似要素がないこと`);
+    assert.notEqual(check.switchOffBg, check.switchOnBg, `[${mode}] ON/OFFで明確な色コントラスト差があること`);
+    assert.ok(check.overflows.every((x) => !x.overflow), `[${mode}] 420px全展開時に横スクロールしないこと: ${JSON.stringify(check.overflows)}`);
+    await popup.close();
+  }
 });

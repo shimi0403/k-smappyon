@@ -32,6 +32,7 @@
   let hasStoredBgImage = false;
   let storedBgImageDataUrl = "";
   let undoSnapshot = null;
+  let modifiedOnlyActive = false;
   let currentLicenseRecord = null;
   let currentProAccess = globalThis.UnipaExt?.license?.isLicensingEnabled?.()
     ? { licensingEnabled: true, proActive: false, customTheme: false, customBg: false, dashboard: false }
@@ -555,7 +556,54 @@
     syncProFeatureUi();
   }
 
+  function isSettingModified(id, settings = latestSettings) {
+    if (!id || id === "extensionEnabled" || !(id in defaults)) return false;
+    const defVal = defaults[id];
+    const curVal = settings?.[id];
+    if (curVal === undefined) return false;
+    if (typeof defVal === "boolean") return Boolean(curVal) !== defVal;
+    if (typeof defVal === "number") return Number(curVal) !== defVal;
+    if (COLOR_SETTING_KEYS.includes(id)) {
+      const sanitizeColor = globalThis.UnipaExt?.themeUtils?.sanitizeHexColor || ((v, f) => String(v || f).toLowerCase());
+      return sanitizeColor(curVal, defVal) !== sanitizeColor(defVal, defVal);
+    }
+    return String(curVal ?? "") !== String(defVal ?? "");
+  }
+
+  function syncModifiedFilterUi(settings = latestSettings) {
+    const modifiedIds = new Set();
+    document.querySelectorAll("main label.toggle-row, main label.field-row").forEach((row) => {
+      let rowModified = false;
+      row.querySelectorAll("input[id], select[id]").forEach((ctrl) => {
+        if (isSettingModified(ctrl.id, settings)) {
+          modifiedIds.add(ctrl.id);
+          rowModified = true;
+        }
+      });
+      const labelTarget = row.querySelector("strong") || row.querySelector(":scope > span");
+      if (!labelTarget) return;
+      const existing = labelTarget.querySelector(".modified-badge");
+      if (rowModified && !existing) {
+        const badge = document.createElement("span");
+        badge.className = "modified-badge";
+        badge.textContent = "変更済み";
+        const anchor = labelTarget.querySelector("small, .setting-reason, .save-badge");
+        if (anchor) labelTarget.insertBefore(badge, anchor);
+        else labelTarget.append(badge);
+      } else if (!rowModified && existing) {
+        existing.remove();
+      }
+    });
+    const btn = $("modifiedOnlyButton");
+    if (btn) {
+      btn.textContent = `変更済みのみ（${modifiedIds.size}）`;
+      btn.setAttribute("aria-pressed", String(modifiedOnlyActive));
+    }
+    return modifiedIds;
+  }
+
   function renderSettings(settings, lockedKeys) {
+    latestSettings = { ...defaults, ...(settings || {}) };
     settingIds.forEach((id) => {
       const input = $(id);
       if (!input) return;
@@ -571,6 +619,11 @@
     syncCustomBgLabels();
     syncCustomThemeUi(settings);
     updateSummaryCounts();
+    const modifiedIds = syncModifiedFilterUi(latestSettings);
+    const searchQuery = $("settingsSearchInput")?.value || "";
+    if (modifiedOnlyActive || String(searchQuery).trim()) {
+      filterSettings(searchQuery, { modifiedIds });
+    }
   }
 
   async function notifySettingsChanged({ forceTabRefresh = false } = {}) {
@@ -834,25 +887,25 @@
     panels.forEach((panel) => { panel.hidden = panel.dataset.popupPanel !== target; });
   }
 
+  function resetSettingsFilter({ alwaysApply = false } = {}) {
+    const search = $("settingsSearchInput");
+    if (!alwaysApply && !search?.value && !modifiedOnlyActive) return;
+    if (search) search.value = "";
+    modifiedOnlyActive = false;
+    filterSettings("");
+  }
+
   function installPopupTabs() {
     const tabs = Array.from(document.querySelectorAll("[data-popup-tab]"));
     tabs.forEach((tab, index) => {
       tab.addEventListener("click", () => {
-        const search = $("settingsSearchInput");
-        if (search && search.value) {
-          search.value = "";
-          filterSettings("");
-        }
+        resetSettingsFilter();
         activatePopupTab(tab.dataset.popupTab);
       });
       tab.addEventListener("keydown", (event) => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         event.preventDefault();
-        const search = $("settingsSearchInput");
-        if (search && search.value) {
-          search.value = "";
-          filterSettings("");
-        }
+        resetSettingsFilter();
         let next = index;
         if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
         if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
@@ -863,14 +916,18 @@
     });
   }
 
-  function filterSettings(rawQuery) {
+  function filterSettings(rawQuery, { modifiedIds } = {}) {
     const query = String(rawQuery || "").normalize("NFKC").replace(/[\s　]+/g, " ").trim().toLowerCase();
     const panels = Array.from(document.querySelectorAll("[data-popup-panel]"));
     const countEl = $("settingsSearchCount");
+    const emptyEl = $("settingsFilterEmpty");
+    const emptyTextEl = $("settingsFilterEmptyText");
     const standalone = Array.from(document.querySelectorAll(".danger-section"));
     const dividers = Array.from(document.querySelectorAll(".group-divider"));
     const licensingOn = Boolean(globalThis.UnipaExt?.license?.isLicensingEnabled?.());
-    if (!query) {
+    const resolvedModifiedIds = modifiedIds || syncModifiedFilterUi(latestSettings);
+    const activeFiltering = Boolean(query || modifiedOnlyActive);
+    if (!activeFiltering) {
       standalone.forEach((el) => { el.hidden = false; });
       dividers.forEach((el) => { el.hidden = false; });
       document.querySelectorAll(".settings-section").forEach((sec) => {
@@ -882,6 +939,7 @@
       });
       document.querySelectorAll(".toggle-row, .field-row, .nested-settings").forEach((row) => { row.hidden = false; });
       if (countEl) { countEl.hidden = true; countEl.textContent = ""; }
+      if (emptyEl) emptyEl.hidden = true;
       const selected = document.querySelector("[data-popup-tab][aria-selected='true']")?.dataset?.popupTab || "today";
       activatePopupTab(selected);
       syncToggleDetailsButton();
@@ -894,14 +952,19 @@
     const terms = query.split(" ").filter(Boolean);
     dividers.forEach((el) => { el.hidden = true; });
     const matchText = (el) => {
+      if (!terms.length) return true;
       const txt = String(el?.textContent || "").normalize("NFKC").toLowerCase();
       return terms.every((t) => txt.includes(t));
+    };
+    const matchRowModified = (row) => {
+      if (!modifiedOnlyActive) return true;
+      return Array.from(row.querySelectorAll("input[id], select[id]")).some((ctrl) => resolvedModifiedIds.has(ctrl.id));
     };
     let matches = 0;
     panels.forEach((panel) => {
       let panelHit = false;
       panel.querySelectorAll(":scope > .danger-section").forEach((node) => {
-        const hit = matchText(node);
+        const hit = !modifiedOnlyActive && matchText(node);
         node.hidden = !hit;
         if (hit) { panelHit = true; matches += 1; }
       });
@@ -914,11 +977,11 @@
         const rows = Array.from(sec.querySelectorAll("label.toggle-row, label.field-row"));
         let secHit = false;
         if (rows.length === 0) {
-          secHit = matchText(sec);
+          secHit = !modifiedOnlyActive && matchText(sec);
           if (secHit) matches += 1;
         } else {
           rows.forEach((row) => {
-            const hit = matchText(row);
+            const hit = matchText(row) && matchRowModified(row);
             row.hidden = !hit;
             if (hit) { secHit = true; matches += 1; }
           });
@@ -935,6 +998,14 @@
     if (countEl) {
       countEl.hidden = false;
       countEl.textContent = `${matches}件`;
+    }
+    if (emptyEl) {
+      emptyEl.hidden = matches > 0;
+      if (emptyTextEl) {
+        emptyTextEl.textContent = modifiedOnlyActive && !query
+          ? "初期値から変更された設定はありません。"
+          : "条件に一致する設定が見つかりませんでした。";
+      }
     }
   }
 
@@ -959,21 +1030,21 @@
   }
 
   async function clearData() {
-    if (!confirm("課題・アンケート・出欠などのキャッシュと操作履歴を削除しますか？設定は残ります。")) return;
+    if (!confirm("収集した課題・アンケートなどのデータと履歴を削除しますか？\n（設定・非表示項目・下書き・背景画像は残ります。）")) return;
     try {
       const storage = globalThis.UnipaExt?.storage;
       const response = await storage?.sendMessage?.({ type: "UNIPA_CLEAR_LOCAL_DATA" });
       const ok = response?.ok ? true : await storage?.clearLocalData?.().catch(() => false);
       await notifySettingsChanged({ forceTabRefresh: true });
       await updateStorageUsage();
-      setMessage(ok ? "キャッシュと履歴を削除しました" : "削除できませんでした", ok ? "saved" : "error");
+      setMessage(ok ? "収集データと履歴を削除しました。" : "削除できませんでした。", ok ? "saved" : "error");
     } catch (_error) {
-      setMessage("削除できませんでした", "error");
+      setMessage("削除できませんでした。", "error");
     }
   }
 
   async function resetSettingsOnly() {
-    if (!confirm("非表示項目・提出済み履歴・下書き・背景画像は残したまま、設定値のみを初期状態に戻しますか？")) return;
+    if (!confirm("非表示項目・履歴・下書き・背景画像は残し、設定値のみ初期化しますか？\n（直後なら「元に戻す」で取り消せます。）")) return;
     clearTimeout(saveTimer);
     try {
       const previousFull = sanitizeSettingsObject(latestSettings);
@@ -982,9 +1053,9 @@
         || { next: target, lockedKeys: [] };
       undoSnapshot = previousFull;
       await commitSettings(target, { lockedKeys: plan.lockedKeys, forceTabRefresh: true });
-      setMessage("設定のみを初期値に戻しました（「元に戻す」で取消可）", "saved");
+      setMessage("設定値のみを初期状態に戻しました（「元に戻す」から取り消せます）。", "saved");
     } catch (_error) {
-      setMessage("設定を初期化できませんでした", "error");
+      setMessage("設定を初期化できませんでした。", "error");
     }
   }
 
@@ -1354,6 +1425,13 @@
   }
   $("classProfileSidebarFontSize")?.addEventListener("input", syncSidebarFontLabel);
   $("settingsSearchInput")?.addEventListener("input", (event) => filterSettings(event.target.value));
+  $("modifiedOnlyButton")?.addEventListener("click", () => {
+    modifiedOnlyActive = !modifiedOnlyActive;
+    filterSettings($("settingsSearchInput")?.value || "");
+  });
+  $("clearSettingsFilterButton")?.addEventListener("click", () => {
+    resetSettingsFilter({ alwaysApply: true });
+  });
   document.querySelectorAll("details.settings-section[data-detail-group='true']").forEach((sec) => {
     sec.addEventListener("toggle", syncToggleDetailsButton);
   });
@@ -1365,7 +1443,7 @@
   function syncProFeatureUi() {
     const licensingOn = Boolean(globalThis.UnipaExt?.license?.isLicensingEnabled?.());
     const extDisabled = latestSettings?.extensionEnabled === false;
-    const isSearching = Boolean(String($("settingsSearchInput")?.value || "").trim());
+    const isFiltering = Boolean(String($("settingsSearchInput")?.value || "").trim()) || modifiedOnlyActive;
     const quickBar = $("quickLicenseBar");
     const sectionEl = $("licenseSection");
     if (quickBar) quickBar.hidden = !licensingOn || Boolean(currentProAccess?.proActive);
@@ -1373,7 +1451,7 @@
     document.querySelectorAll(".pro-inline-bar[data-pro-feature]").forEach((bar) => {
       const feature = bar.dataset.proFeature;
       const unlocked = !licensingOn || Boolean(currentProAccess?.[feature]);
-      bar.hidden = unlocked || isSearching;
+      bar.hidden = unlocked || isFiltering;
     });
     document.querySelectorAll(".pro-pill[data-pro-badge]").forEach((pill) => {
       const feature = pill.dataset.proBadge;
@@ -1503,11 +1581,11 @@
       const plan = res?.record?.plan || currentLicenseRecord?.plan || "Pro";
       statusEl.classList.toggle("is-active", active);
       if (active && isLegacyAuto) {
-        statusEl.textContent = "認証済み（Pro（既存ユーザー特典） / 自動認証）";
+        statusEl.textContent = "認証済み（Pro・既存ユーザー特典）";
       } else if (active) {
         statusEl.textContent = `認証済み（${plan} / ${masked || "有効"}）`;
       } else {
-        statusEl.textContent = "未認証（無料プラン：カスタムカラー・背景画像・ダッシュボードはプレビューのみ）";
+        statusEl.textContent = "未認証（無料プラン：Pro 機能は 30 秒プレビューを利用できます）";
       }
       if (deactivateBtn) deactivateBtn.hidden = !active || isLegacyAuto;
       if (buyLink) {
@@ -1518,13 +1596,13 @@
         else buyLink.removeAttribute("href");
       }
       if (noteEl && active && isLegacyAuto) {
-        noteEl.textContent = "既存ユーザーとして Pro 機能が自動認証されています（ライセンスキーの入力は不要です）。";
+        noteEl.textContent = "既存ユーザーとして Pro 機能が自動認証されています（キー入力不要）。";
       } else if (noteEl && res?.provider === "lemonsqueezy") {
-        noteEl.textContent = "Lemon Squeezy で発行されたライセンスキーを上の簡単認証枠へ入力すると、Pro 機能の常時適用が解放されます。";
+        noteEl.textContent = "Lemon Squeezy のキーを上部の「Pro 認証」欄に入力すると常時適用されます。";
       } else if (noteEl && res?.provider === "booth_worker") {
-        noteEl.textContent = "BOOTH 購入時に発行されたシリアルキーを上の簡単認証枠へ入力すると、Pro 機能の常時適用が解放されます。";
+        noteEl.textContent = "BOOTH のシリアルキーを上部の「Pro 認証」欄に入力すると常時適用されます。";
       } else if (noteEl) {
-        noteEl.textContent = "Pro 対象：カスタムカラー・背景画像・学習ダッシュボード（未認証時は30秒プレビューのみ利用できます）。";
+        noteEl.textContent = "Pro 対象：カスタムカラー・背景画像・学習ダッシュボード（30 秒プレビュー対応）。";
       }
       syncProFeatureUi();
     } catch (_error) {
@@ -1534,7 +1612,7 @@
       if (deactivateBtn) deactivateBtn.hidden = true;
       statusEl.classList.remove("is-active");
       applyPopupTheme(latestSettings);
-      statusEl.textContent = "未認証（無料プラン：Pro 機能はプレビューのみ）";
+      statusEl.textContent = "未認証（無料プラン：Pro 機能は 30 秒プレビューを利用できます）";
       syncProFeatureUi();
     }
   }
@@ -1572,7 +1650,7 @@
 
   async function handleDeactivateLicense() {
     if (!globalThis.UnipaExt?.license?.isLicensingEnabled?.()) return;
-    if (!confirm("このブラウザのライセンス認証を解除しますか？")) return;
+    if (!confirm("このブラウザの認証を解除しますか？\n解除すると Pro 機能はプレビューのみに戻ります。")) return;
     try {
       const msgTypes = globalThis.UnipaExt?.constants?.messages || {};
       const res = await globalThis.UnipaExt?.storage?.sendMessage?.({
@@ -1580,9 +1658,9 @@
       }, { timeoutMs: 15000 });
       if (!res?.ok) throw new Error(res?.message || "deactivate-failed");
       await refreshLicenseUi();
-      setMessage("ライセンス認証を解除しました", "saved");
+      setMessage("ライセンス認証を解除しました。", "saved");
     } catch (_error) {
-      setMessage("ライセンス解除に失敗しました", "error");
+      setMessage("ライセンス解除に失敗しました。", "error");
     }
   }
 
