@@ -112,27 +112,12 @@ body.is-extension-disabled .brand--simple > small { color: var(--danger); }
 .header-master-toggle span {
   position: relative;
   display: block;
-  width: 46px;
+  width: 42px;
   height: 24px;
   border: 1.5px solid var(--line-strong);
   border-radius: 999px;
   background: var(--switch-off-bg);
   transition: background 140ms ease, border-color 140ms ease;
-}
-.header-master-toggle span::before {
-  content: "×";
-  position: absolute;
-  top: 0;
-  right: 4px;
-  bottom: 0;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 1;
-  pointer-events: none;
 }
 .header-master-toggle span::after {
   content: "";
@@ -149,14 +134,8 @@ body.is-extension-disabled .brand--simple > small { color: var(--danger); }
   border-color: var(--success);
   background: var(--success);
 }
-.header-master-toggle input:checked + span::before {
-  content: "✓";
-  left: 4px;
-  right: auto;
-  color: var(--on-success);
-}
 .header-master-toggle input:checked + span::after {
-  transform: translateX(22px);
+  transform: translateX(18px);
   background: var(--on-success);
 }
 .header-master-toggle input:focus-visible + span {
@@ -456,9 +435,8 @@ h2 { font-size: 13px; }
   line-height: 1.3;
 }
 
-input[type="checkbox"] {
-  position: relative;
-  width: 46px;
+.toggle-row input[type="checkbox"] {
+  width: 42px;
   height: 24px;
   flex: 0 0 auto;
   margin: 0;
@@ -469,45 +447,23 @@ input[type="checkbox"] {
   cursor: pointer;
   transition: background 140ms ease, border-color 140ms ease;
 }
-input[type="checkbox"]::before {
+.toggle-row input[type="checkbox"]::before {
   content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
+  display: block;
   width: 17px;
   height: 17px;
+  margin: 2px;
   border-radius: 50%;
   background: var(--switch-off-thumb);
   transition: transform 140ms ease, background 140ms ease;
 }
-input[type="checkbox"]::after {
-  content: "×";
-  position: absolute;
-  top: 0;
-  right: 4px;
-  bottom: 0;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 1;
-  pointer-events: none;
-}
-input[type="checkbox"]:checked {
+.toggle-row input[type="checkbox"]:checked {
   border-color: var(--primary);
   background: var(--primary);
 }
-input[type="checkbox"]:checked::before {
-  transform: translateX(22px);
+.toggle-row input[type="checkbox"]:checked::before {
+  transform: translateX(18px);
   background: var(--on-primary);
-}
-input[type="checkbox"]:checked::after {
-  content: "✓";
-  left: 4px;
-  right: auto;
-  color: var(--on-primary);
 }
 input[type="checkbox"]:disabled,
 input[type="number"]:disabled,
@@ -894,8 +850,6 @@ body[data-unipa-theme-mode="dark"] .storage-usage-note,
 body[data-unipa-theme-mode="dark"] .nested-settings__title { color: var(--muted); }
 body[data-unipa-theme-mode="dark"] .nested-settings .group-reason,
 body[data-unipa-theme-mode="dark"] .setting-reason { color: var(--warning); }
-body[data-unipa-theme-mode="dark"] input[type="checkbox"]:checked::before { background: var(--on-primary); }
-body[data-unipa-custom-theme="true"] input[type="checkbox"]:checked::before { background: var(--on-primary, #ffffff); }
 body[data-unipa-custom-theme="true"] .shell :where(h1, h2, h3, p, li, label, summary) { color: var(--text); }
 body[data-unipa-custom-theme="true"] .settings-section.is-primary-group > summary { color: var(--primary); }
 body[data-unipa-custom-theme="true"] .group-divider,

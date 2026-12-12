@@ -7375,7 +7375,7 @@ test("popup: 変更済みの設定のみ表示フィルタ・AND検索・0件エ
   await popup.close();
 });
 
-test("popup: 標準表示項目の既定ON統一・スイッチ記号(✓/×)・420px全展開時はみ出し無し", async (t) => {
+test("popup: 標準表示項目の既定ON統一・トグル構造正常性・420px全展開時はみ出し無し", async (t) => {
   const saved = await storageGet("unipa.settings");
   t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
 
@@ -7405,14 +7405,13 @@ test("popup: 標準表示項目の既定ON統一・スイッチ記号(✓/×)・
       const missingRole = boxes.filter((el) => el.getAttribute("role") !== "switch").map((el) => el.id);
       const notDefaultOn = ids.filter((id) => !document.getElementById(id)?.checked);
 
-      const masterOn = getComputedStyle(document.querySelector(".header-master-toggle span"), "::before").content;
-      const sample = document.getElementById("showImportantTab");
-      const switchOn = sample ? getComputedStyle(sample, "::after").content : "";
-
-      const portalSwitch = document.getElementById("portalConsolidationEnabled");
-      const switchOff = portalSwitch ? getComputedStyle(portalSwitch, "::after").content : "";
-      const switchOffBg = portalSwitch ? getComputedStyle(portalSwitch).backgroundColor : "";
-      const switchOnBg = sample ? getComputedStyle(sample).backgroundColor : "";
+      const masterWrap = document.querySelector(".header-master-toggle");
+      const masterInput = masterWrap?.querySelector("input");
+      const masterSpan = masterWrap?.querySelector("span");
+      const masterWidth = masterWrap ? Math.round(masterWrap.getBoundingClientRect().width) : 0;
+      const masterInputPos = masterInput ? getComputedStyle(masterInput).position : "";
+      const masterInputWidth = masterInput ? getComputedStyle(masterInput).width : "";
+      const masterBeforeContent = masterSpan ? getComputedStyle(masterSpan, "::before").content : "";
 
       document.querySelectorAll("details.settings-section").forEach((sec) => { sec.open = true; });
       const tabs = ["today", "tasks", "behavior"];
@@ -7424,14 +7423,42 @@ test("popup: 標準表示項目の既定ON統一・スイッチ記号(✓/×)・
         };
       });
 
-      return { missingRole, notDefaultOn, masterOn, switchOn, switchOff, switchOffBg, switchOnBg, overflows };
+      const sample = document.getElementById("showImportantTab");
+      const sampleCs = sample ? getComputedStyle(sample) : null;
+      const sampleAfter = sample ? getComputedStyle(sample, "::after").content : "";
+
+      const portalSwitch = document.getElementById("portalConsolidationEnabled");
+      const offAfter = portalSwitch ? getComputedStyle(portalSwitch, "::after").content : "";
+      const switchOffBg = portalSwitch ? getComputedStyle(portalSwitch).backgroundColor : "";
+      const switchOnBg = sampleCs?.backgroundColor || "";
+
+      return {
+        missingRole,
+        notDefaultOn,
+        masterWidth,
+        masterInputPos,
+        masterInputWidth,
+        masterBeforeContent,
+        sampleWidth: sampleCs?.width || "",
+        sampleHeight: sampleCs?.height || "",
+        sampleAfter,
+        offAfter,
+        switchOffBg,
+        switchOnBg,
+        overflows
+      };
     }, defaultDisplayIds);
 
     assert.deepEqual(check.missingRole, [], `[${mode}] 全チェックボックスに role="switch" が付いていること`);
     assert.deepEqual(check.notDefaultOn, [], `[${mode}] 公式標準表示項目がすべて既定ON(checked=true)であること`);
-    assert.ok(check.masterOn.includes("✓"), `[${mode}] マスタースイッチON時に✓が表示されること: ${check.masterOn}`);
-    assert.ok(check.switchOn.includes("✓"), `[${mode}] スイッチON時に✓が表示されること: ${check.switchOn}`);
-    assert.ok(check.switchOff.includes("×"), `[${mode}] スイッチOFF時に×が表示されること: ${check.switchOff}`);
+    assert.ok(check.masterWidth >= 40 && check.masterWidth <= 46, `[${mode}] マスタースイッチ幅が正常範囲(40〜46px)であること: ${check.masterWidth}px`);
+    assert.equal(check.masterInputPos, "absolute", `[${mode}] マスタースイッチのinputがabsoluteで隠れていること`);
+    assert.equal(check.masterInputWidth, "1px", `[${mode}] マスタースイッチのinput幅が1pxであること`);
+    assert.equal(check.masterBeforeContent, "none", `[${mode}] マスタースイッチに✓/×疑似要素がないこと`);
+    assert.equal(check.sampleWidth, "42px", `[${mode}] 通常スイッチ幅が42pxであること`);
+    assert.equal(check.sampleHeight, "24px", `[${mode}] 通常スイッチ高さが24pxであること`);
+    assert.equal(check.sampleAfter, "none", `[${mode}] 通常スイッチON時に✓/×疑似要素がないこと`);
+    assert.equal(check.offAfter, "none", `[${mode}] 通常スイッチOFF時に✓/×疑似要素がないこと`);
     assert.notEqual(check.switchOffBg, check.switchOnBg, `[${mode}] ON/OFFで明確な色コントラスト差があること`);
     assert.ok(check.overflows.every((x) => !x.overflow), `[${mode}] 420px全展開時に横スクロールしないこと: ${JSON.stringify(check.overflows)}`);
     await popup.close();
