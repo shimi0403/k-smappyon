@@ -151,7 +151,7 @@ body.is-extension-disabled .brand--simple > small { color: var(--danger); }
   white-space: nowrap;
   cursor: pointer;
 }
-.view-switcher__button:hover {
+:is(.view-switcher__button, .undo-button, .filter-toggle-button, .neutral-action, .pro-preview-btn):hover:not(:disabled) {
   border-color: var(--primary);
   background: var(--primary-soft);
   text-decoration: underline;
@@ -198,12 +198,6 @@ body.is-extension-disabled .brand--simple > small { color: var(--danger); }
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
-}
-.undo-button:hover {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 /* カテゴリータブ */
@@ -286,12 +280,6 @@ h2 { font-size: 13px; }
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-}
-.filter-toggle-button:hover {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 .filter-toggle-button[aria-pressed="true"] {
   border-color: var(--primary);
@@ -498,7 +486,7 @@ body.is-extension-disabled main { opacity: .55; transition: opacity 120ms ease; 
   margin-left: 6px;
   padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--primary) 45%, var(--line));
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--primary-soft);
   color: var(--on-primary-soft);
   font-size: 10px;
@@ -793,12 +781,6 @@ select { min-width: 136px; max-width: 168px; padding: 3px 8px; cursor: pointer; 
   white-space: nowrap;
   cursor: pointer;
 }
-.neutral-action:hover:not(:disabled) {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
 .neutral-action.is-danger-ghost:not(:disabled),
 .danger-section button#clearDataButton {
   min-height: 34px;
@@ -1039,11 +1021,6 @@ body.is-full-page .data-actions { grid-template-columns: repeat(3, minmax(0, 1fr
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-}
-.pro-preview-btn:hover:not(:disabled) {
-  background: var(--primary-soft);
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 .pro-preview-btn:disabled {
   opacity: .42;

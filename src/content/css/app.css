@@ -201,25 +201,10 @@ html.unipa-ext-active .unipa-tab {
   font-weight: bold !important;
 }
 
-html.unipa-ext-active .unipa-button:hover {
-  background: var(--unipa-primary-soft) !important;
-  border-color: var(--unipa-primary) !important;
-  text-decoration: underline !important;
-  text-underline-offset: 3px !important;
-}
-
 html.unipa-ext-active .unipa-button.is-primary {
   border-color: var(--unipa-primary) !important;
   background: var(--unipa-primary) !important;
   color: var(--unipa-on-primary) !important;
-}
-
-html.unipa-ext-active .unipa-button.is-primary:hover {
-  border-color: var(--unipa-primary-hover, var(--unipa-primary)) !important;
-  background: var(--unipa-primary-hover, color-mix(in srgb, var(--unipa-primary) 88%, var(--unipa-on-primary))) !important;
-  color: var(--unipa-on-primary) !important;
-  text-decoration: underline !important;
-  text-underline-offset: 3px !important;
 }
 
 html.unipa-ext-active .unipa-button.is-task-search-cta {
@@ -927,7 +912,6 @@ html.unipa-ext-active .unipa-syllabus-hit-badge {
   display: inline-block !important;
   margin-right: 6px !important;
   padding: 1px 8px !important;
-  border-radius: var(--unipa-radius-sm, 6px) !important;
   background: var(--unipa-primary-soft) !important;
   color: var(--unipa-on-primary-soft) !important;
   font-size: 11px !important;
@@ -963,7 +947,6 @@ html.unipa-ext-active .unipa-update-wizard {
   width: min(620px, calc(100vw - 36px));
   padding: 14px 16px;
   border: 1px solid color-mix(in srgb, var(--unipa-primary) 45%, var(--unipa-line)) !important;
-  border-radius: var(--unipa-radius-lg, 12px) !important;
   background: var(--unipa-surface-raised) !important;
   color: var(--unipa-text) !important;
   box-shadow: none !important;
@@ -1009,7 +992,6 @@ html.unipa-ext-active .unipa-update-wizard__button {
   min-height: 38px;
   padding: 8px 13px !important;
   border: 1px solid var(--unipa-line-strong) !important;
-  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-surface-raised) !important;
   color: var(--unipa-primary) !important;
   font: inherit !important;
@@ -2337,7 +2319,6 @@ html.unipa-ext-active button.unipa-material-bulk-btn {
   gap: 6px !important;
   padding: 5px 12px !important;
   border: 1px solid var(--unipa-primary) !important;
-  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-primary-soft) !important;
   color: var(--unipa-on-primary-soft) !important;
   font-weight: 700 !important;
@@ -3477,7 +3458,6 @@ html.unipa-ext-active .unipa-submitted-search__input {
   min-width: 0 !important;
   padding: 6px 10px !important;
   border: 1px solid var(--unipa-line-strong) !important;
-  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-surface-raised) !important;
   color: var(--unipa-text) !important;
   font-size: 13px !important;
@@ -3495,7 +3475,6 @@ html.unipa-ext-active .unipa-submitted-search__clear {
   flex: 0 0 auto !important;
   padding: 5px 10px !important;
   border: 1px solid var(--unipa-line-strong) !important;
-  border-radius: var(--unipa-radius-md, 8px) !important;
   background: var(--unipa-surface-raised) !important;
   color: var(--unipa-primary) !important;
   font-size: 12px !important;
@@ -3528,7 +3507,6 @@ html.unipa-ext-active #unipa-settings-spotlight .unipa-settings-spotlight__popov
   gap: 8px !important;
   padding: 12px 14px !important;
   border: 2px solid var(--unipa-primary) !important;
-  border-radius: var(--unipa-radius-lg, 12px) !important;
   background: var(--unipa-surface-raised) !important;
   color: var(--unipa-text) !important;
   font-size: 13px !important;

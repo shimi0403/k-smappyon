@@ -570,27 +570,16 @@
     return String(curVal ?? "") !== String(defVal ?? "");
   }
 
-  function getModifiedSettingIds(settings = latestSettings) {
-    const modified = new Set();
-    document.querySelectorAll("main label.toggle-row, main label.field-row").forEach((row) => {
-      row.querySelectorAll("input[id], select[id]").forEach((ctrl) => {
-        if (isSettingModified(ctrl.id, settings)) modified.add(ctrl.id);
-      });
-    });
-    return modified;
-  }
-
   function syncModifiedFilterUi(settings = latestSettings) {
-    const modifiedIds = getModifiedSettingIds(settings);
-    const btn = $("modifiedOnlyButton");
-    if (btn) {
-      btn.textContent = `変更済みのみ（${modifiedIds.size}）`;
-      btn.setAttribute("aria-pressed", String(modifiedOnlyActive));
-    }
+    const modifiedIds = new Set();
     document.querySelectorAll("main label.toggle-row, main label.field-row").forEach((row) => {
-      const ctrls = Array.from(row.querySelectorAll("input[id], select[id]"));
-      const rowModified = ctrls.some((ctrl) => modifiedIds.has(ctrl.id));
-      row.classList.toggle("is-modified", rowModified);
+      let rowModified = false;
+      row.querySelectorAll("input[id], select[id]").forEach((ctrl) => {
+        if (isSettingModified(ctrl.id, settings)) {
+          modifiedIds.add(ctrl.id);
+          rowModified = true;
+        }
+      });
       const labelTarget = row.querySelector("strong") || row.querySelector(":scope > span");
       if (!labelTarget) return;
       const existing = labelTarget.querySelector(".modified-badge");
@@ -605,6 +594,11 @@
         existing.remove();
       }
     });
+    const btn = $("modifiedOnlyButton");
+    if (btn) {
+      btn.textContent = `変更済みのみ（${modifiedIds.size}）`;
+      btn.setAttribute("aria-pressed", String(modifiedOnlyActive));
+    }
     return modifiedIds;
   }
 
@@ -625,9 +619,10 @@
     syncCustomBgLabels();
     syncCustomThemeUi(settings);
     updateSummaryCounts();
-    syncModifiedFilterUi(latestSettings);
-    if (modifiedOnlyActive || String($("settingsSearchInput")?.value || "").trim()) {
-      filterSettings($("settingsSearchInput")?.value || "");
+    const modifiedIds = syncModifiedFilterUi(latestSettings);
+    const searchQuery = $("settingsSearchInput")?.value || "";
+    if (modifiedOnlyActive || String(searchQuery).trim()) {
+      filterSettings(searchQuery, { modifiedIds });
     }
   }
 
@@ -892,27 +887,25 @@
     panels.forEach((panel) => { panel.hidden = panel.dataset.popupPanel !== target; });
   }
 
+  function resetSettingsFilter({ alwaysApply = false } = {}) {
+    const search = $("settingsSearchInput");
+    if (!alwaysApply && !search?.value && !modifiedOnlyActive) return;
+    if (search) search.value = "";
+    modifiedOnlyActive = false;
+    filterSettings("");
+  }
+
   function installPopupTabs() {
     const tabs = Array.from(document.querySelectorAll("[data-popup-tab]"));
     tabs.forEach((tab, index) => {
       tab.addEventListener("click", () => {
-        const search = $("settingsSearchInput");
-        if (search?.value || modifiedOnlyActive) {
-          if (search) search.value = "";
-          modifiedOnlyActive = false;
-          filterSettings("");
-        }
+        resetSettingsFilter();
         activatePopupTab(tab.dataset.popupTab);
       });
       tab.addEventListener("keydown", (event) => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         event.preventDefault();
-        const search = $("settingsSearchInput");
-        if (search?.value || modifiedOnlyActive) {
-          if (search) search.value = "";
-          modifiedOnlyActive = false;
-          filterSettings("");
-        }
+        resetSettingsFilter();
         let next = index;
         if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
         if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
@@ -923,7 +916,7 @@
     });
   }
 
-  function filterSettings(rawQuery) {
+  function filterSettings(rawQuery, { modifiedIds } = {}) {
     const query = String(rawQuery || "").normalize("NFKC").replace(/[\s　]+/g, " ").trim().toLowerCase();
     const panels = Array.from(document.querySelectorAll("[data-popup-panel]"));
     const countEl = $("settingsSearchCount");
@@ -932,7 +925,7 @@
     const standalone = Array.from(document.querySelectorAll(".danger-section"));
     const dividers = Array.from(document.querySelectorAll(".group-divider"));
     const licensingOn = Boolean(globalThis.UnipaExt?.license?.isLicensingEnabled?.());
-    const modifiedIds = syncModifiedFilterUi(latestSettings);
+    const resolvedModifiedIds = modifiedIds || syncModifiedFilterUi(latestSettings);
     const activeFiltering = Boolean(query || modifiedOnlyActive);
     if (!activeFiltering) {
       standalone.forEach((el) => { el.hidden = false; });
@@ -965,7 +958,7 @@
     };
     const matchRowModified = (row) => {
       if (!modifiedOnlyActive) return true;
-      return Array.from(row.querySelectorAll("input[id], select[id]")).some((ctrl) => modifiedIds.has(ctrl.id));
+      return Array.from(row.querySelectorAll("input[id], select[id]")).some((ctrl) => resolvedModifiedIds.has(ctrl.id));
     };
     let matches = 0;
     panels.forEach((panel) => {
@@ -1437,9 +1430,7 @@
     filterSettings($("settingsSearchInput")?.value || "");
   });
   $("clearSettingsFilterButton")?.addEventListener("click", () => {
-    modifiedOnlyActive = false;
-    if ($("settingsSearchInput")) $("settingsSearchInput").value = "";
-    filterSettings("");
+    resetSettingsFilter({ alwaysApply: true });
   });
   document.querySelectorAll("details.settings-section[data-detail-group='true']").forEach((sec) => {
     sec.addEventListener("toggle", syncToggleDetailsButton);
@@ -1594,7 +1585,7 @@
       } else if (active) {
         statusEl.textContent = `認証済み（${plan} / ${masked || "有効"}）`;
       } else {
-        statusEl.textContent = "未認証（無料プラン：Pro 機能は30秒プレビュー可）";
+        statusEl.textContent = "未認証（無料プラン：Pro 機能は 30 秒プレビューを利用できます）";
       }
       if (deactivateBtn) deactivateBtn.hidden = !active || isLegacyAuto;
       if (buyLink) {
@@ -1605,13 +1596,13 @@
         else buyLink.removeAttribute("href");
       }
       if (noteEl && active && isLegacyAuto) {
-        noteEl.textContent = "既存ユーザーとして Pro 機能が自動認証されています（キー入力不要）。";
+        noteEl.textContent = "既存ユーザーとして Pro 機能が自動認証されています（ライセンスキーの入力は不要です）。";
       } else if (noteEl && res?.provider === "lemonsqueezy") {
-        noteEl.textContent = "Lemon Squeezy のキーを上部の「Pro 認証」欄に入力すると常時適用されます。";
+        noteEl.textContent = "Lemon Squeezy のライセンスキーを上部の「簡単ライセンス認証」欄に入力すると常時適用されます。";
       } else if (noteEl && res?.provider === "booth_worker") {
-        noteEl.textContent = "BOOTH のシリアルキーを上部の「Pro 認証」欄に入力すると常時適用されます。";
+        noteEl.textContent = "BOOTH のシリアルキーを上部の「簡単ライセンス認証」欄に入力すると常時適用されます。";
       } else if (noteEl) {
-        noteEl.textContent = "Pro 対象：カスタムカラー・背景画像・学習ダッシュボード（未認証時は30秒プレビュー可）。";
+        noteEl.textContent = "Pro 対象：カスタムカラー・背景画像・学習ダッシュボード（未認証時は 30 秒プレビューを利用できます）。";
       }
       syncProFeatureUi();
     } catch (_error) {
@@ -1621,7 +1612,7 @@
       if (deactivateBtn) deactivateBtn.hidden = true;
       statusEl.classList.remove("is-active");
       applyPopupTheme(latestSettings);
-      statusEl.textContent = "未認証（無料プラン：Pro 機能は30秒プレビュー可）";
+      statusEl.textContent = "未認証（無料プラン：Pro 機能は 30 秒プレビューを利用できます）";
       syncProFeatureUi();
     }
   }

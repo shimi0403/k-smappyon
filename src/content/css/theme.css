@@ -384,7 +384,6 @@ html.unipa-ext-active[data-unipa-darkreader="true"] #portalSupport .ui-tabs-nav 
   padding: clamp(28px, 4.5vw, 48px);
   background: var(--unipa-surface-raised);
   border: 1px solid var(--unipa-line);
-  border-radius: var(--unipa-radius-lg, 12px);
   box-shadow: none;
   box-sizing: border-box;
 }
@@ -415,7 +414,6 @@ html.unipa-ext-active[data-unipa-darkreader="true"] #portalSupport .ui-tabs-nav 
   min-height: 44px;
   padding: 10px 26px;
   border: 1px solid var(--unipa-primary);
-  border-radius: var(--unipa-radius-md, 8px);
   background: var(--unipa-primary);
   color: var(--unipa-on-primary);
   font-family: inherit;

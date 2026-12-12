@@ -6,19 +6,19 @@
   const SETTINGS_KEY = constants.storageKeys?.settings || "unipa.settings";
   const LICENSE_KEY = constants.storageKeys?.licenseState || "ksmappyon.license.state";
   const RELEASE_NOTES = Object.freeze({
-      "2.5.1": Object.freeze({
-        message: "k-smappyon 2.5.1 を公開しました。<br>上部タブの個別表示切替、「履修授業の掲示」タブの新設、自動ログアウト対策の強化、既存ユーザー向け Pro 自動認証を追加しました。",
-        features: Object.freeze([
-          "「履修授業の掲示」タブ：履修科目の掲示だけをまとめて表示します（既読保持・非表示同期）",
-          "ポータル上部タブの個別表示切替：重要・期限あり・テスト・提出済み等を個別に ON/OFF できます",
-          "既存ユーザー向け Pro 自動認証：アップデート利用者はキー入力なしで Pro 機能を利用できます"
-        ]),
-        fixes: Object.freeze([
-          "長時間放置時の自動ログアウト頻発を改善しました（セッション維持と復帰処理を安定化）",
-          "更新案内中の課題検索同時起動や、授業掲示へのコース教材混入を修正しました",
-          "授業掲示の取得漏れや公式タブ非表示時の切替挙動を改善しました"
-        ])
-      }),
+    "2.5.1": Object.freeze({
+      message: "k-smappyon 2.5.1 を公開しました。<br>上部タブの個別表示切替、「履修授業の掲示」タブの新設、自動ログアウト対策の強化、既存ユーザー向け Pro 自動認証を追加しました。",
+      features: Object.freeze([
+        "「履修授業の掲示」タブ：履修科目の掲示だけをまとめて表示します（既読保持・非表示同期）",
+        "ポータル上部タブの個別表示切替：重要・期限あり・テスト・提出済み等を個別に ON/OFF できます",
+        "既存ユーザー向け Pro 自動認証：アップデート利用者はキー入力なしで Pro 機能を利用できます"
+      ]),
+      fixes: Object.freeze([
+        "長時間放置時の自動ログアウト頻発を改善しました（セッション維持と復帰処理を安定化）",
+        "更新案内中の課題検索同時起動や、授業掲示へのコース教材混入を修正しました",
+        "授業掲示の取得漏れや公式タブ非表示時の切替挙動を改善しました"
+      ])
+    }),
     "2.5": Object.freeze({
       message: "k-smappyon 2.5 を公開しました。<br>テスト画面のコピペ有効化、提出済み検索、機能一覧ページ、Pro プレビュー＆ライセンス認証を追加しました。",
       features: Object.freeze([

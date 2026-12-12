@@ -17,7 +17,6 @@
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
-  --radius-full: 999px;
   color-scheme: light dark;
   font-family: "BIZ UDPGothic", "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, "unipa_pc", system-ui, sans-serif;
 }
