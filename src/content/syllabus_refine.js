@@ -189,7 +189,8 @@
       const result = await namespace.storage.read(CACHE_KEY);
       return result[CACHE_KEY] || {};
     } catch (_error) {
-      return {};
+      // 読取失敗を空cacheと区別する (呼出側が全体上書きを止めるため)
+      return null;
     }
   }
 
@@ -255,7 +256,9 @@
     const entries = dataRows(table)
       .map((row) => ({ row, info: rowInfo(row, map) }))
       .filter((entry) => entry.info.link && entry.info.key);
-    const cache = await readCache();
+    const loadedCache = await readCache();
+    const cacheWritable = loadedCache !== null;
+    const cache = loadedCache || {};
     let matched = 0;
     let checked = 0;
     let unsaved = 0;
@@ -279,7 +282,7 @@
           cache[entry.info.key] = { text: text.slice(0, CACHE_TEXT_LIMIT), at: new Date().toISOString() };
           unsaved += 1;
           if (unsaved >= 10) {
-            await writeCache(cache);
+            if (cacheWritable) await writeCache(cache);
             unsaved = 0;
           }
         }
@@ -291,7 +294,7 @@
         }
       }
     } finally {
-      if (unsaved > 0) await writeCache(cache);
+      if (unsaved > 0 && cacheWritable) await writeCache(cache);
     }
     if (!cancelRequested) {
       onStatus(`完了：本文一致 ${matched} / ${checked}件`);
@@ -436,6 +439,6 @@
     keyword = "";
   }
 
-  namespace.syllabusRefine = { start, stop };
+  namespace.syllabusRefine = { start, stop, _helpers: { readCache } };
   globalThis.UnipaExt = namespace;
 })();

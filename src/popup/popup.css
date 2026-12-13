@@ -866,7 +866,7 @@ body.is-full-page {
   min-height: 100vh;
 }
 body.is-full-page .shell {
-  width: min(880px, calc(100% - 40px));
+  width: min(1200px, calc(100% - 40px));
   margin: 0 auto;
 }
 body.is-full-page .sticky-chrome {

@@ -380,10 +380,15 @@
       timerObserver = null;
     }
     const desc = Object.getOwnPropertyDescriptor(globalThis, "submitAns");
-    if ((!desc || desc.get !== timerSubmitGetter) && rawSubmitAns) {
-      try { globalThis.submitAns = rawSubmitAns; } catch (_error) {}
+    if (desc && desc.get === timerSubmitGetter) {
+      // accessor trapが残っている間は rawSubmitAns を保持する
+      // (getterが停止解除時に本物を返す。null化すると submitAns が undefined 化する)
+    } else {
+      if (rawSubmitAns) {
+        try { globalThis.submitAns = rawSubmitAns; } catch (_error) {}
+      }
+      rawSubmitAns = undefined;
     }
-    rawSubmitAns = undefined;
     if (rawSetRemainingTime) {
       try { globalThis.setRemainingTime = rawSetRemainingTime; } catch (_error) {}
       rawSetRemainingTime = null;

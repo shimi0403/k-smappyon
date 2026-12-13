@@ -170,6 +170,7 @@
   font-size: 13.5px;
   color: var(--text);
   line-height: 1.6;
+  text-wrap: pretty;
 }
 
 .feature-card__meta {

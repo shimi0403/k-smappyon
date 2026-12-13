@@ -64,6 +64,13 @@ const FAKE_PORTAL = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <</script>
 </body></html>`;
 
+// submitAns の初回定義が代入形式のページ (document_start のaccessor trapが残る経路)
+const FAKE_TIMER_ASSIGN_URL = "https://ksmapy.kokugakuin.ac.jp/__e2e__/timer-assign";
+const FAKE_TIMER_ASSIGN = FAKE_PORTAL.replace(
+  "function submitAns() { window.__autoSubmitted = true; }",
+  "window.submitAns = function () { window.__autoSubmitted = true; };"
+);
+
 const FAKE_REAL_LAYOUT_URL = "https://ksmapy.kokugakuin.ac.jp/__e2e__/real-layout";
 const FAKE_REAL_LAYOUT = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>K-SMAPY 実測レイアウト再現</title>
 <style>
@@ -276,6 +283,8 @@ const E2E_PIXEL_PNG = Buffer.from(
       ? FAKE_PROFILE
       : url.includes("test-copy")
         ? FAKE_TEST_COPY
+      : url.includes("timer-assign")
+        ? FAKE_TIMER_ASSIGN
       : url.includes("real-layout")
         ? FAKE_REAL_LAYOUT
         : FAKE_PORTAL;
@@ -566,6 +575,45 @@ test("回答タイマー: submitAns 自身も中和され直接呼び出しで�
   });
   await page.close();
   assert.equal(result.autoSubmitted, false, "submitAnsが中和されておらず、呼び出しで自動提出されてしまった");
+});
+
+test("回答タイマー: 停止ON→OFF切替で自動提出が復活する (resumeでsubmitAnsが消えない)", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  await storageSet({ "unipa.settings": { ...(saved || {}), stopQuestionnaireTimer: true } });
+  const page = await openFakePortal({ url: FAKE_TIMER_ASSIGN_URL });
+  await page.waitForTimeout(1200);
+  const stoppedState = await page.evaluate(() => ({
+    autoSubmitted: Boolean(window.__autoSubmitted),
+    chip: Boolean(document.getElementById("unipa-questionnaire-timer-chip"))
+  }));
+  assert.equal(stoppedState.chip, true, "停止ONのはずがチップが無い (前提が崩れている)");
+  assert.equal(stoppedState.autoSubmitted, false, "停止ONなのに自動提出された (前提が崩れている)");
+
+  // 同一ページのまま設定OFFへ切り替えると resume が送られる
+  await storageSet({ "unipa.settings": { ...(saved || {}), stopQuestionnaireTimer: false } });
+  // questionnaireTimer.stop() はチップ撤去と同回の同期処理で resume を送るため、チップ消失を反映の目印にする
+  await page.waitForFunction(() => !document.getElementById("unipa-questionnaire-timer-chip"), null, { timeout: 8000 });
+  // 残り時間0の状態を決定的に作って removeTime を1回呼ぶ
+  // (fakeのintervalは停止中の0秒到達tickでclear済みの場合があり、自然発火はタイミング依存になるため)
+  const resumedState = await page.evaluate(() => {
+    let callError = null;
+    try {
+      window.useTestSecFirst = 0;
+      window.testStartTimeSec = 0;
+      if (typeof window.removeTime === "function") window.removeTime();
+    } catch (error) {
+      callError = String(error?.message || error);
+    }
+    return {
+      autoSubmitted: Boolean(window.__autoSubmitted),
+      submitAnsType: typeof window.submitAns,
+      callError
+    };
+  });
+  await page.close();
+  assert.equal(resumedState.submitAnsType, "function", "resume後もsubmitAnsは関数であること");
+  assert.equal(resumedState.autoSubmitted, true, "OFF切替後も自動提出が復活していない (resumeでsubmitAnsが壊れている)");
 });
 
 test("system+OS light は自前light・等幅フォントは独立設定(monospaceFontEnabled)で切替できる", async (t) => {
@@ -1783,6 +1831,7 @@ test("公式UI・ダッシュボード連携: 提出済み/回答済み色変更
       taskDoneDisplay: taskDone ? getComputedStyle(taskDone).display : "",
       enqDoneDisplay: enqDone ? getComputedStyle(enqDone).display : "",
       keijiTrashLeftOfSign: Boolean(keijiTrash && keijiSign && keijiTrash.right <= keijiSign.left + 2 && Math.abs(keijiTrash.top - keijiSign.top) < 16),
+      keijiTrashSize: keijiTrash ? { w: Math.round(keijiTrash.width), h: Math.round(keijiTrash.height) } : null,
       hasLessonTrash: Boolean(lessonTrash)
     };
   });
@@ -1791,6 +1840,7 @@ test("公式UI・ダッシュボード連携: 提出済み/回答済み色変更
   assert.equal(rowChecks.taskDoneDisplay, "none", "提出済み課題は公式通常一覧に表示しないこと");
   assert.equal(rowChecks.enqDoneDisplay, "none", "回答済みアンケートは公式通常一覧に表示しないこと");
   assert.equal(rowChecks.keijiTrashLeftOfSign, true, "「掲示」パネルすぐ左側にゴミ箱ボタンがあること");
+  assert.ok(rowChecks.keijiTrashSize && rowChecks.keijiTrashSize.w >= 24 && rowChecks.keijiTrashSize.h >= 24, `ゴミ箱ボタンが24px以上であること: ${JSON.stringify(rowChecks.keijiTrashSize)}`);
   assert.equal(rowChecks.hasLessonTrash, true, "授業カード内掲示左側にもゴミ箱ボタンがあること");
 
   // 公式UIの「提出済み」タブを開くと提出済み課題がリスト表示されること
@@ -5213,7 +5263,7 @@ test("上部メニュー改善(案1)・背景画像(B)・カスタムカラー(C
             <ul class="ui-menu-list">
               <li class="ui-menuitem ui-menu-parent">
                 <a href="#" class="ui-menuitem-link ui-submenu-link"><span class="ui-menuitem-text">共通</span><span class="ui-icon ui-icon-triangle-1-s"></span></a>
-                <ul class="ui-menu-child" style="display:block">
+                <ul class="ui-widget-content ui-menu-list ui-corner-all ui-helper-clearfix ui-menu-child ui-shadow" style="display:block">
                   <table><tbody><tr>
                     <td><ul class="ui-menu-list">
                       <li id="hdr-multi" class="ui-widget-header"><h3>個人情報照会</h3></li>
@@ -5373,6 +5423,7 @@ test("上部メニュー改善(案1)・背景画像(B)・カスタムカラー(C
       bodyBg: getComputedStyle(document.body).backgroundColor,
       panelBg: getComputedStyle(document.querySelector(".portalSubDetail")).backgroundColor,
       datalistBg: getComputedStyle(document.getElementById("datalist-inner")).backgroundColor,
+      menuPanelBg: getComputedStyle(document.querySelector("#menu .ui-megamenu .ui-menu-child")).backgroundColor,
       coloredLessonBg: getComputedStyle(document.getElementById("colored-lesson")).backgroundColor
     };
   });
@@ -5384,6 +5435,7 @@ test("上部メニュー改善(案1)・背景画像(B)・カスタムカラー(C
   assert.ok(bgState.panelBg.startsWith("rgba(") || bgState.panelBg.includes("/ 0.8"), `パネルが80%透過になること: ${bgState.panelBg}`);
   assert.equal(bgState.datalistBg, "rgba(0, 0, 0, 0)", "datalist内ラッパーが不透明ベタ塗りにならず透過すること");
   assert.ok(bgState.coloredLessonBg.startsWith("rgba(") || bgState.coloredLessonBg.includes("/ 0.8"), `色分け授業カードにもパネル不透明度が適用されること: ${bgState.coloredLessonBg}`);
+  assert.notEqual(bgState.menuPanelBg, "rgba(0, 0, 0, 0)", `背景画像ONでも上部メニューのドロップダウンパネルが透明にならないこと: ${bgState.menuPanelBg}`);
 
   // 背景画像OFF・カスタムテーマOFFで完全撤去
   await storageSet({
@@ -6469,10 +6521,16 @@ test("機能一覧HTMLと初回インストール設定ボタンハイライト:
   assert.ok(spotState.popoverText.includes("k-smappyon の設定はここから開けます"));
   assert.equal(spotState.hasOldTour, false, "廃止された1分ツアー等は出ないこと");
 
-  await portal.locator("[data-unipa-spotlight-dismiss='true']").click();
+  // ページスクロールで案内カードが自動で閉じ、コンテンツを覆い続けないこと
+  await portal.evaluate(() => {
+    const spacer = document.createElement("div");
+    spacer.style.height = "2000px";
+    document.body.append(spacer);
+    window.scrollTo(0, 600);
+  });
   await portal.waitForFunction(() => !document.getElementById("unipa-settings-spotlight"), null, { timeout: 5000 });
   const dismissedRec = await storageGet("ksmappyon.install.spotlight");
-  assert.equal(dismissedRec?.pending, false, "確認後は pending: false が記録されること");
+  assert.equal(dismissedRec?.pending, false, "スクロール後の自動解除で pending: false が記録されること");
 
   await portal.reload({ waitUntil: "domcontentloaded" });
   await portal.waitForTimeout(500);
@@ -7235,6 +7293,8 @@ test("DADSデザイン・文言統一: ライト配色・角丸・2重フォー�
   await portal.close();
 
   // 2) welcome.html (DADS 12pxカード・8pxプライマリボタン)
+  // 前バージョン記録が無い状態で開き、不明時の表示を確認する
+  await storageRemove("ksmappyon.update.notice");
   const welcome = await context.newPage();
   t.after(async () => { await welcome.close().catch(() => {}); });
   await welcome.goto(`chrome-extension://${extensionId}/src/welcome/welcome.html?mode=update`);
@@ -7247,9 +7307,15 @@ test("DADSデザイン・文言統一: ライト配色・角丸・2重フォー�
       cardRadius: card ? getComputedStyle(card).borderTopLeftRadius : "",
       btnBg: btn ? getComputedStyle(btn).backgroundColor : "",
       btnRadius: btn ? getComputedStyle(btn).borderTopLeftRadius : "",
-      btnText: btn?.textContent?.trim() || ""
+      btnText: btn?.textContent?.trim() || "",
+      prevVersionText: document.getElementById("previousVersion")?.textContent || "",
+      prevVersionHidden: Boolean(document.getElementById("previousVersion")?.hidden),
+      versionArrowHidden: (() => { const el = document.getElementById("previousVersion")?.nextElementSibling; return Boolean(el?.hidden); })()
     };
   });
+  assert.equal(welcomeLook.prevVersionText, "", "前バージョン不明時は汎用文言を表示しないこと");
+  assert.equal(welcomeLook.prevVersionHidden, true, "前バージョン不明時は前バージョン表示を隠すこと");
+  assert.equal(welcomeLook.versionArrowHidden, true, "前バージョン不明時は矢印を隠すこと");
   assert.equal(welcomeLook.bg, "rgb(242, 242, 242)");
   assert.equal(welcomeLook.cardRadius, "12px");
   assert.equal(welcomeLook.btnBg, "rgb(0, 23, 193)");
@@ -7272,6 +7338,7 @@ test("DADSデザイン・文言統一: ライト配色・角丸・2重フォー�
       searchRadius: search ? getComputedStyle(search).borderTopLeftRadius : "",
       chipRadius: chip ? getComputedStyle(chip).borderTopLeftRadius : "",
       badgeRadius: badge ? getComputedStyle(badge).borderTopLeftRadius : "",
+      descTextWrap: (() => { const d = document.querySelector(".feature-card__desc"); return d ? getComputedStyle(d).textWrap : ""; })(),
       hasAbbr: /一括DL|起案/.test(text)
     };
   });
@@ -7280,6 +7347,7 @@ test("DADSデザイン・文言統一: ライト配色・角丸・2重フォー�
   assert.equal(featuresLook.chipRadius, "8px");
   if (featuresLook.badgeRadius) assert.equal(featuresLook.badgeRadius, "6px");
   assert.equal(featuresLook.hasAbbr, false, "機能一覧に古い略語（一括DL・起案）が残っていないこと");
+  assert.equal(featuresLook.descTextWrap, "pretty", "機能カード説明文が孤字改行を避ける text-wrap: pretty であること");
   await features.close();
 });
 
@@ -7463,4 +7531,45 @@ test("popup: 標準表示項目の既定ON統一・トグル構造正常性・42
     assert.ok(check.overflows.every((x) => !x.overflow), `[${mode}] 420px全展開時に横スクロールしないこと: ${JSON.stringify(check.overflows)}`);
     await popup.close();
   }
+});
+
+test("popup: カスタムカラーON時はテーマ色セレクトが無効化され理由が表示される", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  await storageSet({
+    "unipa.settings": {
+      ...(saved || {}),
+      extensionEnabled: true,
+      customThemeEnabled: true,
+      customBgEnabled: false
+    }
+  });
+  const popup = await context.newPage();
+  t.after(async () => { await popup.close().catch(() => {}); });
+  await popup.setViewportSize({ width: 420, height: 760 });
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popup.waitForSelector("#themeMode", { state: "attached", timeout: 10000 });
+  const state = await popup.evaluate(() => {
+    const sel = document.getElementById("themeMode");
+    const row = sel?.closest(".field-row");
+    return {
+      disabled: sel?.disabled ?? null,
+      rowText: (row?.textContent || "").replace(/\s+/g, " ").trim()
+    };
+  });
+  assert.equal(state.disabled, true, "カスタムカラーON時はテーマ色セレクトが無効であること");
+  assert.ok(state.rowText.includes("カスタムカラーを使う"), `無効理由が表示されていること: ${state.rowText.slice(0, 80)}`);
+});
+
+test("popup全画面: 広いウィンドウで設定シェル幅が上限まで広がる", async (t) => {
+  const popup = await context.newPage();
+  t.after(async () => { await popup.close().catch(() => {}); });
+  await popup.setViewportSize({ width: 1600, height: 900 });
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html?view=full`);
+  await popup.waitForFunction(() => document.body.classList.contains("is-full-page"), null, { timeout: 10000 });
+  const shellW = await popup.evaluate(() => {
+    const shell = document.querySelector(".shell");
+    return shell ? Math.round(shell.getBoundingClientRect().width) : 0;
+  });
+  assert.ok(shellW > 880, `全画面シェルが880px上限を超えて広がること: ${shellW}px`);
 });

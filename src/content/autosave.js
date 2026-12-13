@@ -129,7 +129,8 @@
       const raw = bag?.[DRAFT_KEY];
       return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
     } catch (_error) {
-      return {};
+      // 読取失敗を空mapと区別する (呼出側が全体上書きを止めるため)
+      return null;
     }
   }
 
@@ -154,6 +155,7 @@
     });
     const pageKey = getDraftPageKey();
     const map = await readDraftMap();
+    if (map === null) return;
     if (!hasContent) {
       if (map[pageKey]) {
         delete map[pageKey];
@@ -182,7 +184,7 @@
     document.getElementById(DRAFT_BAR_ID)?.remove();
     const pageKey = getDraftPageKey();
     const map = await readDraftMap();
-    if (map[pageKey]) {
+    if (map?.[pageKey]) {
       delete map[pageKey];
       await writeDraftMap(map);
     }
@@ -199,7 +201,7 @@
     const pageKey = getDraftPageKey();
     if (restoreCheckedKey === pageKey && document.getElementById(DRAFT_BAR_ID)) return;
     const map = await readDraftMap();
-    const saved = map[pageKey];
+    const saved = map?.[pageKey];
     if (!saved?.fields || typeof saved.fields !== "object") return;
 
     const restorable = fields

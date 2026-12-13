@@ -85,16 +85,16 @@
     const card = el("div", "unipa-update-notice__card");
     const title = el("strong", "unipa-update-notice__title", `k-smappyon v${version} に更新されました`);
     const bodyText = licensingEnabled
-      ? "UI 刷新（DADS 準拠）、設定の「変更済みのみ」フィルタ、トグル視認性改善、文言整理を行いました。"
-      : "UI 刷新（DADS 準拠）、設定の「変更済みのみ」フィルタ、トグル視認性改善、授業掲示の精度改善を行いました。";
+      ? "期限の取りこぼし・タイマー停止まわりの確実性向上、カスタム背景時のメニュー視認性改善、データ保護の強化を行いました。"
+      : "期限の取りこぼし・タイマー停止まわりの確実性向上、カスタム背景時のメニュー視認性改善を行いました。";
     const body = el("span", "unipa-update-notice__text", bodyText);
     const highlights = el("ul", "unipa-update-notice__highlights");
     const highlightItems = [
-      "設定画面・機能一覧・更新履歴の配色とレイアウトを整理しました。",
-      "既定値から変えた項目だけを絞れる「変更済みのみ」フィルタを追加しました。",
+      "同名・別期限の課題が表示から消える問題を修正しました。",
+      "カスタム背景画像使用時の上部メニュー背景が透明になる問題を修正しました。",
       licensingEnabled
-        ? "トグルスイッチの視認性と BOOTH 連携・端末管理を改善しました。"
-        : "トグルスイッチの視認性と授業掲示へのコース教材混入を修正しました。"
+        ? "回答タイマー停止の確実性と BOOTH 連携の安定性を改善しました。"
+        : "回答タイマー停止の確実性と下書きデータの保護を改善しました。"
     ];
     highlightItems.forEach((text) => {
       highlights.append(el("li", "", text));

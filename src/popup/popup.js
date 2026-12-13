@@ -1030,7 +1030,7 @@
   }
 
   async function clearData() {
-    if (!confirm("収集した課題・アンケートなどのデータと履歴を削除しますか？\n（設定・非表示項目・下書き・背景画像は残ります。）")) return;
+    if (!confirm("収集した課題・アンケートなどのデータと履歴を削除しますか？\n（設定・非表示項目・背景画像は残ります。下書き・提出済み記録・科目対応表も削除されます。）")) return;
     try {
       const storage = globalThis.UnipaExt?.storage;
       const response = await storage?.sendMessage?.({ type: "UNIPA_CLEAR_LOCAL_DATA" });

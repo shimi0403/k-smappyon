@@ -6,6 +6,19 @@
   const SETTINGS_KEY = constants.storageKeys?.settings || "unipa.settings";
   const LICENSE_KEY = constants.storageKeys?.licenseState || "ksmappyon.license.state";
   const RELEASE_NOTES = Object.freeze({
+    "2.5.3": Object.freeze({
+      message: "k-smappyon 2.5.3 を公開しました。<br>期限の取りこぼし・タイマー停止まわりの確実性向上、カスタム背景時のメニュー視認性改善、データ保護の強化を行いました。",
+      features: Object.freeze([
+        "回答タイマーの停止をページ表示直後から効かせ、設定を戻したときの自動提出復活を確実にしました。"
+      ]),
+      fixes: Object.freeze([
+        "同名・別期限の課題が1つに潰れて表示されなくなる問題を修正しました。",
+        "カスタム背景画像を使うと上部メニューのドロップダウン背景が透明になる問題を修正しました。",
+        "一時的な保存読取エラーで他の下書きが消えないよう保護し、メンテナンス復旧時の確認処理が詰まらないよう修正しました。",
+        "複数タブを開いている間は自動のセッション維持通信を行わないよう改善しました。",
+        "UI細部の改善：ゴミ箱ボタン24px化、機能一覧の改行整理、案内カードの自動解除、全画面設定の表示幅拡大を行いました。"
+      ])
+    }),
     "2.5.2": Object.freeze({
       message: "k-smappyon 2.5.2 を公開しました。<br>UI 刷新（デジタル庁デザインシステム準拠）、設定の「変更済みのみ」フィルタ、トグル視認性改善、文言整理を行いました。",
       features: Object.freeze([
@@ -348,7 +361,14 @@
       || notice.previousVersion
       || (notice.version && notice.version !== current ? notice.version : "")
       || "以前のバージョン";
-    $("previousVersion").textContent = previous;
+    const previousEl = $("previousVersion");
+    if (previous === "以前のバージョン") {
+      if (previousEl) previousEl.hidden = true;
+      const arrowEl = previousEl?.nextElementSibling;
+      if (arrowEl) arrowEl.hidden = true;
+    } else if (previousEl) {
+      previousEl.textContent = previous;
+    }
     $("currentVersion").textContent = manifest.version;
 
     const licensingEnabled = Boolean(globalThis.UnipaExt?.license?.isLicensingEnabled?.());

@@ -67,8 +67,8 @@
     const keep = [];
     list.forEach((entry) => {
       const similar = keep.some((existing) => cacheMatches(
-        { title: entry.title, lessonName: entry.lessonName || "" },
-        { title: existing.title, lessonName: existing.lessonName || "" }
+        { title: entry.title, lessonName: entry.lessonName || "", date: entry.date || entry.dueAt || "" },
+        { title: existing.title, lessonName: existing.lessonName || "", date: existing.date || existing.dueAt || "" }
       ));
       if (!similar) keep.push(entry);
     });

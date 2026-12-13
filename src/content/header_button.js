@@ -191,9 +191,14 @@
       target.classList.add("unipa-install-spotlight-target");
       positionInstallSpotlight(target, ring, popover);
 
+      const spotlightStartScrollY = window.scrollY || 0;
       spotlightRepositionHandler = () => {
         if (!target.isConnected || !root.isConnected) {
           removeInstallSpotlight();
+          return;
+        }
+        if (Math.abs((window.scrollY || 0) - spotlightStartScrollY) > 60) {
+          dismissInstallSpotlight();
           return;
         }
         positionInstallSpotlight(target, ring, popover);

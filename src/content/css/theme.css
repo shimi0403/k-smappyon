@@ -1090,7 +1090,7 @@ html.unipa-ext-active[data-unipa-custom-bg="true"]:not([data-unipa-darkreader="t
   #headerForm .loginInfo,
   #headerForm nav,
   #menu,
-  #menu .ui-menu-list,
+  #menu .ui-menubar > ul.ui-menu-list,
   #menu .ui-menubar > ul > li.ui-menuitem,
   #menu .ui-menubar > ul > li.ui-menuitem > a.ui-menuitem-link:not(:hover):not(.ui-state-hover),
   #menu .ui-megamenu .ui-menu-child li.ui-menuitem,

@@ -19,6 +19,7 @@
   let inFlight = false;
   let failureHookInstalled = false;
   let renderingMaintenance = false;
+  let confirmResolver = null;
   const pendingTimers = new Set();
   const exhaustedPageKeys = new Set();
 
@@ -98,7 +99,8 @@
       const value = result[queueKey()];
       return Array.isArray(value) ? value : [];
     } catch (_error) {
-      return [];
+      // 読取失敗を空キューと区別する (呼出側が全体上書きを止めるため)
+      return null;
     }
   }
 
@@ -114,6 +116,7 @@
     const fields = collectTextFields();
     if (!fields.some((field) => String(field.value || "").trim())) return;
     const queue = await readQueue();
+    if (queue === null) return;
     const key = pageKey();
     const prev = queue.find((item) => item.pageKey === key);
     const entry = {
@@ -237,6 +240,7 @@
 
   function confirmAutoSubmit(entry) {
     return new Promise((resolve) => {
+      confirmResolver = resolve;
       if (document.getElementById("unipa-outage-confirm")) {
         resolve(false);
         return;
@@ -266,6 +270,7 @@
       cancelButton.className = "unipa-outage-button";
       cancelButton.textContent = "あとで手動提出";
       const done = (value) => {
+        if (confirmResolver === resolve) confirmResolver = null;
         overlay.remove();
         resolve(value);
       };
@@ -313,6 +318,7 @@
     // 停止中/直近提出失敗からの復旧確認が必要な場合、または対象ページに下書きキューがある場合のみ処理する。
     if (!isRestoreTargetPage()) return;
     const queue = await readQueue();
+    if (queue === null) return;
     const pendingSubmitQueue = queue.filter((item) => item && item.kind !== MAINT_KIND);
     if (!pendingSubmitQueue.length) {
       hideBanner();
@@ -341,12 +347,16 @@
         if (!started) return;
         if (!accepted) {
           entry.declined = true;
-          await writeQueue((await readQueue()).map((item) => item.pageKey === entry.pageKey ? entry : item));
+          const freshQueue = await readQueue();
+          if (freshQueue === null) return;
+          await writeQueue(freshQueue.map((item) => item.pageKey === entry.pageKey ? entry : item));
           showToast("手動で提出してください");
           return;
         }
         entry.confirmed = true;
-        await writeQueue((await readQueue()).map((item) => item.pageKey === entry.pageKey ? entry : item));
+        const freshQueue = await readQueue();
+        if (freshQueue === null) return;
+        await writeQueue(freshQueue.map((item) => item.pageKey === entry.pageKey ? entry : item));
       }
       const button = findSubmitButton();
       if (!button) return;
@@ -362,7 +372,9 @@
       }
       if (ok) {
         const doneTitle = normalizeItemTitle(entry.title);
-        await writeQueue((await readQueue()).filter((item) => item.pageKey !== entry.pageKey &&
+        const freshQueue = await readQueue();
+        if (freshQueue === null) return;
+        await writeQueue(freshQueue.filter((item) => item.pageKey !== entry.pageKey &&
           !(item?.kind === MAINT_KIND && normalizeItemTitle(item.title) === doneTitle)));
         hideBanner();
         namespace.utils.debugLog?.("outage", "自動提出しました", { title: entry.title });
@@ -514,6 +526,7 @@
 
   async function saveMaintenanceDraft(item, questionIndex, text) {
     const queue = await readQueue();
+    if (queue === null) return;
     const trimmed = String(text || "");
     const key = draftKey(item.itemId, questionIndex);
     const question = questionIndex >= 0 ? (item.questions?.[questionIndex] || null) : null;
@@ -540,6 +553,7 @@
 
   async function removeMaintenanceDrafts(predicate) {
     const queue = await readQueue();
+    if (queue === null) return;
     const drafts = readMaintenanceDrafts(queue);
     if (!drafts.length) return;
     const next = queue.filter((entry) => entry?.kind !== MAINT_KIND || !predicate(entry));
@@ -1062,6 +1076,12 @@
 
   function stop() {
     started = false;
+    // 確認ダイアログのPromiseを解決しないと flushQueue の await が永久に詰まる
+    if (confirmResolver) {
+      const settle = confirmResolver;
+      confirmResolver = null;
+      settle(false);
+    }
     clearInterval(draftTimer);
     clearInterval(pollTimer);
     draftTimer = null;
@@ -1085,7 +1105,10 @@
       isMaintenancePage,
       isDeadEndErrorPage,
       isSessionOrLogoutErrorPage,
-      clearStaleFailureFlagIfHealthy
+      clearStaleFailureFlagIfHealthy,
+      confirmAutoSubmit,
+      readQueue,
+      saveDraft
     }
   };
   globalThis.UnipaExt = namespace;

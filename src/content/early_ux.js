@@ -46,7 +46,8 @@
     "profileCountBadgeEnabled",
     "classProfileRefineEnabled",
     "classProfileAutoExpandEnabled",
-    "classProfileSidebarFontSize"
+    "classProfileSidebarFontSize",
+    "stopQuestionnaireTimer"
   ];
 
   let observer = null;
@@ -68,7 +69,7 @@
     const out = {};
     if (!raw || typeof raw !== "object") return out;
     [
-      "extensionEnabled", "allowTestCopyPasteEnabled", "monospaceFontEnabled", "customThemeEnabled", "customBgEnabled", "customBgAutoThemeEnabled",
+      "extensionEnabled", "allowTestCopyPasteEnabled", "monospaceFontEnabled", "stopQuestionnaireTimer", "customThemeEnabled", "customBgEnabled", "customBgAutoThemeEnabled",
       "showTopMenuContainer", "topMenuRefineEnabled",
       "replaceHeaderLogoEnabled", "showHeaderActionButtons", "courseColorCodingEnabled",
       "portalLessonBoxEnabled", "portalLessonButtonIconsEnabled", "profileCountBadgeEnabled",
@@ -580,6 +581,7 @@
   // 早期適用の取り下げ (拡張無効時 / 停止時)。
   function stop() {
     stopped = true;
+    stopEarlyTimerStopRetry();
     clearVisibilityRescueTimers();
     observer?.disconnect();
     observer = null;
@@ -690,6 +692,60 @@
     }
   }
 
+  // 回答タイマー停止の早期要求 (document_start)。
+  // idle側の questionnaireTimer 起動 (chrome.storage 非同期読取後) より前に
+  // MAINへ停止を伝え、ページ側タイマーが0秒へ達する前に中和を開始する。
+  const TIMER_REQUEST_EVENT = "unipa-ui-helper:timer-request";
+  const TIMER_RESPONSE_EVENT = "unipa-ui-helper:timer-response";
+  const TIMER_REQUEST_ATTRIBUTE = "data-unipa-timer-request";
+  const TIMER_RESPONSE_ATTRIBUTE = "data-unipa-timer-response";
+  let earlyTimerStopInterval = null;
+  let earlyTimerStopAttempts = 0;
+  let earlyTimerStopId = "";
+  let earlyTimerStopListener = null;
+
+  function stopEarlyTimerStopRetry() {
+    if (earlyTimerStopInterval) {
+      clearInterval(earlyTimerStopInterval);
+      earlyTimerStopInterval = null;
+    }
+    if (earlyTimerStopListener) {
+      document.removeEventListener?.(TIMER_RESPONSE_EVENT, earlyTimerStopListener);
+      earlyTimerStopListener = null;
+    }
+  }
+
+  function requestEarlyTimerStop() {
+    const root = document.documentElement;
+    if (!root) return;
+    earlyTimerStopId = `early-timer-${Date.now()}`;
+    try {
+      root.setAttribute(TIMER_REQUEST_ATTRIBUTE, JSON.stringify({ id: earlyTimerStopId, action: "stop" }));
+    } catch (_error) {}
+    document.dispatchEvent(new Event(TIMER_REQUEST_EVENT));
+  }
+
+  function startEarlyTimerStop() {
+    if (earlyTimerStopInterval) return;
+    earlyTimerStopAttempts = 0;
+    earlyTimerStopListener = () => {
+      try {
+        const response = JSON.parse(document.documentElement?.getAttribute(TIMER_RESPONSE_ATTRIBUTE) || "null");
+        if (response?.id === earlyTimerStopId) stopEarlyTimerStopRetry();
+      } catch (_error) {}
+    };
+    document.addEventListener(TIMER_RESPONSE_EVENT, earlyTimerStopListener);
+    requestEarlyTimerStop();
+    earlyTimerStopInterval = setInterval(() => {
+      earlyTimerStopAttempts += 1;
+      if (earlyTimerStopAttempts > 50) {
+        stopEarlyTimerStopRetry();
+        return;
+      }
+      requestEarlyTimerStop();
+    }, 200);
+  }
+
   function start() {
     if (started) return;
     currentSettings = readSnapshot();
@@ -699,6 +755,7 @@
     }
     stopped = false;
     started = true;
+    if (currentSettings.stopQuestionnaireTimer === true) startEarlyTimerStop();
     applyThemeEarly(currentSettings);
     injectHideStyle();
     // 差し替えが有効なら、描画前から公式ロゴを隠す (差し替え完了|data属性| で解除される)

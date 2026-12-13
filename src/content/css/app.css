@@ -1651,10 +1651,10 @@ html.unipa-ext-active .unipa-trash-btn {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
-  min-width: 22px;
-  min-height: 22px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   margin: 0 5px 0 0;
   border: 1px solid transparent;
@@ -1836,10 +1836,10 @@ html.unipa-ext-active .unipa-hidden-official-row .unipa-ext-official-status {
 
 html.unipa-ext-active .unipa-hidden-official-row .unipa-trash-btn {
   margin: 0 !important;
-  width: 20px;
-  height: 20px;
-  min-width: 20px;
-  min-height: 20px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
 }
 
 html.unipa-ext-active .unipa-hidden-official-row .signPortal {
