@@ -1815,6 +1815,10 @@ html.unipa-ext-active .unipa-hidden-official-row.is-lesson-bulletin-entry {
   border-top: 3px solid var(--unipa-lesson-accent, var(--unipa-primary)) !important;
 }
 
+html.unipa-ext-active .unipa-hidden-official-row.is-lesson-bulletin-entry .unipa-hidden-title {
+  flex: 0 1 auto;
+}
+
 html.unipa-ext-active .unipa-lesson-bulletin-new {
   display: inline-flex;
   align-items: center;

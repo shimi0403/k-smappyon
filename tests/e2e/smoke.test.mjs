@@ -7041,6 +7041,28 @@ test("履修授業の掲示 E2E: 【第n回】複数件・空textTitle+a・パ�
   assert.equal(initial.titles.includes("緊急連絡"), true, "2文字教員名の一致も表示されること");
   assert.equal(initial.searchCount, 0);
 
+  // 講義名は掲示名のすぐ右側 (同一行・近接) に表示されること
+  const lessonGeo = await page.evaluate(() => {
+    const rows = Array.from(document.querySelectorAll("#unipa-ext-tab-lesson-bulletins .unipa-ext-official-row"));
+    const row = rows.find((r) => (r.textContent || "").includes("【第1回】講義資料"));
+    const title = row?.querySelector(".unipa-hidden-title");
+    const from = row?.querySelector(".unipa-hidden-from");
+    if (!title || !from) return null;
+    const t = title.getBoundingClientRect();
+    const f = from.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const textRect = range.getBoundingClientRect();
+    return {
+      fromText: from.textContent.trim(),
+      gap: Math.round(f.left - textRect.right),
+      sameLine: Math.abs(f.top - t.top) < 4
+    };
+  });
+  assert.equal(lessonGeo?.fromText, "[統計学基礎]", "履修掲示行に取得した講義名が表示されること");
+  assert.equal(lessonGeo?.sameLine, true, "講義名が掲示名と同一行にあること");
+  assert.ok(lessonGeo && lessonGeo.gap <= 12, `講義名が掲示名のすぐ右側にあること (gap=${lessonGeo?.gap}px)`);
+
   // 外部要因でパネル中身が空になってもシグネチャ一致で空固定せず再描画で復旧すること
   await page.evaluate(() => {
     const panel = document.getElementById("unipa-ext-tab-lesson-bulletins");

@@ -450,6 +450,12 @@ test("シラバスcache: storage読取失敗時は空mapでなく null を返す
   assert.equal(await helpers.readCache(), null, "読取失敗時は {} でなく null (呼出側が書込みを止められること)");
 });
 
+test("popup: サブポータル説明は左側のインフォメーション・リンク欄と表記する", () => {
+  const html = readSrc("src/popup/popup.html");
+  assert.equal(html.includes("左側のインフォメーション・リンク欄を表示します"), true, "左側表記であること");
+  assert.equal(html.includes("右側のインフォメーション・リンク欄"), false, "右側表記が残っていないこと");
+});
+
 test("データ消去の確認文言は下書き等も削除されることを明示する", () => {
   const popup = readSrc("src/popup/popup.js");
   assert.equal(popup.includes("下書き・背景画像は残ります"), false, "「下書きは残る」旨の誤文言が無いこと");
