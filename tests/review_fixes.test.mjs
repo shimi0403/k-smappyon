@@ -456,6 +456,79 @@ test("popup: サブポータル説明は左側のインフォメーション・�
   assert.equal(html.includes("右側のインフォメーション・リンク欄"), false, "右側表記が残っていないこと");
 });
 
+test("Proプレビュー: 再トリガーしても残り時間が延長されない (30秒上限の固定)", () => {
+  let fakeNow = 1_000_000;
+  class FakeDate extends Date {
+    static now() { return fakeNow; }
+  }
+  const timeouts = [];
+  const sandbox = {
+    Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Math, URL, URLSearchParams,
+    Date: FakeDate,
+    Event,
+    setTimeout: (fn, ms) => { timeouts.push({ fn, ms }); return timeouts.length; },
+    clearTimeout: () => {},
+    setInterval: () => 99,
+    clearInterval: () => {},
+    chrome: {
+      runtime: { onMessage: { addListener: () => {} }, sendMessage: async () => null },
+      storage: { onChanged: { addListener: () => {} }, local: { get: async () => ({}) } }
+    },
+    document: {
+      readyState: "loading",
+      documentElement: { dataset: {}, classList: { toggle() {}, add() {}, remove() {} }, style: { setProperty() {}, removeProperty() {} } },
+      body: { appendChild() {}, append() {} },
+      getElementById: () => null,
+      createElement: () => ({
+        dataset: {}, className: "", textContent: "",
+        setAttribute() {}, addEventListener() {}, append() {},
+        querySelector: () => ({ textContent: "" }),
+        remove() {}
+      }),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    },
+    location: { pathname: "/uprx/", search: "", href: "https://ksmapy.kokugakuin.ac.jp/uprx/" },
+    UnipaExt: {
+      constants: {
+        messages: { proPreview: "UNIPA_PRO_PREVIEW", proPreviewStopped: "UNIPA_PRO_PREVIEW_STOPPED" },
+        storageKeys: { licenseState: "ksmappyon.license.state", settings: "unipa.settings", customBgImage: "unipa.custom.bg-image", updateNotice: "ksmappyon.update.notice" }
+      },
+      storage: { getSettings: async () => ({}), sendMessage: async () => null },
+      selectors: { isLikelyUnipaPage: () => true }
+    }
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.top = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(readSrc("src/shared/license.js"), sandbox, { filename: "license.js" });
+  // Proビルド相当のconfigを注入する (getFeatureAccessのconfig引数経由)
+  const license = sandbox.UnipaExt.license;
+  const proConfig = {
+    provider: "booth_worker",
+    proFeatures: [license.PRO_FEATURE_IDS.customTheme, license.PRO_FEATURE_IDS.customBg, license.PRO_FEATURE_IDS.dashboard],
+    cacheGraceMs: 7 * 24 * 60 * 60 * 1000
+  };
+  const origAccess = license.getFeatureAccess;
+  license.getFeatureAccess = (record, now) => origAccess(record, now, proConfig);
+  vm.runInContext(readSrc("src/content/main.js"), sandbox, { filename: "main.js" });
+
+  const preview = sandbox.UnipaExt.proPreview;
+  preview.start(["customTheme"], { durationMs: 30000 });
+  const first = preview.getState();
+  assert.equal(first.active, true);
+  assert.equal(first.expiresAt, fakeNow + 30000, "初回開始で30秒に設定されること");
+
+  fakeNow += 20000;
+  preview.start(["customTheme"], { durationMs: 30000 });
+  const second = preview.getState();
+  assert.equal(second.expiresAt, first.expiresAt, "再トリガーで期限が延長されないこと");
+  assert.equal(second.remainingSec, 10, "残り時間が減少したままであること");
+});
+
 test("データ消去の確認文言は下書き等も削除されることを明示する", () => {
   const popup = readSrc("src/popup/popup.js");
   assert.equal(popup.includes("下書き・背景画像は残ります"), false, "「下書きは残る」旨の誤文言が無いこと");

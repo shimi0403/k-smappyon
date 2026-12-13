@@ -262,11 +262,14 @@
       popupPreview.active = true;
     }
     const ms = Math.min(120000, Math.max(200, Number(durationMs) || (globalThis.UnipaExt?.license?.PRO_PREVIEW_DURATION_MS || 30000)));
-    popupPreview.expiresAt = Date.now() + ms;
-    clearTimeout(popupPreview.timer);
-    popupPreview.timer = setTimeout(() => {
-      stopPopupThemePreview({ syncPage: true });
-    }, ms);
+    const wasActive = popupPreview.active && popupPreview.expiresAt > Date.now();
+    if (!wasActive) {
+      popupPreview.expiresAt = Date.now() + ms;
+      clearTimeout(popupPreview.timer);
+      popupPreview.timer = setTimeout(() => {
+        stopPopupThemePreview({ syncPage: true });
+      }, ms);
+    }
     applyPopupTheme(latestSettings);
     syncProFeatureUi();
   }

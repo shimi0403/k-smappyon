@@ -146,10 +146,15 @@
     }
     const defaultDuration = namespace.license?.PRO_PREVIEW_DURATION_MS || 30000;
     const clampedMs = Math.min(120000, Math.max(1000, Number(durationMs) || defaultDuration));
+    const wasActive = isProPreviewActive();
     targets.forEach((name) => {
       proPreviewState[name] = true;
     });
-    proPreviewState.expiresAt = Date.now() + clampedMs;
+    // プレビュー中の再トリガーで期限を延長しない (操作を続ければ無限に使えるのを防ぐ)
+    if (!wasActive) {
+      proPreviewState.expiresAt = Date.now() + clampedMs;
+    }
+    const remainingMs = Math.max(1, proPreviewState.expiresAt - Date.now());
     clearProPreviewTimers();
     renderProPreviewBar();
     proPreviewState.tickTimer = setInterval(() => {
@@ -161,7 +166,7 @@
     }, 1000);
     proPreviewState.timer = setTimeout(() => {
       stopProPreview();
-    }, clampedMs);
+    }, remainingMs);
     if (currentSettings && currentSettings.extensionEnabled !== false) {
       const effective = resolveEffective(currentSettings, { includePreview: true }).settings;
       applyTheme(effective);
