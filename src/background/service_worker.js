@@ -1,4 +1,4 @@
-importScripts("../shared/constants.js", "../shared/storage.js", "../shared/utils.js", "../shared/license.js");
+importScripts("../shared/constants.js", "../shared/storage.js", "../shared/utils.js", "../shared/license_gate.js", "../shared/license.js");
 
 const namespace = self.UnipaExt;
 const { storageKeys, defaults, messages, unipaHostnames } = namespace.constants;
@@ -49,6 +49,9 @@ chrome.runtime.onInstalled.addListener((details) => {
           installedAt: new Date().toISOString()
         }
       });
+      await chrome.tabs?.create?.({
+        url: chrome.runtime.getURL("src/welcome/welcome.html?mode=install")
+      }).catch?.(() => null);
     } else if (details?.reason === "update") {
       if (details.previousVersion !== currentVersion) {
         await remove(UPDATE_CACHE_KEYS).catch(() => null);

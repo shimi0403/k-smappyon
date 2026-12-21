@@ -11,6 +11,7 @@
   });
   let running = false;
   let escHandler = null;
+  let previouslyFocused = null;
 
   function currentVersion() {
     return namespace.utils?.getManifestVersion?.() || "";
@@ -47,11 +48,16 @@
     });
   }
 
-  function removeNotice() {
+  function removeNotice({ restoreFocus = true } = {}) {
     document.getElementById(NOTICE_ID)?.remove();
     if (escHandler) {
       document.removeEventListener("keydown", escHandler, true);
       escHandler = null;
+    }
+    const target = previouslyFocused;
+    previouslyFocused = null;
+    if (restoreFocus && target?.isConnected) {
+      target.focus?.();
     }
   }
 
@@ -73,7 +79,9 @@
   }
 
   function renderNotice(version) {
-    removeNotice();
+    const prev = document.activeElement;
+    removeNotice({ restoreFocus: false });
+    previouslyFocused = prev;
     const licensingEnabled = Boolean(namespace.license?.isLicensingEnabled?.());
     const rootElement = el("div", "unipa-update-notice");
     rootElement.id = NOTICE_ID;
@@ -84,17 +92,15 @@
 
     const card = el("div", "unipa-update-notice__card");
     const title = el("strong", "unipa-update-notice__title", `k-smappyon v${version} に更新されました`);
-    const bodyText = licensingEnabled
-      ? "期限の取りこぼし・タイマー停止まわりの確実性向上、カスタム背景時のメニュー視認性改善、データ保護の強化を行いました。"
-      : "期限の取りこぼし・タイマー停止まわりの確実性向上、カスタム背景時のメニュー視認性改善を行いました。";
+    const bodyText = "設定画面の整理と使いやすさの改善を行いました。";
     const body = el("span", "unipa-update-notice__text", bodyText);
     const highlights = el("ul", "unipa-update-notice__highlights");
     const highlightItems = [
-      "同名・別期限の課題が表示から消える問題を修正しました。",
-      "カスタム背景画像使用時の上部メニュー背景が透明になる問題を修正しました。",
+      "外観・配色と背景画像の設定を分けて見やすく整理",
+      "公式要素の表示トグルを「ONで非表示」に統一",
       licensingEnabled
-        ? "回答タイマー停止の確実性と BOOTH 連携の安定性を改善しました。"
-        : "回答タイマー停止の確実性と下書きデータの保護を改善しました。"
+        ? "UI細部・課題収集・BOOTH 連携の安定性を改善"
+        : "UI細部・課題収集・下書き保護の安定性を改善"
     ];
     highlightItems.forEach((text) => {
       highlights.append(el("li", "", text));
@@ -117,7 +123,7 @@
           variant: "center"
         });
         // オーバーレイを開いたらトーストは隠す (更新履歴側で既読化される)
-        removeNotice();
+        removeNotice({ restoreFocus: false });
       } catch (_error) {}
     });
 

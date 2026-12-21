@@ -71,8 +71,6 @@ try {
   }
   fs.writeFileSync(stagedManifestPath, `${JSON.stringify(stagedManifest, null, 2)}\n`, "utf8");
 
-  const stagedLicensePath = path.join(stageDir, "src", "shared", "license.js");
-  const licenseSrc = fs.readFileSync(stagedLicensePath, "utf8");
   const legacyCutoffLiteral = effectiveConfig.legacyCutoffAt
     ? JSON.stringify(String(effectiveConfig.legacyCutoffAt))
     : "DEFAULT_LEGACY_CUTOFF_AT";
@@ -90,10 +88,15 @@ try {
     legacyCutoffAt: ${legacyCutoffLiteral}
   });`;
   const configPattern = /  const DEFAULT_CONFIG = Object\.freeze\(\{[\s\S]*?\n  \}\);/;
-  if (!configPattern.test(licenseSrc)) {
-    throw new Error("src/shared/license.js の DEFAULT_CONFIG ブロックが見つかりません");
+  for (const rel of [["src", "shared", "license_gate.js"]]) {
+    const targetPath = path.join(stageDir, ...rel);
+    if (!fs.existsSync(targetPath)) continue;
+    const src = fs.readFileSync(targetPath, "utf8");
+    if (!configPattern.test(src)) {
+      throw new Error(`${rel.join("/")} の DEFAULT_CONFIG ブロックが見つかりません`);
+    }
+    fs.writeFileSync(targetPath, src.replace(configPattern, replacementConfig), "utf8");
   }
-  fs.writeFileSync(stagedLicensePath, licenseSrc.replace(configPattern, replacementConfig), "utf8");
 
   createZip(stageDir, dest);
   console.log(`packed: dist/${path.basename(dest)}`);

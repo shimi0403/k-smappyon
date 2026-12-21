@@ -70,8 +70,8 @@ html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-them
 html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-datatable-tbody {
   background-color: var(--unipa-surface) !important; color: var(--unipa-text) !important;
 }
-html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) table td,
-html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-datatable-tbody > tr > td {
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) table td:not(.unipa-course-colored--cell),
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-datatable-tbody > tr > td:not(.unipa-course-colored--cell) {
   background-color: transparent !important; border-color: var(--unipa-line) !important; color: var(--unipa-text) !important;
 }
 html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) table th,
@@ -1216,4 +1216,77 @@ html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-them
 html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-autocomplete-item.ui-state-highlight {
   background-color: var(--unipa-primary) !important;
   color: var(--unipa-on-primary) !important;
+}
+
+/* ---- 36. 実機監査修正 (公式テーマ選択ボタン・時間割色分け・トースト・コントラスト・進捗バー) ---- */
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #unipa-official-theme-settings :is(.unipa-official-seg .ui-button, .unipa-official-preset).ui-state-active {
+  background-color: var(--unipa-primary) !important;
+  border-color: var(--unipa-primary) !important;
+  color: var(--unipa-on-primary) !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #unipa-official-theme-settings :is(.unipa-official-seg .ui-button, .unipa-official-preset).ui-state-active .ui-button-text {
+  color: var(--unipa-on-primary) !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) td.unipa-course-colored--cell {
+  background-color: color-mix(in srgb, var(--unipa-course-border) 22%, var(--unipa-surface-raised)) !important;
+  border-color: var(--unipa-line) !important;
+  border-top: 3px solid var(--unipa-course-border) !important;
+  color: var(--unipa-text) !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) td.unipa-course-colored--cell > :is(.jugyo-info, .colHyoka) {
+  background-color: transparent !important;
+  color: var(--unipa-text) !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) :is(#unipa-cleanup-toast, #unipa-outage-draft-toast) {
+  background-color: var(--unipa-surface-high) !important;
+  color: var(--unipa-text) !important;
+  border: 1px solid var(--unipa-line-strong) !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) p.staBlue {
+  background-color: #1e5f99 !important;
+  color: #ffffff !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) #funcContent span.label {
+  color: var(--unipa-link, #7cc0ff) !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) span.sign.signAccepting {
+  background-color: #1b6e35 !important;
+  color: #ffffff !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) :is([id$=':themeTab'] p[style*='color'], .errText, .attentionText) {
+  color: var(--unipa-danger, #ffb4ab) !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-progressbar {
+  background-color: #1b2029 !important;
+  border-color: var(--unipa-line-strong) !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-progressbar .ui-progressbar-value {
+  background-color: #1d5ea8 !important;
+  background-image: none !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .ui-progressbar .ui-progressbar-label {
+  color: #ffffff !important;
+  text-shadow: none !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .unipa-material-group-dialog__actions .unipa-material-bulk-start {
+  background-color: var(--unipa-primary) !important;
+  border-color: var(--unipa-primary) !important;
+  color: var(--unipa-on-primary) !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .unipa-material-group-dialog__actions .unipa-material-bulk-start .ui-button-text {
+  color: var(--unipa-on-primary) !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) .unipa-portal-date-badges > .unipa-portal-date-badge.is-zero {
+  background-color: var(--unipa-surface-soft) !important;
+  border-color: var(--unipa-line) !important;
+  color: var(--unipa-text-muted) !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) button.unipa-material-bulk-btn {
+  background-color: var(--unipa-surface-raised) !important;
+  border-color: var(--unipa-primary) !important;
+  color: var(--unipa-primary) !important;
+}
+html.unipa-ext-active:is([data-unipa-theme-mode="dark"], [data-unipa-custom-theme="true"]):not([data-unipa-darkreader="true"]):not(#unipa-dark-force) button.unipa-material-bulk-btn:hover {
+  background-color: var(--unipa-primary-soft) !important;
+  color: var(--unipa-on-primary-soft) !important;
 }

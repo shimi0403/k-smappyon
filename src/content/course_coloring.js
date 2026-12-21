@@ -18,19 +18,21 @@
 
   function extractTimetableCourseName(cell) {
     if (!cell || cell.closest?.("[data-unipa-extension]")) return "";
-    const preferred = cell.querySelector?.(".lessonTitle, .jugyoName, .kamokuName, a:not([data-unipa-extension]), strong");
-    if (preferred) {
+    // 本番 K-SMAPYⅡ 時間割セルは .colHyoka (期間内試験/リポート/平常点) + .jugyo-info (科目名・教員・教室) の構造
+    const infoRoot = cell.querySelector?.(".jugyo-info") || cell;
+    const preferred = infoRoot.querySelector?.(".lessonTitle, .jugyoName, .kamokuName, a:not([data-unipa-extension]), strong");
+    if (preferred && !preferred.closest?.(".colHyoka")) {
       const candidate = normalize(preferred.textContent);
-      if (candidate && candidate.length >= 2 && !/^(?:\d{1,5}|[月火水木金土日]曜?|\d+限|オンデマンド|[\-ー―－]+)$/.test(candidate)) {
+      if (candidate && candidate.length >= 2 && !/^(?:\d{1,5}|[月火水木金土日]曜?|\d+限|オンデマンド|期間内試験|リポート|レポート|平常点|筆記試験|小テスト|実技|口頭試問|その他|[\-ー―－]+)$/.test(candidate)) {
         return candidate;
       }
     }
-    const rawLines = String(cell.innerText || cell.textContent || "")
+    const rawLines = String(infoRoot.innerText || infoRoot.textContent || "")
       .split(/\r?\n/)
       .map((line) => normalize(line))
       .filter(Boolean);
     for (const line of rawLines) {
-      if (/^(?:\d{1,5}|[月火水木金土日]曜?|\d+限|オンデマンド|前期|後期|通年|\d+単位|渋谷|たまプラーザ|遠隔|[\-ー―－]+)$/.test(line)) continue;
+      if (/^(?:\d{1,5}|[月火水木金土日]曜?|\d+限|オンデマンド|前期|後期|通年|\d+単位|渋谷|たまプラーザ|遠隔|期間内試験|リポート|レポート|平常点|筆記試験|小テスト|実技|口頭試問|その他|[\-ー―－]+)$/.test(line)) continue;
       if (line.length >= 2) return line;
     }
     return "";
@@ -47,22 +49,26 @@
         if (/^[月火水木金土日](?:曜(?:日)?)?$/.test(text)) weekdayColIndexes.add(index);
       });
       const isWeeklyGrid = weekdayColIndexes.size >= 4;
-      const isOndemandList = !isWeeklyGrid && headers.some((text) => /科目|授業名|時間割/.test(text));
+      const isCreditSummaryTable = headers.some((text) => /科目分類|卒業要件|修得済|履修中単位|合計単位/.test(text));
+      const isOndemandList = !isWeeklyGrid && !isCreditSummaryTable && headers.some((text) => /授業科目|授業名|時間割/.test(text));
       if (!isWeeklyGrid && !isOndemandList) return;
 
       const bodyRows = Array.from(table.querySelectorAll("tbody tr, tr")).filter((tr) => tr.querySelector("td"));
+      const hasColYobi = isWeeklyGrid && Boolean(table.querySelector("td.colYobi"));
       bodyRows.forEach((row) => {
         const cells = Array.from(row.children).filter((c) => c.tagName === "TD" || c.tagName === "TH");
         if (isWeeklyGrid) {
           cells.forEach((cell, idx) => {
-            if (cell.tagName !== "TD" || !weekdayColIndexes.has(idx)) return;
+            if (cell.tagName !== "TD") return;
+            // rowspan がある本番時間割表では列インデックスがずれるため .colYobi で判定する
+            if (hasColYobi ? !cell.classList.contains("colYobi") : !weekdayColIndexes.has(idx)) return;
             const courseName = extractTimetableCourseName(cell);
             if (!courseName) return;
             namespace.courseColors.applyCourseColor(cell, courseName, { variant: "cell" });
             cell.dataset.unipaTimetableCourse = courseName;
           });
         } else {
-          const subjectIdx = headers.findIndex((text) => /科目|授業名/.test(text));
+          const subjectIdx = headers.findIndex((text) => /授業科目|授業名/.test(text));
           const targetCell = cells[subjectIdx >= 0 ? subjectIdx : 1] || cells[0];
           const courseName = extractTimetableCourseName(targetCell);
           if (!courseName) return;

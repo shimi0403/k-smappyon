@@ -21,6 +21,7 @@ k-smappyon.zip
 # local AI agent settings & third-party skills
 .claude/
 .opencode/
+.agents/
 
 # OS / editor
 Thumbs.db

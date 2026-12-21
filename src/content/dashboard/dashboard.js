@@ -439,6 +439,8 @@
   }
 
   async function processAssignment() {
+    // ストレージI/Oの遅延や失敗に引きずられずコピーボタンを即座に表示する
+    namespace.submissionHandler?.injectAssignmentCopyButton?.();
     const keys = namespace.constants.storageKeys;
     const detail = namespace.scanner.scanAssignmentDetailPage();
     namespace.utils.debugLog?.("dashboard", `課題詳細走査 ${detail ? "取得" : "未検出"}`);
@@ -1126,7 +1128,8 @@
       portalMutationSel,
       dom.bulletinTabArea || "[id*='tabArea']",
       dom.bulletinLessonToggle || ".rishuJugyoButton",
-      dom.bulletinKeijiItem || "dl.keiji, dl#keiji"
+      dom.bulletinKeijiItem || "dl.keiji, dl#keiji",
+      dom.assignmentAccordion || "[id*='kdiTstAccordion']"
     ].join(", ");
     observer = new MutationObserver((mutations) => {
       if (mutationIsOnlyExtension(mutations) || wizardActive()) return;
@@ -1138,13 +1141,17 @@
         const target = mutation.target?.nodeType === Node.ELEMENT_NODE ? mutation.target : mutation.target?.parentElement;
         return Boolean(target?.closest?.(fastRescanSel));
       });
+      const assignmentAppeared = !portalListChanged && !bulletinListChanged && Boolean(
+        document.querySelector(dom.assignmentAccordion || "[id*='kdiTstAccordion']") &&
+        !document.getElementById("unipa-copy-assignment-btn")
+      );
       if (portalListChanged) {
         const cachedState = namespace.uiRenderer?.getLastState?.();
         if (cachedState && !processing) {
           withPausedObserver(() => namespace.uiRenderer?.syncPortalVisuals?.(cachedState, { skipDashboard: true }));
         }
       }
-      scheduleRescan((portalListChanged || bulletinListChanged) ? PORTAL_RESCAN_DELAY : RESCAN_DELAY);
+      scheduleRescan((portalListChanged || bulletinListChanged || assignmentAppeared) ? PORTAL_RESCAN_DELAY : RESCAN_DELAY);
     });
     observeDocument();
   }

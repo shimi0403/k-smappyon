@@ -39,6 +39,7 @@ body {
   min-width: 0;
   min-height: 580px;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   background: var(--bg);
   color: var(--text);
   font-family: "BIZ UDPGothic", "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, "unipa_pc", system-ui, sans-serif;
@@ -145,6 +146,7 @@ body.is-extension-disabled .brand--simple > small { color: var(--danger); }
 }
 
 .view-switcher { display: flex; gap: 4px; flex-shrink: 0; }
+html[data-embedded="true"] .view-switcher { padding-right: 34px; }
 .view-switcher__button {
   min-height: 28px;
   padding: 2px 9px;
@@ -272,6 +274,7 @@ h2 { font-size: 13px; }
   color: var(--muted);
   font-size: 11px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .filter-toggle-button {
@@ -514,6 +517,16 @@ body.is-extension-disabled main { opacity: .55; transition: opacity 120ms ease; 
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface-high) 70%, transparent);
 }
+.group-info {
+  margin: 0;
+  padding: 6px 11px;
+  border-bottom: 1px solid var(--line);
+  background: var(--primary-soft);
+  color: var(--on-primary-soft);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
 
 input[type="range"] {
   width: 108px;
@@ -542,6 +555,9 @@ select { min-width: 136px; max-width: 168px; padding: 3px 8px; cursor: pointer; 
   border-radius: var(--radius-md);
   background: var(--surface-head);
 }
+.nested-settings.is-collapsed:not(.is-filter-visible) {
+  display: none;
+}
 .nested-settings__title {
   margin: 0;
   padding: 6px 11px;
@@ -549,6 +565,9 @@ select { min-width: 136px; max-width: 168px; padding: 3px 8px; cursor: pointer; 
   color: var(--muted);
   font-size: 11px;
   font-weight: 700;
+}
+.nested-settings .nested-settings__title:not(:first-child) {
+  border-top: 1px solid var(--line);
 }
 .nested-settings .toggle-row { min-height: 36px; padding: 6px 11px; }
 .nested-settings .toggle-row strong { font-size: 12.5px; }
@@ -656,19 +675,19 @@ select { min-width: 136px; max-width: 168px; padding: 3px 8px; cursor: pointer; 
   text-transform: uppercase;
 }
 
-/* ---- 背景画像ピッカー ---- */
+/* ---- 背景画像ピッカー（マウス直接調整ステージ） ---- */
 .bg-image-picker {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
   padding: 9px 11px;
   border-bottom: 1px solid var(--line);
 }
 .bg-image-preview {
   position: relative;
-  flex: 0 0 84px;
-  width: 84px;
-  height: 54px;
+  width: 100%;
+  height: 126px;
   overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
@@ -676,12 +695,66 @@ select { min-width: 136px; max-width: 168px; padding: 3px 8px; cursor: pointer; 
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.bg-image-preview.is-dragging {
+  cursor: grabbing;
+}
+.bg-image-preview.is-empty {
+  height: 64px;
+  cursor: default;
+}
+.bg-image-preview__fill {
+  display: none;
+  position: absolute;
+  inset: -18px;
+  background-size: cover;
+  background-position: 50% 50%;
+  background-repeat: no-repeat;
+  filter: blur(18px) saturate(1.15);
+  transform: scale(1.08);
+}
+.bg-image-preview[data-needs-fill="true"] .bg-image-preview__fill {
+  display: block;
 }
 .bg-image-preview img {
+  position: relative;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+  transform-origin: center center;
+  pointer-events: none;
+}
+.bg-image-preview[data-needs-fill="true"] img {
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, #000 18px, #000 calc(100% - 18px), transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent 0%, #000 18px, #000 calc(100% - 18px), transparent 100%),
+    linear-gradient(to bottom, transparent 0%, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  mask-composite: intersect;
+}
+.bg-image-preview__overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgba(0, 0, 0, 0.35);
+}
+.bg-image-preview__hint {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(18, 20, 26, 0.72);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  pointer-events: none;
 }
 .bg-image-preview__placeholder {
   color: var(--muted);
@@ -708,11 +781,18 @@ select { min-width: 136px; max-width: 168px; padding: 3px 8px; cursor: pointer; 
 .bg-image-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+}
+.bg-image-quick-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
 }
 .bg-image-actions .neutral-action {
   min-height: 28px;
-  padding: 3px 10px;
+  padding: 3px 9px;
   font-size: 11.5px;
 }
 .bg-image-actions .neutral-action.is-danger-ghost:not(:disabled) {
@@ -858,6 +938,11 @@ body[data-unipa-custom-theme="true"] .storage-usage-note,
 body[data-unipa-custom-theme="true"] .nested-settings__title,
 body[data-unipa-custom-theme="true"] .bg-image-meta,
 body[data-unipa-custom-theme="true"] .color-input-wrap code { color: var(--muted); }
+body[data-unipa-theme-mode="dark"] select option,
+body[data-unipa-custom-theme="true"] select option {
+  background-color: var(--surface);
+  color: var(--text);
+}
 
 /* ---- 全画面設定モード ---- */
 body.is-full-page {

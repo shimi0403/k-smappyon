@@ -3,21 +3,14 @@
 
   const namespace = globalThis.UnipaExt || {};
 
-  // BOOTH + Cloudflare Workers で本番課金を有効化するときの切替例:
-  //   provider: "booth_worker",
-  //   boothVerifyEndpoint: "https://<your-worker>.workers.dev/verify",
-  //   purchaseUrl: "https://<your-shop>.booth.pm/items/<id>",
-  // manifest.json の host_permissions にも検証先ドメインを追記してください。
-  // proFeatures に列挙された機能は未認証時はプレビューのみ利用可能（認証で常時適用・全操作を解放）。
-  const PRO_FEATURE_IDS = Object.freeze({
-    customTheme: "custom_theme",
-    customBg: "custom_bg",
-    dashboard: "dashboard"
-  });
+  const gate = namespace.license;
+  if (!gate || !gate.DEFAULT_CONFIG) {
+    throw new Error("license_gate.js must be loaded before license.js");
+  }
 
-  const PRO_PREVIEW_DURATION_MS = 30 * 1000;
-  const LEGACY_AUTO_PROVIDER = "legacy_auto";
-  const DEFAULT_LEGACY_CUTOFF_AT = "2026-12-08T01:30:00+09:00";
+  // BOOTH + Cloudflare Workers で本番課金を有効化するときの切替設定は
+  // src/shared/license_gate.js の DEFAULT_CONFIG が単一の真実ソース。
+  const { LEGACY_AUTO_PROVIDER, DEFAULT_LEGACY_CUTOFF_AT } = gate;
   const LEGACY_MIN_VALID_EPOCH_MS = Date.parse("2020-01-01T00:00:00Z");
   const LEGACY_STORAGE_KEYS = Object.freeze([
     "ksmappyon.install.meta",
@@ -36,22 +29,6 @@
     "unipa.lesson.bulletins",
     "unipa.custom.bg-image"
   ]);
-
-  const DEFAULT_CONFIG = Object.freeze({
-    provider: "none", // "none" | "unconfigured" | "lemonsqueezy" | "booth_worker"
-    lemonSqueezyStoreId: "",
-    boothVerifyEndpoint: "",
-    purchaseUrl: "",
-    proFeatures: Object.freeze([]),
-    cacheGraceMs: 7 * 24 * 60 * 60 * 1000,
-    legacyCutoffAt: DEFAULT_LEGACY_CUTOFF_AT
-  });
-
-  function isLicensingEnabled(config = DEFAULT_CONFIG) {
-    const provider = String(config?.provider || "none");
-    const gated = Array.isArray(config?.proFeatures) ? config.proFeatures : DEFAULT_CONFIG.proFeatures;
-    return provider !== "none" && gated.length > 0;
-  }
 
   const LEMONSQUEEZY_ACTIVATE_URL = "https://api.lemonsqueezy.com/v1/licenses/activate";
   const LEMONSQUEEZY_VALIDATE_URL = "https://api.lemonsqueezy.com/v1/licenses/validate";
@@ -77,94 +54,6 @@
     if (!key) return "";
     if (key.length <= 4) return "****";
     return `${"*".repeat(Math.min(12, key.length - 4))}-${key.slice(-4)}`;
-  }
-
-  function isLegacyAutoRecord(record) {
-    return Boolean(
-      record
-      && typeof record === "object"
-      && record.status === "active"
-      && record.provider === LEGACY_AUTO_PROVIDER
-      && record.autoGranted === true
-    );
-  }
-
-  function isProActive(record, now = Date.now(), config = DEFAULT_CONFIG) {
-    if (!isLicensingEnabled(config)) return true;
-    if (!record || record.status !== "active") return false;
-    if (record.expiresAt) {
-      const exp = Date.parse(record.expiresAt);
-      if (Number.isFinite(exp) && now > exp) return false;
-    }
-    if (isLegacyAutoRecord(record)) return true;
-    const verifiedAt = Date.parse(record.verifiedAt || "");
-    if (!Number.isFinite(verifiedAt)) return false;
-    const grace = Number(config?.cacheGraceMs) || DEFAULT_CONFIG.cacheGraceMs;
-    return now - verifiedAt <= grace;
-  }
-
-  function isFeatureUnlocked(featureId, record, now = Date.now(), config = DEFAULT_CONFIG) {
-    if (!isLicensingEnabled(config)) return true;
-    const gated = Array.isArray(config?.proFeatures) ? config.proFeatures : DEFAULT_CONFIG.proFeatures;
-    if (!gated.includes(featureId)) return true;
-    return isProActive(record, now, config);
-  }
-
-  function getFeatureAccess(record, now = Date.now(), config = DEFAULT_CONFIG) {
-    return {
-      licensingEnabled: isLicensingEnabled(config),
-      proActive: isProActive(record, now, config),
-      customTheme: isFeatureUnlocked(PRO_FEATURE_IDS.customTheme, record, now, config),
-      customBg: isFeatureUnlocked(PRO_FEATURE_IDS.customBg, record, now, config),
-      dashboard: isFeatureUnlocked(PRO_FEATURE_IDS.dashboard, record, now, config)
-    };
-  }
-
-  // 未認証時は Pro 機能（カスタムカラー・背景画像・学習ダッシュボード）の常時適用を抑止する。
-  // プレビュー中フラグが立っている機能だけは一時的に描画を許可する。
-  function applyFeatureGate(settings, record, preview = {}, now = Date.now(), config = DEFAULT_CONFIG) {
-    const base = { ...(settings || {}) };
-    const access = getFeatureAccess(record, now, config);
-    if (!access.licensingEnabled) {
-      return {
-        settings: base,
-        access,
-        previewing: {
-          customTheme: false,
-          customBg: false,
-          dashboard: false
-        }
-      };
-    }
-    const previewTheme = !access.customTheme && Boolean(preview?.customTheme);
-    const previewBg = !access.customBg && Boolean(preview?.customBg);
-    const previewDashboard = !access.dashboard && Boolean(preview?.dashboard);
-    if (!access.customTheme && !previewTheme) {
-      base.customThemeEnabled = false;
-      base.customBgAutoThemeEnabled = false;
-    } else if (previewTheme) {
-      base.customThemeEnabled = true;
-    }
-    if (!access.customBg && !previewBg) {
-      base.customBgEnabled = false;
-      base.customBgAutoThemeEnabled = false;
-    } else if (previewBg) {
-      base.customBgEnabled = true;
-    }
-    if (!access.dashboard && !previewDashboard) {
-      base.dashboardEnabled = false;
-    } else if (previewDashboard) {
-      base.dashboardEnabled = true;
-    }
-    return {
-      settings: base,
-      access,
-      previewing: {
-        customTheme: previewTheme,
-        customBg: previewBg,
-        dashboard: previewDashboard
-      }
-    };
   }
 
   function sanitizePublicRecord(record) {
@@ -268,7 +157,7 @@
 
   function detectLegacyExistingUser(snapshot, options = {}) {
     const now = Number.isFinite(Number(options.now)) ? Number(options.now) : Date.now();
-    const config = { ...DEFAULT_CONFIG, ...(options.config || {}) };
+    const config = { ...(namespace.license.DEFAULT_CONFIG || gate.DEFAULT_CONFIG), ...(options.config || {}) };
     const installDetails = options.installDetails || null;
     const bag = snapshot && typeof snapshot === "object" ? snapshot : {};
     const meta = bag["ksmappyon.install.meta"];
@@ -393,7 +282,7 @@
   }
 
   async function verifyLicenseRemote(rawKey, options = {}) {
-    const config = { ...DEFAULT_CONFIG, ...(options.config || {}) };
+    const config = { ...(namespace.license.DEFAULT_CONFIG || gate.DEFAULT_CONFIG), ...(options.config || {}) };
     const fetchImpl = options.fetchImpl || globalThis.fetch;
     if (config.provider === "none") {
       return {
@@ -438,7 +327,7 @@
   }
 
   async function deactivateLicenseRemote(record, options = {}) {
-    const config = { ...DEFAULT_CONFIG, ...(options.config || {}) };
+    const config = { ...(namespace.license.DEFAULT_CONFIG || gate.DEFAULT_CONFIG), ...(options.config || {}) };
     const fetchImpl = options.fetchImpl || globalThis.fetch;
     if (config.provider === "lemonsqueezy" && record?.key && record?.instanceId && typeof fetchImpl === "function") {
       try {
@@ -478,21 +367,12 @@
   }
 
   namespace.license = {
-    PRO_FEATURE_IDS,
-    PRO_PREVIEW_DURATION_MS,
-    LEGACY_AUTO_PROVIDER,
-    DEFAULT_LEGACY_CUTOFF_AT,
+    ...gate,
+    LEGACY_MIN_VALID_EPOCH_MS,
     LEGACY_STORAGE_KEYS,
-    DEFAULT_CONFIG,
-    isLicensingEnabled,
-    isLegacyAutoRecord,
     normalizeLicenseKey,
     isValidKeyFormat,
     maskLicenseKey,
-    isProActive,
-    isFeatureUnlocked,
-    getFeatureAccess,
-    applyFeatureGate,
     sanitizePublicRecord,
     extractEarliestLegacyTimestamp,
     hasLegacyStorageFootprint,

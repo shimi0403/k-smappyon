@@ -82,11 +82,13 @@ test("Phase2: themeUtils が背景画像の横位置・縦位置 CSS 変数を�
   assert.equal(applyCustomBackgroundAttributes(html, {
     extensionEnabled: true,
     customBgEnabled: true,
-    customBgPositionX: 25,
-    customBgPositionY: 140
+    customBgPositionX: -80,
+    customBgPositionY: 200
   }, { hasImage: true }), true);
-  assert.equal(props.get("--unipa-bg-pos-x"), "25%");
-  assert.equal(props.get("--unipa-bg-pos-y"), "100%");
+  assert.equal(props.get("--unipa-bg-pos-x"), "-50%");
+  assert.equal(props.get("--unipa-bg-pos-y"), "150%");
+  assert.equal(props.get("--unipa-bg-offset-x"), "-100%");
+  assert.equal(props.get("--unipa-bg-offset-y"), "100%");
 
   assert.equal(applyCustomBackgroundAttributes(html, {
     extensionEnabled: true,
@@ -94,6 +96,8 @@ test("Phase2: themeUtils が背景画像の横位置・縦位置 CSS 変数を�
   }, { hasImage: true }), false);
   assert.equal(props.has("--unipa-bg-pos-x"), false);
   assert.equal(props.has("--unipa-bg-pos-y"), false);
+  assert.equal(props.has("--unipa-bg-offset-x"), false);
+  assert.equal(props.has("--unipa-bg-scale"), false);
 });
 
 test("Phase2: courseColoring.extractTimetableCourseName が時間割セルから純粋な科目名を抽出する", () => {
@@ -110,7 +114,7 @@ test("Phase2: courseColoring.extractTimetableCourseName が時間割セルから
 });
 
 test("Phase4: license.js の形式検証・マスク・未構成時安全動作・LemonSqueezy/BOOTH検証・機能ゲート", async () => {
-  const sb = loadInSandbox(["src/shared/license.js"]);
+  const sb = loadInSandbox(["src/shared/license_gate.js", "src/shared/license.js"]);
   const lic = sb.UnipaExt.license;
 
   assert.equal(lic.isValidKeyFormat("KSMP-A1B2-C3D4-E5F6"), true);
@@ -271,7 +275,7 @@ test("構造ガード: 分割モジュール・レスポンシブCSS・サブ画
   assert.ok(appCss.includes("#unipa-local-draft-bar"), "ローカル下書き復元バーCSSが存在すること");
 
   const themeCss = readSrc("src", "content", "css", "theme.css");
-  assert.ok(themeCss.includes("--unipa-bg-pos-x"), "背景横位置CSS変数が適用されていること");
+  assert.ok(themeCss.includes("--unipa-bg-offset-x") && themeCss.includes("--unipa-bg-scale"), "背景位置・倍率CSS変数が適用されていること");
   assert.ok(themeCss.includes(".ui-datepicker"), "Datepicker半透明ルールが含まれること");
 
   const darkCss = readSrc("src", "content", "css", "dark_site.css");
@@ -287,8 +291,8 @@ test("構造ガード: 分割モジュール・レスポンシブCSS・サブ画
   assert.ok(popupHtml.includes('data-pro-preview="dashboard"') && popupHtml.includes('data-pro-preview="customTheme"') && popupHtml.includes('data-pro-preview="customBg"'), "Pro 3機能のプレビューボタンがあること");
   const primarySection = popupHtml.match(/<details class="settings-section is-primary-group"[\s\S]*?<\/details>/)?.[0] || "";
   assert.equal(primarySection.includes("monospaceFontEnabled"), false, "等幅フォントが基本設定の先頭から下へ移動していること");
-  const themeSection = popupHtml.match(/<details[^>]*>\s*<summary>テーマ配色・背景画像・色分け<\/summary>[\s\S]*?<\/details>/)?.[0] || "";
-  assert.ok(themeSection.includes("monospaceFontEnabled"), "等幅フォントがテーマ設定セクション末尾に配置されていること");
+  const themeSection = popupHtml.match(/<details[^>]*>\s*<summary>外観・配色<\/summary>[\s\S]*?<\/details>/)?.[0] || "";
+  assert.ok(themeSection.includes("monospaceFontEnabled"), "等幅フォントが外観・配色セクション末尾に配置されていること");
 
   const constantsSb = loadInSandbox(["src/shared/constants.js"]);
   assert.equal(constantsSb.UnipaExt.constants.defaults.allowTestCopyPasteEnabled, true, "allowTestCopyPasteEnabled 既定は true");
@@ -382,6 +386,7 @@ test("自動ログアウト対策: selectKeepaliveTab・session_keeper継続・�
     "src/shared/constants.js",
     "src/shared/storage.js",
     "src/shared/utils.js",
+    "src/shared/license_gate.js",
     "src/shared/license.js"
   ], swSb);
   swContext.self = swContext;
@@ -1046,6 +1051,7 @@ test("ライセンス端末識別子: getOrCreateLicenseDeviceId は端末固有
     "src/shared/constants.js",
     "src/shared/storage.js",
     "src/shared/utils.js",
+    "src/shared/license_gate.js",
     "src/shared/license.js"
   ], swSb);
   swContext.self = swContext;
@@ -1088,7 +1094,7 @@ test("ライセンス端末識別子: getOrCreateLicenseDeviceId は端末固有
 });
 
 test("既存ユーザーのみプレミアム自動認証: 日付カットオフ・独自検知関数・SW自動付与と新規ガードが正確に動作する", async () => {
-  const sb = loadInSandbox(["src/shared/constants.js", "src/shared/license.js"]);
+  const sb = loadInSandbox(["src/shared/constants.js", "src/shared/license_gate.js", "src/shared/license.js"]);
   const lic = sb.UnipaExt.license;
   const storageKeys = sb.UnipaExt.constants.storageKeys;
   const cutoff = "2026-12-07T20:00:00+09:00";
@@ -1250,6 +1256,7 @@ test("既存ユーザーのみプレミアム自動認証: 日付カットオフ
       "src/shared/constants.js",
       "src/shared/storage.js",
       "src/shared/utils.js",
+      "src/shared/license_gate.js",
       "src/shared/license.js"
     ], swSb);
     ctx.self = ctx;

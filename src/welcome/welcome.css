@@ -42,8 +42,8 @@ body.is-embedded h1 { font-size: clamp(22px, 3.4vw, 30px); }
 .welcome-header { display: flex; align-items: center; gap: 22px; margin-bottom: 24px; }
 .welcome-header img { object-fit: contain; }
 .eyebrow { margin: 0; color: var(--primary); font-size: 12px; font-weight: 900; letter-spacing: .13em; }
-h1 { margin: 3px 0 6px; font-size: clamp(30px, 5vw, 48px); line-height: 1.2; }
-h2 { margin: 0 0 15px; font-size: 25px; }
+h1 { margin: 3px 0 6px; font-size: clamp(30px, 5vw, 48px); line-height: 1.2; text-wrap: balance; }
+h2 { margin: 0 0 15px; font-size: 25px; text-wrap: balance; }
 h3, p { margin: 0; }
 #welcomeLead { color: var(--muted); }
 .welcome-card {
@@ -66,7 +66,7 @@ h3, p { margin: 0; }
 .secondary-button { border: 1px solid var(--line-strong); background: var(--surface); color: var(--primary); }
 .secondary-button:hover { background: var(--primary-soft); border-color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
 button:disabled { opacity: .45; cursor: default; }
-.version-line { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.version-line { display: flex; align-items: center; gap: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .version-line strong { color: var(--primary); }
 .release-notes { display: grid; gap: 10px; margin: 18px 0 0; padding: 0; list-style: none; }
 .release-notes li {

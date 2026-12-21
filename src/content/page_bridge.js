@@ -9,18 +9,7 @@
   const SESSION_RESPONSE_EVENT = "unipa-ui-helper:session-response";
   const SESSION_REQUEST_ATTRIBUTE = "data-unipa-session-request";
   const SESSION_RESPONSE_ATTRIBUTE = "data-unipa-session-response";
-  const TIMER_REQUEST_EVENT = "unipa-ui-helper:timer-request";
-  const TIMER_RESPONSE_EVENT = "unipa-ui-helper:timer-response";
-  const TIMER_REQUEST_ATTRIBUTE = "data-unipa-timer-request";
-  const TIMER_RESPONSE_ATTRIBUTE = "data-unipa-timer-response";
   let navigationLockedUntil = 0;
-  let timerKeeper = null;
-  let timerObserver = null;
-  let answerTimerStopped = false;
-  let rawSubmitAns;
-  let rawSetRemainingTime = null;
-  let rawRemoveTime = null;
-  let rawAddTime = null;
 
   // 属性値は "true" / "shortcut-tab" 等が混在するため値指定せず自前UIを排除する。
   const EXTENSION_ROOT_SELECTOR = "#unipa-learning-dashboard, [data-unipa-extension], [id^='unipa-ui-helper-']";
@@ -297,153 +286,6 @@
     }
   }
 
-  // 回答時間制限タイマーの自動提出 (submitAns) のみを停止し、残り時間のカウントダウン表示は進める。
-  // <script> 評価や function 宣言による上書きを 0ms で捕えるため、
-  // getter/setter トラップ + removeTime/addTime/setRemainingTime 呼び出し前ガード + 200ms keeper で守る。
-  function blockedSubmitAns(...args) {
-    if (!answerTimerStopped) {
-      return typeof rawSubmitAns === "function" ? rawSubmitAns.apply(this, args) : undefined;
-    }
-    const root = document.documentElement;
-    if (root) {
-      root.setAttribute("data-unipa-timer-blocked", "true");
-      document.dispatchEvent(new CustomEvent("unipa-ui-helper:timer-blocked"));
-    }
-  }
-
-  function timerSubmitGetter() {
-    return answerTimerStopped ? blockedSubmitAns : rawSubmitAns;
-  }
-
-  function timerSubmitSetter(fn) {
-    if (typeof fn === "function" && fn !== blockedSubmitAns) rawSubmitAns = fn;
-    else if (fn == null) rawSubmitAns = fn;
-  }
-
-  function installSubmitAnsTrap() {
-    const desc = Object.getOwnPropertyDescriptor(globalThis, "submitAns");
-    if (desc && desc.get === timerSubmitGetter) return true;
-    if (desc && desc.configurable === false) return false;
-    try {
-      if (typeof globalThis.submitAns === "function" && globalThis.submitAns !== blockedSubmitAns) {
-        rawSubmitAns = globalThis.submitAns;
-      }
-      Object.defineProperty(globalThis, "submitAns", {
-        configurable: true,
-        enumerable: true,
-        get: timerSubmitGetter,
-        set: timerSubmitSetter
-      });
-      return true;
-    } catch (_error) {
-      return false;
-    }
-  }
-
-  function wrapRunner(name, storeGetter, storeSetter) {
-    const current = globalThis[name];
-    if (typeof current !== "function" || current._unipaWrapped) return;
-    storeSetter(current);
-    const wrapped = function (...args) {
-      if (answerTimerStopped) neutralizeAnswerTimer();
-      const orig = storeGetter() || current;
-      return typeof orig === "function" ? orig.apply(this, args) : undefined;
-    };
-    wrapped._unipaWrapped = true;
-    try { globalThis[name] = wrapped; } catch (_error) {}
-  }
-
-  function neutralizeAnswerTimer() {
-    answerTimerStopped = true;
-    if (!installSubmitAnsTrap()) {
-      try {
-        if (typeof globalThis.submitAns === "function" && globalThis.submitAns !== blockedSubmitAns) {
-          rawSubmitAns = globalThis.submitAns;
-          globalThis.submitAns = blockedSubmitAns;
-        }
-      } catch (_error) {}
-    }
-    wrapRunner("setRemainingTime", () => rawSetRemainingTime, (fn) => { rawSetRemainingTime = fn; });
-    wrapRunner("removeTime", () => rawRemoveTime, (fn) => { rawRemoveTime = fn; });
-    wrapRunner("addTime", () => rawAddTime, (fn) => { rawAddTime = fn; });
-  }
-
-  // 停止を取り消す (設定をOFFにしたときなど)。
-  function resumeAnswerTimer() {
-    answerTimerStopped = false;
-    if (timerKeeper) {
-      clearInterval(timerKeeper);
-      timerKeeper = null;
-    }
-    if (timerObserver) {
-      timerObserver.disconnect();
-      timerObserver = null;
-    }
-    const desc = Object.getOwnPropertyDescriptor(globalThis, "submitAns");
-    if (desc && desc.get === timerSubmitGetter) {
-      // accessor trapが残っている間は rawSubmitAns を保持する
-      // (getterが停止解除時に本物を返す。null化すると submitAns が undefined 化する)
-    } else {
-      if (rawSubmitAns) {
-        try { globalThis.submitAns = rawSubmitAns; } catch (_error) {}
-      }
-      rawSubmitAns = undefined;
-    }
-    if (rawSetRemainingTime) {
-      try { globalThis.setRemainingTime = rawSetRemainingTime; } catch (_error) {}
-      rawSetRemainingTime = null;
-    }
-    if (rawRemoveTime) {
-      try { globalThis.removeTime = rawRemoveTime; } catch (_error) {}
-      rawRemoveTime = null;
-    }
-    if (rawAddTime) {
-      try { globalThis.addTime = rawAddTime; } catch (_error) {}
-      rawAddTime = null;
-    }
-    document.documentElement?.removeAttribute?.("data-unipa-timer-blocked");
-  }
-
-  function handleTimerRequest() {
-    const root = document.documentElement;
-    if (!root) return;
-    let request = null;
-    try {
-      request = JSON.parse(root.getAttribute(TIMER_REQUEST_ATTRIBUTE) || "{}");
-    } catch (_error) {
-      request = null;
-    }
-    if (!request?.id) return;
-    if (request.action === "resume") {
-      resumeAnswerTimer();
-      respond(TIMER_RESPONSE_ATTRIBUTE, TIMER_RESPONSE_EVENT, { id: request.id, ok: true, action: "resume" });
-      return;
-    }
-    const hasSubmitAns = answerTimerStopped
-      ? typeof rawSubmitAns === "function"
-      : (typeof globalThis.submitAns === "function" && globalThis.submitAns !== blockedSubmitAns);
-    const detected = hasSubmitAns
-      || typeof globalThis.setRemainingTime === "function"
-      || typeof globalThis.remainingTestSec === "number"
-      || Boolean(document.querySelector("[id$='dispTestTime']"));
-    neutralizeAnswerTimer();
-    if (!timerKeeper) timerKeeper = setInterval(neutralizeAnswerTimer, 200);
-    if (!timerObserver && document.documentElement) {
-      timerObserver = new MutationObserver(() => {
-        if (answerTimerStopped) neutralizeAnswerTimer();
-      });
-      timerObserver.observe(document.documentElement, { childList: true, subtree: true });
-    }
-    respond(TIMER_RESPONSE_ATTRIBUTE, TIMER_RESPONSE_EVENT, {
-      id: request.id,
-      ok: detected,
-      detected,
-      stopped: detected
-    });
-  }
-
-  installSubmitAnsTrap();
-
   // テスト画面 (Jga00703 等) での選択・コピペ・右クリック禁止を解除する。
   // data-unipa-allow-test-copy="true" のあいだだけ有効化し、OFF 時は即座に元の公式動作へ戻す。
   // selectors.js が data-unipa-test-answer-root へ正規セレクタを設定する。
@@ -592,5 +434,4 @@
 
   document.addEventListener(REQUEST_EVENT, handleRequest);
   document.addEventListener(SESSION_REQUEST_EVENT, handleSessionRequest);
-  document.addEventListener(TIMER_REQUEST_EVENT, handleTimerRequest);
 })();

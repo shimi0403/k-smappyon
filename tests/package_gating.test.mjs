@@ -33,7 +33,7 @@ test("npm run pack のzipは provider!=none かつ proFeatures 有効 (Proが無
   fs.mkdirSync(outDir, { recursive: true });
   execFileSync("tar", ["-xf", zipPath, "-C", outDir], { stdio: "pipe" });
 
-  const licenseSrc = fs.readFileSync(path.join(outDir, "src", "shared", "license.js"), "utf8");
+  const licenseSrc = fs.readFileSync(path.join(outDir, "src", "shared", "license_gate.js"), "utf8");
   const provider = licenseSrc.match(/provider:\s*"([^"]+)"/)?.[1] || "";
   assert.notEqual(provider, "none", "ストアzipのproviderがnone (全機能無料開放) になっていないこと");
   const proFeatures = licenseSrc.match(/proFeatures:\s*Object\.freeze\(\[([^\]]*)\]\)/)?.[1] || "";

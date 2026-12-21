@@ -35,6 +35,7 @@
     "customBgPanelOpacity",
     "customBgPositionX",
     "customBgPositionY",
+    "customBgScale",
     "showTopMenuContainer",
     "topMenuRefineEnabled",
     "replaceHeaderLogoEnabled",
@@ -46,8 +47,7 @@
     "profileCountBadgeEnabled",
     "classProfileRefineEnabled",
     "classProfileAutoExpandEnabled",
-    "classProfileSidebarFontSize",
-    "stopQuestionnaireTimer"
+    "classProfileSidebarFontSize"
   ];
 
   let observer = null;
@@ -69,7 +69,7 @@
     const out = {};
     if (!raw || typeof raw !== "object") return out;
     [
-      "extensionEnabled", "allowTestCopyPasteEnabled", "monospaceFontEnabled", "stopQuestionnaireTimer", "customThemeEnabled", "customBgEnabled", "customBgAutoThemeEnabled",
+      "extensionEnabled", "allowTestCopyPasteEnabled", "monospaceFontEnabled", "customThemeEnabled", "customBgEnabled", "customBgAutoThemeEnabled",
       "showTopMenuContainer", "topMenuRefineEnabled",
       "replaceHeaderLogoEnabled", "showHeaderActionButtons", "courseColorCodingEnabled",
       "portalLessonBoxEnabled", "portalLessonButtonIconsEnabled", "profileCountBadgeEnabled",
@@ -96,10 +96,13 @@
       out.customBgPanelOpacity = Math.min(100, Math.max(65, Math.round(raw.customBgPanelOpacity)));
     }
     if (typeof raw.customBgPositionX === "number" && Number.isFinite(raw.customBgPositionX)) {
-      out.customBgPositionX = Math.min(100, Math.max(0, Math.round(raw.customBgPositionX)));
+      out.customBgPositionX = Math.min(150, Math.max(-50, Math.round(raw.customBgPositionX)));
     }
     if (typeof raw.customBgPositionY === "number" && Number.isFinite(raw.customBgPositionY)) {
-      out.customBgPositionY = Math.min(100, Math.max(0, Math.round(raw.customBgPositionY)));
+      out.customBgPositionY = Math.min(150, Math.max(-50, Math.round(raw.customBgPositionY)));
+    }
+    if (typeof raw.customBgScale === "number" && Number.isFinite(raw.customBgScale)) {
+      out.customBgScale = Math.min(250, Math.max(40, Math.round(raw.customBgScale)));
     }
     if (typeof raw.portalLessonColumns === "number" && Number.isInteger(raw.portalLessonColumns) && raw.portalLessonColumns >= 1 && raw.portalLessonColumns <= 10) {
       out.portalLessonColumns = raw.portalLessonColumns;
@@ -510,22 +513,27 @@
     }
 
     let layer = existing;
+    let fillEl = layer?.querySelector?.(".unipa-custom-bg-fill") || null;
     let imgEl = layer?.querySelector?.(".unipa-custom-bg-image") || null;
-    if (!layer || !imgEl) {
+    if (!layer || !fillEl || !imgEl) {
       existing?.remove();
       layer = document.createElement("div");
       layer.id = BG_LAYER_ID;
       layer.dataset.unipaExtension = "custom-bg";
       layer.setAttribute("aria-hidden", "true");
+      fillEl = document.createElement("div");
+      fillEl.className = "unipa-custom-bg-fill";
       imgEl = document.createElement("div");
       imgEl.className = "unipa-custom-bg-image";
       const overlayEl = document.createElement("div");
       overlayEl.className = "unipa-custom-bg-overlay";
-      layer.append(imgEl, overlayEl);
+      layer.append(fillEl, imgEl, overlayEl);
       lastAppliedBgImageDataUrl = "";
     }
-    if (lastAppliedBgImageDataUrl !== imageDataUrl || !imgEl.style.backgroundImage) {
-      imgEl.style.backgroundImage = `url("${imageDataUrl}")`;
+    if (lastAppliedBgImageDataUrl !== imageDataUrl || !imgEl.style.backgroundImage || !fillEl.style.backgroundImage) {
+      const bgCss = `url("${imageDataUrl}")`;
+      fillEl.style.backgroundImage = bgCss;
+      imgEl.style.backgroundImage = bgCss;
       lastAppliedBgImageDataUrl = imageDataUrl;
     }
     const host = document.body || document.documentElement;
@@ -692,60 +700,6 @@
     }
   }
 
-  // 回答タイマー停止の早期要求 (document_start)。
-  // idle側の questionnaireTimer 起動 (chrome.storage 非同期読取後) より前に
-  // MAINへ停止を伝え、ページ側タイマーが0秒へ達する前に中和を開始する。
-  const TIMER_REQUEST_EVENT = "unipa-ui-helper:timer-request";
-  const TIMER_RESPONSE_EVENT = "unipa-ui-helper:timer-response";
-  const TIMER_REQUEST_ATTRIBUTE = "data-unipa-timer-request";
-  const TIMER_RESPONSE_ATTRIBUTE = "data-unipa-timer-response";
-  let earlyTimerStopInterval = null;
-  let earlyTimerStopAttempts = 0;
-  let earlyTimerStopId = "";
-  let earlyTimerStopListener = null;
-
-  function stopEarlyTimerStopRetry() {
-    if (earlyTimerStopInterval) {
-      clearInterval(earlyTimerStopInterval);
-      earlyTimerStopInterval = null;
-    }
-    if (earlyTimerStopListener) {
-      document.removeEventListener?.(TIMER_RESPONSE_EVENT, earlyTimerStopListener);
-      earlyTimerStopListener = null;
-    }
-  }
-
-  function requestEarlyTimerStop() {
-    const root = document.documentElement;
-    if (!root) return;
-    earlyTimerStopId = `early-timer-${Date.now()}`;
-    try {
-      root.setAttribute(TIMER_REQUEST_ATTRIBUTE, JSON.stringify({ id: earlyTimerStopId, action: "stop" }));
-    } catch (_error) {}
-    document.dispatchEvent(new Event(TIMER_REQUEST_EVENT));
-  }
-
-  function startEarlyTimerStop() {
-    if (earlyTimerStopInterval) return;
-    earlyTimerStopAttempts = 0;
-    earlyTimerStopListener = () => {
-      try {
-        const response = JSON.parse(document.documentElement?.getAttribute(TIMER_RESPONSE_ATTRIBUTE) || "null");
-        if (response?.id === earlyTimerStopId) stopEarlyTimerStopRetry();
-      } catch (_error) {}
-    };
-    document.addEventListener(TIMER_RESPONSE_EVENT, earlyTimerStopListener);
-    requestEarlyTimerStop();
-    earlyTimerStopInterval = setInterval(() => {
-      earlyTimerStopAttempts += 1;
-      if (earlyTimerStopAttempts > 50) {
-        stopEarlyTimerStopRetry();
-        return;
-      }
-      requestEarlyTimerStop();
-    }, 200);
-  }
-
   function start() {
     if (started) return;
     currentSettings = readSnapshot();
@@ -755,7 +709,6 @@
     }
     stopped = false;
     started = true;
-    if (currentSettings.stopQuestionnaireTimer === true) startEarlyTimerStop();
     applyThemeEarly(currentSettings);
     injectHideStyle();
     // 差し替えが有効なら、描画前から公式ロゴを隠す (差し替え完了|data属性| で解除される)
@@ -766,15 +719,19 @@
     scheduleVisibilityRescue();
     document.addEventListener("DOMContentLoaded", applyAll, { once: true });
 
-    // 権威値 (実settings)・ライセンス・背景画像を非同期で突き合わせ、拡張無効や未認証Pro設定を取り下げる
+    // 権威値 (実settings)・背景画像を非同期で突き合わせる（課金ゲート無効時はライセンス読取を省略）
     try {
-      chrome.storage?.local?.get?.(["unipa.settings", BG_STORAGE_KEY, LICENSE_STORAGE_KEY], (bag) => {
+      const licensingOn = Boolean(namespace.license?.isLicensingEnabled?.());
+      const keysToRead = licensingOn
+        ? ["unipa.settings", BG_STORAGE_KEY, LICENSE_STORAGE_KEY]
+        : ["unipa.settings", BG_STORAGE_KEY];
+      chrome.storage?.local?.get?.(keysToRead, (bag) => {
         cachedBgImageDataUrl = typeof bag?.[BG_STORAGE_KEY] === "string" ? bag[BG_STORAGE_KEY] : "";
         if (namespace.proPreview?.isActive?.()) return;
         const settings = bag?.["unipa.settings"];
-        const licenseRecord = bag?.[LICENSE_STORAGE_KEY] || null;
+        const licenseRecord = licensingOn ? (bag?.[LICENSE_STORAGE_KEY] || null) : null;
         if (settings) {
-          const gated = namespace.license?.applyFeatureGate
+          const gated = (licensingOn && namespace.license?.applyFeatureGate)
             ? namespace.license.applyFeatureGate(settings, licenseRecord, {}).settings
             : settings;
           updateSettings(gated);

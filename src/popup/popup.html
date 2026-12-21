@@ -33,7 +33,7 @@
 <div aria-label="設定カテゴリー" class="panel-tabs" role="tablist">
 <button aria-controls="panel-today" aria-selected="true" data-popup-tab="today" id="tab-today" role="tab" type="button">基本</button>
 <button aria-controls="panel-tasks" aria-selected="false" data-popup-tab="tasks" id="tab-tasks" role="tab" tabindex="-1" type="button">授業・入力</button>
-<button aria-controls="panel-behavior" aria-selected="false" data-popup-tab="behavior" id="tab-behavior" role="tab" tabindex="-1" type="button">公式UI・管理</button>
+<button aria-controls="panel-behavior" aria-selected="false" data-popup-tab="behavior" id="tab-behavior" role="tab" tabindex="-1" type="button">ポータル・管理</button>
 </div>
 </div>
 
@@ -50,7 +50,7 @@
 </div>
 </div>
 <div class="settings-search">
-<input aria-label="設定を検索" id="settingsSearchInput" placeholder="設定を検索（例: ダーク、自動保存、テスト）" type="search"/>
+<input aria-label="設定を検索" id="settingsSearchInput" placeholder="設定を検索（例: ダーク、背景、自動保存）" type="search"/>
 <button aria-pressed="false" class="filter-toggle-button" id="modifiedOnlyButton" type="button">変更済みのみ（0）</button>
 <span aria-live="polite" class="settings-search__count" hidden="" id="settingsSearchCount"></span>
 <button class="neutral-action settings-expand-toggle" hidden="" id="toggleDetailsButton" type="button">詳細をすべて開く</button>
@@ -58,47 +58,57 @@
 
 <section aria-labelledby="tab-today" class="tab-panel" data-popup-panel="today" id="panel-today" role="tabpanel">
 <details class="settings-section is-primary-group" open=""><summary>基本設定</summary>
-<label class="toggle-row"><span><strong>学習ダッシュボードを表示<span class="pro-pill" data-pro-badge="dashboard">Pro</span></strong><small>ホーム上部に課題・アンケートを集約します。</small></span><input id="dashboardEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>学習ダッシュボード<span class="pro-pill" data-pro-badge="dashboard">Pro</span></strong><small>ホーム上部に課題・アンケート・テストを集約</small></span><input id="dashboardEnabled" role="switch" type="checkbox"/></label>
 <div class="pro-inline-bar" data-pro-feature="dashboard"><span class="pro-inline-bar__text">Pro 限定です（30 秒プレビューを試せます）。</span><span class="pro-inline-actions"><button class="pro-preview-btn" data-pro-preview="dashboard" type="button">プレビュー（30秒）</button><button class="pro-preview-stop-btn" data-pro-preview-stop="dashboard" hidden="" type="button">終了</button></span></div>
-<label class="field-row"><span>課題の自動確認<small>巡回中は操作を控えてください。</small></span><select id="autoQuestionnaireRefreshMode"><option value="off">自動で開始しない</option><option value="browser-start">初回ログイン時</option><option value="every-login">ログインごと</option></select></label>
+<label class="field-row"><span>ログイン時の自動課題検索<small>巡回中は操作を控えてください</small></span><select id="autoQuestionnaireRefreshMode"><option value="off">しない</option><option value="browser-start">起動後の初回のみ</option><option value="every-login">毎回</option></select></label>
 <label class="toggle-row"><span><strong>外部リンクを別タブで開く</strong></span><input id="externalLinkNewTabEnabled" role="switch" type="checkbox"/></label>
 </details>
 
 <p class="group-divider">詳細設定</p>
 
 <details class="settings-section" data-detail-group="true"><summary>ダッシュボード・課題検索</summary>
-<label class="toggle-row"><span><strong>全科目巡回確認</strong><small>課題検索時に履修中の全科目を巡回します。</small></span><input id="profileQuestionnaireCheckAll" role="switch" type="checkbox"/></label>
+<label class="field-row"><span>ダッシュボードの大きさ<small>他要素に揃えた「標準」が既定</small></span><select id="dashboardSize"><option value="compact">小（コンパクト）</option><option value="normal">標準</option><option value="large">大（ゆったり）</option></select></label>
+<label class="toggle-row"><span><strong>全科目を巡回</strong><small>新着マークなしの科目も確認</small></span><input id="profileQuestionnaireCheckAll" role="switch" type="checkbox"/></label>
 <div class="nested-settings" id="group-dashboard-contents">
 <p class="nested-settings__title">表示する項目</p>
-<label class="toggle-row"><span><strong>未提出課題を表示</strong></span><input id="dashboardShowTasks" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>未回答アンケートを表示</strong></span><input id="dashboardShowQuestionnaires" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>未受験テストを表示</strong></span><input id="dashboardShowTests" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>出席率の注意を表示</strong></span><input id="dashboardShowAttendance" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>提出・回答済みの履歴を表示</strong></span><input id="dashboardShowSubmitted" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>未提出課題</strong></span><input id="dashboardShowTasks" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>未回答アンケート</strong></span><input id="dashboardShowQuestionnaires" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>未受験テスト</strong></span><input id="dashboardShowTests" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>出席率の注意</strong></span><input id="dashboardShowAttendance" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>提出・回答済み履歴</strong></span><input id="dashboardShowSubmitted" role="switch" type="checkbox"/></label>
 </div>
 </details>
 
-<details class="settings-section" data-detail-group="true"><summary>テーマ配色・背景画像・色分け</summary>
-<label class="field-row"><span>テーマの色（ダークモード）</span><select id="themeMode"><option value="system">OS設定に合わせる</option><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
-<label class="toggle-row"><span><strong>科目ごとの色分けを表示</strong><small>授業カードや時間割を科目ごとに色分けします。</small></span><input id="courseColorCodingEnabled" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>カスタムカラーを使う<span class="pro-pill" data-pro-badge="customTheme">Pro</span></strong><small>背景・パネル・文字・アクセントの 4 色を変更します。</small></span><input id="customThemeEnabled" role="switch" type="checkbox"/></label>
+<details class="settings-section" data-detail-group="true"><summary>外観・配色</summary>
+<label class="field-row"><span>ライト／ダーク<small id="themeModeHint">画面の基本配色</small></span><select id="themeMode"><option value="system">OS設定に合わせる</option><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
+<label class="toggle-row"><span><strong>カスタムカラー<span class="pro-pill" data-pro-badge="customTheme">Pro</span></strong><small>プリセットや4色で自由に配色</small></span><input id="customThemeEnabled" role="switch" type="checkbox"/></label>
 <div class="pro-inline-bar" data-pro-feature="customTheme"><span class="pro-inline-bar__text">Pro 限定です（30 秒プレビューを試せます）。</span><span class="pro-inline-actions"><button class="pro-preview-btn" data-pro-preview="customTheme" type="button">プレビュー（30秒）</button><button class="pro-preview-stop-btn" data-pro-preview-stop="customTheme" hidden="" type="button">終了</button></span></div>
-<div class="nested-settings" id="group-custom-theme">
-<p class="nested-settings__title">プリセットから選ぶ</p>
+<div class="nested-settings is-collapsed" id="group-custom-theme">
+<p class="group-info" hidden="" id="customThemeAutoNotice">背景画像から自動配色中（変更すると手動へ切替）</p>
+<p class="nested-settings__title">プリセット</p>
 <div aria-label="カラープリセット" class="theme-preset-grid" id="customThemePresetList" role="group"></div>
+<p class="nested-settings__title">4色指定</p>
 <div class="color-picker-grid">
-<label class="field-row color-field-row"><span>背景色</span><span class="color-input-wrap"><input id="customThemeBg" type="color"/><code id="customThemeBgValue">#f3f6f1</code></span></label>
-<label class="field-row color-field-row"><span>パネル色</span><span class="color-input-wrap"><input id="customThemeSurface" type="color"/><code id="customThemeSurfaceValue">#ffffff</code></span></label>
-<label class="field-row color-field-row"><span>文字色</span><span class="color-input-wrap"><input id="customThemeText" type="color"/><code id="customThemeTextValue">#1c261d</code></span></label>
-<label class="field-row color-field-row"><span>アクセント色</span><span class="color-input-wrap"><input id="customThemeAccent" type="color"/><code id="customThemeAccentValue">#2f6f4e</code></span></label>
+<label class="field-row color-field-row"><span>背景</span><span class="color-input-wrap"><input id="customThemeBg" type="color"/><code id="customThemeBgValue">#f3f6f1</code></span></label>
+<label class="field-row color-field-row"><span>パネル</span><span class="color-input-wrap"><input id="customThemeSurface" type="color"/><code id="customThemeSurfaceValue">#ffffff</code></span></label>
+<label class="field-row color-field-row"><span>文字</span><span class="color-input-wrap"><input id="customThemeText" type="color"/><code id="customThemeTextValue">#1c261d</code></span></label>
+<label class="field-row color-field-row"><span>アクセント</span><span class="color-input-wrap"><input id="customThemeAccent" type="color"/><code id="customThemeAccentValue">#2f6f4e</code></span></label>
 </div>
 </div>
-<label class="toggle-row"><span><strong>好きな画像を背景に表示<span class="pro-pill" data-pro-badge="customBg">Pro</span></strong><small>端末内の画像を背景に設定します（端末内保存）。</small></span><input id="customBgEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>科目ごとに色分け</strong><small>授業カード・時間割を科目別カラー化</small></span><input id="courseColorCodingEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>等幅フォント</strong><small>文字幅をそろえて表示</small></span><input id="monospaceFontEnabled" role="switch" type="checkbox"/></label>
+</details>
+
+<details class="settings-section" data-detail-group="true"><summary>背景画像</summary>
+<label class="toggle-row"><span><strong>背景画像<span class="pro-pill" data-pro-badge="customBg">Pro</span></strong><small id="customBgSummaryNote">端末内の画像を背景に設定</small></span><input id="customBgEnabled" role="switch" type="checkbox"/></label>
 <div class="pro-inline-bar" data-pro-feature="customBg"><span class="pro-inline-bar__text">Pro 限定です（30 秒プレビューを試せます）。</span><span class="pro-inline-actions"><button class="pro-preview-btn" data-pro-preview="customBg" type="button">プレビュー（30秒）</button><button class="pro-preview-stop-btn" data-pro-preview-stop="customBg" hidden="" type="button">終了</button></span></div>
-<div class="nested-settings" id="group-custom-bg">
+<div class="nested-settings is-collapsed" id="group-custom-bg">
 <div class="bg-image-picker">
-<div class="bg-image-preview is-empty" id="customBgPreviewWrap">
-<img alt="設定中の背景画像" hidden="" id="customBgPreviewImg"/>
+<div aria-label="背景プレビュー（ドラッグで移動・ホイールで拡縮・ダブルクリックでリセット）" class="bg-image-preview is-empty" id="customBgPreviewWrap" title="ドラッグで移動・ホイールで拡縮・ダブルクリックでリセット">
+<div aria-hidden="true" class="bg-image-preview__fill" id="customBgPreviewFill"></div>
+<img alt="設定中の背景画像" draggable="false" hidden="" id="customBgPreviewImg"/>
+<div aria-hidden="true" class="bg-image-preview__overlay" id="customBgPreviewOverlay"></div>
+<span class="bg-image-preview__hint" hidden="" id="customBgPreviewHint">ドラッグで移動・ホイールで拡縮</span>
 <span class="bg-image-preview__placeholder" id="customBgPlaceholder">画像未設定</span>
 </div>
 <div class="bg-image-controls">
@@ -106,121 +116,131 @@
 <div class="bg-image-actions">
 <button class="neutral-action" id="customBgSelectButton" type="button">画像を選ぶ</button>
 <button class="neutral-action is-danger-ghost" disabled="" id="customBgClearButton" type="button">削除</button>
+<div aria-label="背景サイズと位置のクイック調整" class="bg-image-quick-tools" role="group">
+<button aria-label="背景を縮小" class="neutral-action" disabled="" id="customBgZoomOutButton" title="縮小 (-10%)" type="button">−</button>
+<button aria-label="背景を拡大" class="neutral-action" disabled="" id="customBgZoomInButton" title="拡大 (+10%)" type="button">＋</button>
+<button class="neutral-action" disabled="" id="customBgResetTransformButton" title="位置とサイズを標準に戻す" type="button">位置リセット</button>
+</div>
 </div>
 </div>
 <input accept="image/png,image/jpeg,image/webp,image/gif" hidden="" id="customBgFileInput" type="file"/>
 </div>
-<label class="toggle-row"><span><strong>背景画像に合わせて配色を自動調整</strong><small>画像の色からテーマ配色を自動生成します。</small></span><input id="customBgAutoThemeEnabled" role="switch" type="checkbox"/></label>
-<label class="field-row"><span>背景の暗さ</span><span class="number-input"><input id="customBgOverlayOpacity" max="85" min="0" step="5" type="range"/><em id="customBgOverlayOpacityValue">35%</em></span></label>
-<label class="field-row"><span>背景のぼかし</span><span class="number-input"><input id="customBgBlur" max="12" min="0" step="1" type="range"/><em id="customBgBlurValue">0px</em></span></label>
-<label class="field-row"><span>パネルの不透明度</span><span class="number-input"><input id="customBgPanelOpacity" max="100" min="65" step="1" type="range"/><em id="customBgPanelOpacityValue">88%</em></span></label>
-<label class="field-row"><span>背景の横位置</span><span class="number-input"><input id="customBgPositionX" max="100" min="0" step="5" type="range"/><em id="customBgPositionXValue">50%</em></span></label>
-<label class="field-row"><span>背景の縦位置</span><span class="number-input"><input id="customBgPositionY" max="100" min="0" step="5" type="range"/><em id="customBgPositionYValue">50%</em></span></label>
+<label class="toggle-row"><span><strong>画像から自動配色</strong><small>ライト／ダークに合わせて色を自動生成</small></span><input id="customBgAutoThemeEnabled" role="switch" type="checkbox"/></label>
+<p class="nested-settings__title">調整</p>
+<label class="field-row"><span>サイズ</span><span class="number-input"><input id="customBgScale" max="250" min="40" step="5" type="range"/><em id="customBgScaleValue">100%</em></span></label>
+<label class="field-row"><span>暗さ</span><span class="number-input"><input id="customBgOverlayOpacity" max="85" min="0" step="5" type="range"/><em id="customBgOverlayOpacityValue">35%</em></span></label>
+<label class="field-row"><span>ぼかし</span><span class="number-input"><input id="customBgBlur" max="12" min="0" step="1" type="range"/><em id="customBgBlurValue">0px</em></span></label>
+<label class="field-row"><span>パネル不透明度</span><span class="number-input"><input id="customBgPanelOpacity" max="100" min="65" step="1" type="range"/><em id="customBgPanelOpacityValue">88%</em></span></label>
+<label class="field-row"><span>横位置</span><span class="number-input"><input id="customBgPositionX" max="150" min="-50" step="1" type="range"/><em id="customBgPositionXValue">50%</em></span></label>
+<label class="field-row"><span>縦位置</span><span class="number-input"><input id="customBgPositionY" max="150" min="-50" step="1" type="range"/><em id="customBgPositionYValue">50%</em></span></label>
 </div>
-<label class="toggle-row"><span><strong>等幅フォント</strong><small>文字幅をそろえて表示します。</small></span><input id="monospaceFontEnabled" role="switch" type="checkbox"/></label>
 </details>
 </section>
 
 <section aria-labelledby="tab-tasks" class="tab-panel" data-popup-panel="tasks" hidden="" id="panel-tasks" role="tabpanel">
 <details class="settings-section is-primary-group" open=""><summary>授業・課題サポート</summary>
-<label class="toggle-row"><span><strong>時間別・履修授業をボックス表示</strong></span><input id="portalLessonBoxEnabled" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>件数バッジを表示</strong><small>科目横に未対応の件数を表示します。</small></span><input id="profileCountBadgeEnabled" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>曜日パネルを自動で開く</strong><small>左の曜日メニューを自動で開きます。</small></span><input id="classProfileAutoExpandEnabled" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>授業資料の一括ダウンロードを表示</strong></span><input id="materialBulkDownloadEnabled" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>自動保存</strong><small>入力中の下書きを端末内へ自動保存します。</small></span><input id="autosaveEnabled" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>メンテナンス中の下書き作成</strong><small>深夜停止中（2:00〜5:00）でも下書きを作成できます。</small></span><input id="outageAutoSubmitEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>授業をカード表示</strong><small>日表示・履修授業を横並び化</small></span><input id="portalLessonBoxEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>未対応件数バッジ</strong><small>科目一覧に残り件数を表示</small></span><input id="profileCountBadgeEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>曜日パネルを自動展開</strong></span><input id="classProfileAutoExpandEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>授業資料の一括ダウンロード</strong></span><input id="materialBulkDownloadEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>下書きの自動保存</strong><small>入力内容を端末内に自動保存</small></span><input id="autosaveEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>メンテナンス中の下書きメモ</strong><small>2:00〜5:00に作成・復旧後に手動貼付（自動送信は行いません）</small></span><input id="outageAutoSubmitEnabled" role="switch" type="checkbox"/></label>
 </details>
 
 <p class="group-divider">詳細設定</p>
 
-<details class="settings-section" data-detail-group="true"><summary>授業ボックス・スケジュール表示</summary>
-<label class="field-row"><span>横列数（1〜10列）</span><span class="number-input"><input id="portalLessonColumns" max="10" min="1" step="1" type="number"/><em>列</em></span></label>
-<label class="toggle-row"><span><strong>時間割ボタンをアイコン表示</strong><small>シラバス・クラスプロファイルボタンをアイコン化します。</small></span><input id="portalLessonButtonIconsEnabled" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>授業カードの補助ボタンを表示</strong><small>授業名・教員名のコピーボタンを表示します。</small></span><input id="portalLessonCardAssistEnabled" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>マイスケジュールを表示</strong></span><input id="showMyScheduleAdd" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>授業メモを表示</strong></span><input id="showLessonMemo" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>月表示タブを表示</strong><small>スケジュールの月表示タブを表示します。</small></span><input data-invert="true" id="hideMonthScheduleTabEnabled" role="switch" type="checkbox"/></label>
+<details class="settings-section" data-detail-group="true"><summary>授業カード・スケジュール</summary>
+<label class="field-row"><span>カードの列数<small>1〜10列</small></span><span class="number-input"><input id="portalLessonColumns" max="10" min="1" step="1" type="number"/><em>列</em></span></label>
+<label class="toggle-row"><span><strong>授業ボタンをアイコン化</strong></span><input id="portalLessonButtonIconsEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>授業名コピーボタン</strong></span><input id="portalLessonCardAssistEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>マイスケジュール追加を隠す</strong></span><input data-invert="true" id="showMyScheduleAdd" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>授業メモを隠す</strong></span><input data-invert="true" id="showLessonMemo" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>月表示タブを隠す</strong></span><input id="hideMonthScheduleTabEnabled" role="switch" type="checkbox"/></label>
 </details>
 
-<details class="settings-section" data-detail-group="true"><summary>下書き保存・文字数・回答タイマー</summary>
-<label class="field-row"><span>下書きの保存間隔<small>標準 300 秒（5分）</small></span><span class="number-input"><input id="autosaveInterval" max="600" min="10" type="number"/><em>秒</em></span></label>
-<label class="field-row"><span>完了履歴の自動整理</span><select id="cleanupDays"><option value="0">削除しない</option><option value="1">期限1日後</option><option value="3">期限3日後</option><option value="7">期限7日後</option><option value="14">期限14日後</option></select></label>
-<label class="toggle-row"><span><strong>アンケート文字数カウントを表示</strong></span><input id="questionnaireCharacterCountEnabled" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>回答タイマーを停止（実験）</strong><small>残り時間は残し、時間切れの自動提出だけ止めます。</small></span><input id="stopQuestionnaireTimer" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>テスト画面で文章のコピペを有効化</strong><small>選択・コピー・貼り付け・右クリック制限を解除します。</small></span><input id="allowTestCopyPasteEnabled" role="switch" type="checkbox"/></label>
+<details class="settings-section" data-detail-group="true"><summary>下書き・入力</summary>
+<label class="field-row"><span>保存間隔<small>既定 300秒（5分）</small></span><span class="number-input"><input id="autosaveInterval" max="600" min="10" type="number"/><em>秒</em></span></label>
+<label class="field-row"><span>提出済み履歴の自動削除</span><select id="cleanupDays"><option value="0">削除しない</option><option value="1">期限1日後</option><option value="3">期限3日後</option><option value="7">期限7日後</option><option value="14">期限14日後</option></select></label>
+<label class="toggle-row"><span><strong>文字数カウント</strong><small>記述欄に文字数を表示</small></span><input id="questionnaireCharacterCountEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>テスト画面のコピペを有効化</strong><small>選択・コピー・貼り付け制限を解除</small></span><input id="allowTestCopyPasteEnabled" role="switch" type="checkbox"/></label>
 </details>
 
-<details class="settings-section" data-detail-group="true"><summary>クラスプロファイル表示</summary>
-<label class="toggle-row"><span><strong>クラスプロファイルを整形表示</strong><small>Web Learning と左メニューを見やすく整えます。</small></span><input id="classProfileRefineEnabled" role="switch" type="checkbox"/></label>
-<label class="field-row"><span>文字サイズ</span><span class="number-input"><input id="classProfileSidebarFontSize" max="22" min="12" step="1" type="range"/><em id="classProfileSidebarFontSizeValue">14px</em></span></label>
+<details class="settings-section" data-detail-group="true"><summary>クラスプロファイル</summary>
+<label class="toggle-row"><span><strong>レイアウトを整形</strong><small>カードと左メニューを整理</small></span><input id="classProfileRefineEnabled" role="switch" type="checkbox"/></label>
+<label class="field-row"><span>左メニュー文字サイズ</span><span class="number-input"><input id="classProfileSidebarFontSize" max="22" min="12" step="1" type="range"/><em id="classProfileSidebarFontSizeValue">14px</em></span></label>
 </details>
 
-<details class="settings-section" data-detail-group="true"><summary>シラバス・出席基準</summary>
-<label class="toggle-row"><span><strong>シラバス検索支援ボックスを表示</strong></span><input id="syllabusSearchToolsEnabled" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>本文検索の完了通知音</strong></span><input id="syllabusSearchSoundEnabled" role="switch" type="checkbox"/></label>
-<label class="field-row"><span>出席率の基準<small>初期値67%</small></span><span class="number-input"><input id="attendanceMinimumRate" max="100" min="1" type="number"/><em>%</em></span></label>
-<label class="field-row"><span>授業回数の既定値</span><span class="number-input"><input id="defaultClassSessions" max="40" min="1" type="number"/><em>回</em></span></label>
+<details class="settings-section" data-detail-group="true"><summary>シラバス・出席計算</summary>
+<label class="toggle-row"><span><strong>シラバス絞り込み・本文検索</strong></span><input id="syllabusSearchToolsEnabled" role="switch" type="checkbox"/></label>
+<label class="field-row"><span>出席率の注意ライン<small>既定 67%</small></span><span class="number-input"><input id="attendanceMinimumRate" max="100" min="1" type="number"/><em>%</em></span></label>
+<label class="field-row"><span>全授業回数の既定値<small>既定 15回</small></span><span class="number-input"><input id="defaultClassSessions" max="40" min="1" type="number"/><em>回</em></span></label>
 </details>
 
-<details class="settings-section" data-detail-group="true"><summary>授業画面のボタン表示</summary>
+<details class="settings-section" data-detail-group="true"><summary>授業メニューのボタンを隠す</summary>
 <div class="compact-grid">
-<label class="toggle-row"><span><strong>課題提出</strong></span><input id="showAssignmentButton" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>授業資料</strong></span><input id="showMaterialsButton" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>シラバス照会</strong></span><input id="showSyllabusButton" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>クラスプロファイル</strong></span><input id="showClassProfileButton" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>テスト</strong></span><input id="showTestButton" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>アンケート回答</strong></span><input id="showQuestionnaireButton" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>学習状況</strong></span><input id="showLearningStatusButton" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>授業質問登録</strong></span><input id="showQuestionAnswerButton" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>プロジェクト</strong></span><input id="showProjectButton" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>コース学習</strong></span><input id="showCourseLearningButton" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>授業評価回答</strong></span><input id="showCourseEvaluationAnswerButton" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>授業評価結果照会</strong></span><input id="showCourseEvaluationResultsButton" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>クリッカー</strong></span><input id="showClickerButton" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>課題提出</strong></span><input data-invert="true" id="showAssignmentButton" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>授業資料</strong></span><input data-invert="true" id="showMaterialsButton" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>シラバス照会</strong></span><input data-invert="true" id="showSyllabusButton" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>クラスプロファイル</strong></span><input data-invert="true" id="showClassProfileButton" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>テスト</strong></span><input data-invert="true" id="showTestButton" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>アンケート回答</strong></span><input data-invert="true" id="showQuestionnaireButton" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>学習状況</strong></span><input data-invert="true" id="showLearningStatusButton" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>授業質問登録</strong></span><input data-invert="true" id="showQuestionAnswerButton" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>プロジェクト</strong></span><input data-invert="true" id="showProjectButton" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>コース学習</strong></span><input data-invert="true" id="showCourseLearningButton" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>授業評価回答</strong></span><input data-invert="true" id="showCourseEvaluationAnswerButton" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>授業評価結果照会</strong></span><input data-invert="true" id="showCourseEvaluationResultsButton" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>クリッカー</strong></span><input data-invert="true" id="showClickerButton" role="switch" type="checkbox"/></label>
 </div>
 </details>
 </section>
 
 <section aria-labelledby="tab-behavior" class="tab-panel" data-popup-panel="behavior" hidden="" id="panel-behavior" role="tabpanel">
-<details class="settings-section is-primary-group" open=""><summary>ポータル表示とログイン</summary>
+<details class="settings-section is-primary-group" open=""><summary>ホーム表示・ログイン</summary>
 <div class="nested-settings compact-grid" id="group-portal-tabs">
-<p class="nested-settings__title">ホーム上部の表示タブ</p>
-<label class="toggle-row"><span><strong>重要</strong></span><input id="showImportantTab" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>期限あり</strong></span><input id="showLegacyDeadlinePanel" role="switch" type="checkbox"/></label>
+<p class="nested-settings__title">ホーム上部に追加するタブ</p>
 <label class="toggle-row"><span><strong>履修授業の掲示</strong></span><input id="showLessonBulletinTab" role="switch" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>テスト</strong></span><input id="showTestsTab" role="switch" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>提出済み</strong></span><input id="showSubmittedTab" role="switch" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>非表示</strong></span><input id="showHiddenTab" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>ショートカット</strong><small>掲示・クラスプロファイル・アンケート・課題検索の直行ボタンです。</small></span><input id="showPortalShortcutTabs" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>直行ボタン</strong></span><input id="showPortalShortcutTabs" role="switch" type="checkbox"/></label>
 </div>
-<label class="toggle-row"><span><strong>重要タブに課題・アンケートを統合表示</strong><small>未対応の課題・アンケートを重要タブ上部にまとめます。</small></span><input id="portalConsolidationEnabled" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>サブポータルを表示</strong><small>左側のインフォメーション・リンク欄を表示します。</small></span><input data-invert="true" id="portalCleanupEnabled" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>自動ログイン</strong><small>ログイン画面のサインインを自動で進めます。</small></span><input id="autoLoginClickEnabled" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>セッション切れ時にログイン画面へ戻る</strong><small>タイムアウト画面から自動でログイン画面へ戻ります。</small></span><input id="autoReturnOnSessionTimeoutEnabled" role="switch" type="checkbox"/></label>
+<div class="nested-settings" id="group-portal-hide">
+<p class="nested-settings__title">公式要素を隠す</p>
+<label class="toggle-row"><span><strong>重要タブを隠す</strong></span><input data-invert="true" id="showImportantTab" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>期限ありタブを隠す</strong></span><input data-invert="true" id="showLegacyDeadlinePanel" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>左側のサブポータルを隠す</strong><small>左側のインフォメーション・リンク欄</small></span><input id="portalCleanupEnabled" role="switch" type="checkbox"/></label>
+</div>
+<label class="toggle-row"><span><strong>自動ログイン</strong><small>サインインを自動進行（パスワード非保存）</small></span><input id="autoLoginClickEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>タイムアウト時に自動復帰</strong><small>ログイン画面へ自動で戻る</small></span><input id="autoReturnOnSessionTimeoutEnabled" role="switch" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>古いログインタブを閉じる</strong></span><input id="closeStaleLoginTabsEnabled" role="switch" type="checkbox"/></label>
 </details>
 
 <p class="group-divider">詳細・管理</p>
 
-<details class="settings-section" data-detail-group="true"><summary>ヘッダー・上部メニュー・フッター表示</summary>
-<label class="toggle-row"><span><strong>上部メニュー全体を表示</strong></span><input id="showTopMenuContainer" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>上部メニューの見やすさ改善・クイックボタンを表示</strong><small>縦リスト化し、時間割・成績・出欠・シラバス直行ボタンを追加します。</small></span><input id="topMenuRefineEnabled" role="switch" type="checkbox"/></label>
+<details class="settings-section" data-detail-group="true"><summary>ホーム表示の詳細</summary>
+<label class="toggle-row"><span><strong>重要タブに課題・アンケートを統合</strong><small>ダッシュボードOFF時の代替向け（通常OFF推奨）</small></span><input id="portalConsolidationEnabled" role="switch" type="checkbox"/></label>
+</details>
+
+<details class="settings-section" data-detail-group="true"><summary>ヘッダー・メニュー・フッターを隠す</summary>
+<label class="toggle-row"><span><strong>上部メニュー全体を隠す</strong></span><input data-invert="true" id="showTopMenuContainer" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>上部メニューを整形・クイックボタン追加</strong><small>縦リスト化＋時間割・成績・出欠・シラバス直行</small></span><input id="topMenuRefineEnabled" role="switch" type="checkbox"/></label>
 <div class="nested-settings compact-grid" id="group-top-menu">
-<p class="nested-settings__title">表示する上部メニュー項目</p>
-<label class="toggle-row"><span><strong>共通</strong></span><input id="showTopMenuCommon" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>教務</strong></span><input id="showTopMenuAcademic" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>履修関連</strong></span><input id="showTopMenuRegistration" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>成績・出欠</strong></span><input id="showTopMenuAttendance" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>就職</strong></span><input id="showTopMenuCareer" role="switch" type="checkbox"/></label>
+<p class="nested-settings__title">隠す上部メニュー項目</p>
+<label class="toggle-row"><span><strong>共通</strong></span><input data-invert="true" id="showTopMenuCommon" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>教務</strong></span><input data-invert="true" id="showTopMenuAcademic" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>履修関連</strong></span><input data-invert="true" id="showTopMenuRegistration" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>成績・出欠</strong></span><input data-invert="true" id="showTopMenuAttendance" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>就職</strong></span><input data-invert="true" id="showTopMenuCareer" role="switch" type="checkbox"/></label>
 </div>
-<label class="toggle-row"><span><strong>右上の操作ボタンを表示</strong><small>設定・お気に入り・ログアウトボタンを表示します。</small></span><input id="showHeaderActionButtons" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>学籍番号・氏名を表示</strong><small>OFF で画面共有やスクショ時に隠せます。</small></span><input data-invert="true" id="hideHeaderPersonalInfo" role="switch" type="checkbox"/></label>
-<label class="toggle-row"><span><strong>フッターを表示</strong><small>ページ下部のフッターを表示します。</small></span><input data-invert="true" id="hideFooterEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>右上の操作ボタンを隠す</strong><small>設定・お気に入り・ログアウト</small></span><input data-invert="true" id="showHeaderActionButtons" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>フッターを隠す</strong></span><input id="hideFooterEnabled" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>学籍番号・氏名を隠す</strong><small>画面共有・スクショ時の目隠し</small></span><input id="hideHeaderPersonalInfo" role="switch" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>ヘッダーロゴを差し替える</strong></span><input id="replaceHeaderLogoEnabled" role="switch" type="checkbox"/></label>
 </details>
 
 <details class="settings-section advanced-settings" data-detail-group="true"><summary>高度な設定・デバッグ</summary>
-<label class="toggle-row"><span><strong>設定を固定</strong><small>公式表示トグルの誤操作を防ぎます。</small></span><input id="lockOfficialSettings" role="switch" type="checkbox"/></label>
+<label class="toggle-row"><span><strong>公式表示設定を固定</strong><small>誤操作防止ロック</small></span><input id="lockOfficialSettings" role="switch" type="checkbox"/></label>
 <label class="toggle-row"><span><strong>デバッグログ</strong></span><input id="debugLoggingEnabled" role="switch" type="checkbox"/></label>
 </details>
 
@@ -239,12 +259,12 @@
 <h2>データ管理</h2>
 <span class="storage-usage-note" id="storageUsageNote">確認中…</span>
 </div>
-<p class="data-note">設定や非表示項目は端末内に保存します（パスワードは保存しません）。</p>
+<p class="data-note">設定や非表示項目は端末内に保存（パスワード非保存）</p>
 <div class="data-actions">
-<button class="neutral-action" id="exportBackupButton" type="button">バックアップ</button>
-<button class="neutral-action" id="importBackupButton" type="button">復元</button>
-<button class="neutral-action" id="exportSettingsButton" type="button">設定書き出し</button>
-<button class="neutral-action" id="importSettingsButton" type="button">設定読み込み</button>
+<button class="neutral-action" id="exportBackupButton" type="button">バックアップ保存</button>
+<button class="neutral-action" id="importBackupButton" type="button">バックアップ復元</button>
+<button class="neutral-action" id="exportSettingsButton" type="button">設定のみ書き出し</button>
+<button class="neutral-action" id="importSettingsButton" type="button">設定のみ読み込み</button>
 <button class="neutral-action is-danger-ghost" id="resetSettingsButton" type="button">設定を初期化</button>
 <button id="clearDataButton" type="button">収集データを削除</button>
 </div>
@@ -262,6 +282,7 @@
 <script src="../shared/utils.js"></script>
 <script src="../shared/storage.js"></script>
 <script src="../shared/theme_utils.js"></script>
+<script src="../shared/license_gate.js"></script>
 <script src="../shared/license.js"></script>
 <script src="popup.js"></script>
 </body>

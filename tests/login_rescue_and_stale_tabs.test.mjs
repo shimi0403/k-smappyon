@@ -522,10 +522,9 @@ test("outageDrafts: 非表示公式エラーダイアログ除外・通常Jga001
   };
   assert.equal(h.isVisibleNode(hiddenDialog), false);
 
-  // 2) 通常 Jga00101.xhtml（クラスプロファイル）で isMaintenancePage が誤爆せず、過去失敗フラグが自動消去されること
+  // 2) 通常 Jga00101.xhtml（クラスプロファイル）で isMaintenancePage / isDeadEndErrorPage が誤爆しないこと
   assert.equal(h.isMaintenancePage(), false);
-  h.clearStaleFailureFlagIfHealthy();
-  assert.equal(sessionStore.has("unipa.outage.failedAt"), false);
+  assert.equal(h.isDeadEndErrorPage(), false);
 
   // 3) タイムアウト・再ログイン画面（「この画面を閉じて、再度ログインし直して下さい」）では起案パネルを出さない
   docState = {

@@ -19,6 +19,8 @@ const {
   deriveThemeFromImagePixels,
   isValidBackgroundImageDataUrl,
   applyCustomBackgroundAttributes,
+  computeBackgroundTransform,
+  contrastRatio,
   clampLessonColumns,
   applyLessonBoxAttributes
 } = globalThis.UnipaExt.themeUtils;
@@ -212,6 +214,40 @@ check("null はsystem扱い", resolveThemeMode(null, true), "dark");
   applyCustomBackgroundAttributes(html, { extensionEnabled: true, customBgEnabled: true }, { hasImage: false });
   check("画像なしのときは背景属性を付けない", html.dataset.unipaCustomBg, undefined);
   check("画像なしのときはCSS変数も削除", props.get("--unipa-panel-alpha"), undefined);
+  check("画像なしのときは unipaCustomBgFill も削除", html.dataset.unipaCustomBgFill, undefined);
+
+  // サイズ超えオフセット & 縮小時のぼかし補完フラグ・transform 変数
+  applyCustomBackgroundAttributes(html, {
+    extensionEnabled: true,
+    customBgEnabled: true,
+    customBgPositionX: 120,
+    customBgPositionY: -30,
+    customBgScale: 75
+  }, { hasImage: true });
+  check("サイズ超え移動時に unipaCustomBgFill=true", html.dataset.unipaCustomBgFill, "true");
+  check("offset-x は posX-50", props.get("--unipa-bg-offset-x"), "70%");
+  check("offset-y は posY-50", props.get("--unipa-bg-offset-y"), "-80%");
+  check("scale は 0.750", props.get("--unipa-bg-scale"), "0.750");
+  check("縮小時 mask-x は 28px", props.get("--unipa-bg-mask-x"), "28px");
+  check("縮小時 mask-y は 28px", props.get("--unipa-bg-mask-y"), "28px");
+  applyCustomBackgroundAttributes(html, {
+    extensionEnabled: true,
+    customBgEnabled: true,
+    customBgPositionX: 50,
+    customBgPositionY: 45,
+    customBgScale: 100
+  }, { hasImage: true });
+  check("縦のみずらした時 mask-x は 0px", props.get("--unipa-bg-mask-x"), "0px");
+  check("縦のみずらした時 mask-y は 28px", props.get("--unipa-bg-mask-y"), "28px");
+  check("既定位置・倍率は needsFill=false", computeBackgroundTransform({ customBgPositionX: 50, customBgPositionY: 50, customBgScale: 100 }).needsFill, false);
+  applyCustomBackgroundAttributes(html, {
+    extensionEnabled: true,
+    customBgEnabled: true,
+    customBgPositionX: 50,
+    customBgPositionY: 50,
+    customBgScale: 100
+  }, { hasImage: true });
+  check("既定位置・倍率で unipaCustomBgFill が外れる", html.dataset.unipaCustomBgFill, undefined);
 
   // 画像ピクセルからの自動配色抽出
   const makeSolidPixels = (r, g, b, count = 64) => {
@@ -267,6 +303,47 @@ check("null はsystem扱い", resolveThemeMode(null, true), "dark");
   }, true);
   check("自動調整ON + system + OSダーク時は dark モードへ追従", autoHtml.dataset.unipaThemeMode, "dark");
   check("自動調整ON + system + OSダーク時の --unipa-surface は暗色", isDarkHexColor(autoProps.get("--unipa-surface")), true);
+
+  // OKLCH 品質保証: 黄色系（コントラスト難色相）でもライト/ダーク両方 WCAG AA >= 4.5
+  const yellowLight = deriveThemeFromImagePixels(makeSolidPixels(245, 215, 45), { mode: "light" });
+  const yellowDark = deriveThemeFromImagePixels(makeSolidPixels(245, 215, 45), { mode: "dark" });
+  check("黄色画像(light)のアクセントコントラスト>=4.5", contrastRatio(yellowLight.accent, yellowLight.surface) >= 4.5, true);
+  check("黄色画像(dark)のアクセントコントラスト>=4.5", contrastRatio(yellowDark.accent, yellowDark.surface) >= 4.5, true);
+  check("黄色画像(light)の本文コントラスト>=7.0", contrastRatio(yellowLight.text, yellowLight.surface) >= 7.0, true);
+  check("黄色画像(dark)の本文コントラスト>=7.0", contrastRatio(yellowDark.text, yellowDark.surface) >= 7.0, true);
+
+  // 2色構成（暗い背景80% + 鮮やかな差し色20%）で差し色の存在感を維持しつつコントラスト保証
+  const makeTwoTone = (bgRgb, accentRgb, side = 48) => {
+    const arr = new Uint8ClampedArray(side * side * 4);
+    for (let y = 0; y < side; y += 1) {
+      for (let x = 0; x < side; x += 1) {
+        const i = (y * side + x) * 4;
+        const isCenterAccent = x >= side * 0.3 && x < side * 0.7 && y >= side * 0.3 && y < side * 0.7;
+        const c = isCenterAccent ? accentRgb : bgRgb;
+        arr[i] = c[0]; arr[i + 1] = c[1]; arr[i + 2] = c[2]; arr[i + 3] = 255;
+      }
+    }
+    return arr;
+  };
+  const twoTone = deriveThemeFromImagePixels(makeTwoTone([24, 30, 42], [230, 68, 128]), { mode: "dark" });
+  check("2色画像(dark)で背景は暗色", isDarkHexColor(twoTone.bg), true);
+  check("2色画像(dark)の本文コントラスト>=7.0", contrastRatio(twoTone.text, twoTone.surface) >= 7.0, true);
+  check("2色画像(dark)のアクセントコントラスト>=4.5", contrastRatio(twoTone.accent, twoTone.surface) >= 4.5, true);
+  const twoTonePalette = globalThis.UnipaExt.themeUtils.buildCustomThemePalette({
+    customThemeBg: twoTone.bg,
+    customThemeSurface: twoTone.surface,
+    customThemeText: twoTone.text,
+    customThemeAccent: twoTone.accent
+  });
+  check("muted文字色もWCAG AA(>=4.5)保証", contrastRatio(twoTonePalette.vars["--unipa-text-muted"], twoTone.surface) >= 4.5, true);
+  check("darkカスタムテーマの --unipa-primary-hover はテーマ色ベースで既定青でない", Boolean(twoTonePalette.vars["--unipa-primary-hover"]) && twoTonePalette.vars["--unipa-primary-hover"] !== "#7abaff", true);
+  const lightHoverPalette = globalThis.UnipaExt.themeUtils.buildCustomThemePalette({
+    customThemeBg: "#f3f6f1",
+    customThemeSurface: "#ffffff",
+    customThemeText: "#1c261d",
+    customThemeAccent: "#2f6f4e"
+  });
+  check("lightカスタムテーマの --unipa-primary-hover はアクセントより暗く既定青でない", Boolean(lightHoverPalette.vars["--unipa-primary-hover"]) && lightHoverPalette.vars["--unipa-primary-hover"] !== "#2f6f4e" && lightHoverPalette.vars["--unipa-primary-hover"] !== "#7abaff", true);
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

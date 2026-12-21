@@ -112,11 +112,16 @@
     if (!root) return;
     const valid = Boolean(namespace.themeUtils?.isValidBackgroundImageDataUrl?.(officialThemeBgUrl));
     const wrap = root.querySelector(".unipa-official-bg-preview");
+    const fillEl = root.querySelector(".unipa-official-bg-fill");
     const img = root.querySelector(".unipa-official-bg-preview img");
     const empty = root.querySelector(".unipa-official-bg-placeholder");
     const meta = root.querySelector(".unipa-official-bg-meta");
     const clearBtn = root.querySelector("[data-official-action='clear-bg']");
+    const resetBtn = root.querySelector("[data-official-action='reset-bg-transform']");
     wrap?.classList.toggle("is-empty", !valid);
+    if (fillEl) {
+      fillEl.style.backgroundImage = valid ? `url("${officialThemeBgUrl}")` : "";
+    }
     if (img) {
       img.hidden = !valid;
       if (valid) img.src = officialThemeBgUrl;
@@ -128,10 +133,11 @@
         ? `設定済み（約 ${Math.max(1, Math.round((officialThemeBgUrl.length * 0.75) / 1024))} KB）`
         : "背景画像は未設定です";
     }
-    if (clearBtn) {
-      clearBtn.disabled = !valid;
-      clearBtn.classList.toggle("ui-state-disabled", !valid);
-    }
+    [clearBtn, resetBtn].forEach((btn) => {
+      if (!btn) return;
+      btn.disabled = !valid;
+      btn.classList.toggle("ui-state-disabled", !valid);
+    });
   }
 
   function syncBg(dataUrl) {
@@ -200,7 +206,7 @@
     const introTr = el("tr", "ui-widget-content ui-panelgrid-even");
     const introTd = el("td", "ui-panelgrid-cell");
     const introHead = el("div", "unipa-official-theme-head");
-    const introLabel = el("label", "ui-outputlabel ui-widget unipa-official-theme-title", "k-smappyon テーマ・背景設定（変更は即座に反映され、上の表示イメージでも確認できます）");
+    const introLabel = el("label", "ui-outputlabel ui-widget unipa-official-theme-title", "k-smappyon テーマ・背景設定");
     const status = el("span", "unipa-official-theme-status", "変更は自動保存されます");
     status.dataset.tone = "muted";
     status.setAttribute("role", "status");
@@ -222,8 +228,9 @@
     grid.setAttribute("role", "grid");
     const gridBody = el("tbody");
 
-    const addRow = (titleText, contentNodes, rowIdx) => {
+    const addRow = (titleText, contentNodes, rowIdx, rowKey) => {
       const tr = el("tr", `ui-widget-content ${rowIdx % 2 === 0 ? "ui-panelgrid-even" : "ui-panelgrid-odd"}`);
+      if (rowKey) tr.dataset.officialRow = rowKey;
       const th = el("td", "ui-panelgrid-cell ui-widget-header unipa-official-theme-th", titleText);
       th.setAttribute("role", "gridcell");
       const td = el("td", "ui-panelgrid-cell unipa-official-theme-td");
@@ -233,12 +240,12 @@
       gridBody.append(tr);
     };
 
-    // 1. テーマの色
+    // 1. ライト／ダーク
     const modeRow = el("div", "unipa-official-inline");
     const modeSeg = el("div", "ui-selectonebutton ui-buttonset ui-widget ui-corner-all unipa-official-seg");
     modeSeg.dataset.officialSeg = "themeMode";
     [
-      { value: "system", label: "システムに合わせる", corner: "ui-corner-left" },
+      { value: "system", label: "OS設定に合わせる", corner: "ui-corner-left" },
       { value: "light", label: "ライト", corner: "" },
       { value: "dark", label: "ダーク", corner: "ui-corner-right" }
     ].forEach((opt) => {
@@ -267,7 +274,7 @@
     const modeNote = el("span", "unipa-official-note");
     modeNote.dataset.officialNote = "themeMode";
     modeRow.append(modeSeg, modeNote);
-    addRow("テーマの色", [modeRow], 0);
+    addRow("ライト／ダーク", [modeRow], 0);
 
     // 2. カスタムカラー
     const colorTop = el("div", "unipa-official-inline");
@@ -276,7 +283,7 @@
         const patch = checked ? { customThemeEnabled: true } : { customThemeEnabled: false, customBgAutoThemeEnabled: false };
         persistOfficialThemePatch(patch, { statusText: checked ? "カスタムカラーをONにしました" : "カスタムカラーをOFFにしました" });
       }),
-      el("span", "unipa-official-note", "好きな背景色・パネル色・文字色・アクセント色へ自由に変更します")
+      el("span", "unipa-official-note", "プリセットや4色で自由に配色")
     );
 
     const presetBar = el("div", "unipa-official-presets");
@@ -343,11 +350,60 @@
     );
 
     const bgControls = el("div", "unipa-official-bg-row");
+    bgControls.dataset.officialGroup = "bgControls";
     const previewWrap = el("div", "unipa-official-bg-preview is-empty");
+    previewWrap.title = "ドラッグで移動・ホイールで拡縮・ダブルクリックでリセット";
+    const previewFill = el("div", "unipa-official-bg-fill");
+    previewFill.setAttribute("aria-hidden", "true");
     const previewImg = el("img");
     previewImg.alt = "背景画像プレビュー";
     previewImg.hidden = true;
-    previewWrap.append(previewImg, el("span", "unipa-official-bg-placeholder", "画像なし"));
+    previewImg.draggable = false;
+    previewWrap.append(previewFill, previewImg, el("span", "unipa-official-bg-placeholder", "画像なし"));
+
+    let dragState = null;
+    const clampVal = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(v)));
+    previewWrap.addEventListener("pointerdown", (event) => {
+      if (!officialThemeBgUrl || event.button !== 0) return;
+      event.preventDefault();
+      previewWrap.setPointerCapture?.(event.pointerId);
+      previewWrap.classList.add("is-dragging");
+      dragState = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        baseX: Number(currentSettings?.customBgPositionX ?? 50),
+        baseY: Number(currentSettings?.customBgPositionY ?? 50)
+      };
+    });
+    previewWrap.addEventListener("pointermove", (event) => {
+      if (!dragState || event.pointerId !== dragState.pointerId) return;
+      const rect = previewWrap.getBoundingClientRect();
+      const nextX = clampVal(dragState.baseX + ((event.clientX - dragState.startX) / Math.max(40, rect.width || 220)) * 100, -50, 150);
+      const nextY = clampVal(dragState.baseY + ((event.clientY - dragState.startY) / Math.max(40, rect.height || 124)) * 100, -50, 150);
+      currentSettings = { ...(currentSettings || {}), customBgPositionX: nextX, customBgPositionY: nextY };
+      syncOfficialThemeUi(currentSettings);
+      persistOfficialThemePatch({ customBgPositionX: nextX, customBgPositionY: nextY }, { statusText: "背景位置を更新しました", immediate: false });
+    });
+    const endOfficialDrag = (event) => {
+      if (!dragState || (event.pointerId !== undefined && event.pointerId !== dragState.pointerId)) return;
+      previewWrap.classList.remove("is-dragging");
+      dragState = null;
+    };
+    previewWrap.addEventListener("pointerup", endOfficialDrag);
+    previewWrap.addEventListener("pointercancel", endOfficialDrag);
+    previewWrap.addEventListener("wheel", (event) => {
+      if (!officialThemeBgUrl) return;
+      event.preventDefault();
+      const nextScale = clampVal(Number(currentSettings?.customBgScale ?? 100) + (event.deltaY < 0 ? 10 : -10), 40, 250);
+      currentSettings = { ...(currentSettings || {}), customBgScale: nextScale };
+      syncOfficialThemeUi(currentSettings);
+      persistOfficialThemePatch({ customBgScale: nextScale }, { statusText: `サイズを ${nextScale}% に更新しました`, immediate: false });
+    }, { passive: false });
+    previewWrap.addEventListener("dblclick", () => {
+      if (!officialThemeBgUrl) return;
+      persistOfficialThemePatch({ customBgPositionX: 50, customBgPositionY: 50, customBgScale: 100 }, { statusText: "背景の位置とサイズをリセットしました" });
+    });
 
     const fileInput = el("input");
     fileInput.type = "file";
@@ -381,6 +437,9 @@
     const bgBtns = el("div", "unipa-official-btn-group");
     bgBtns.append(
       createOfficialButton("画像を選択", "fa-upload", "select-bg", () => fileInput.click()),
+      createOfficialButton("位置リセット", "fa-undo", "reset-bg-transform", () => {
+        persistOfficialThemePatch({ customBgPositionX: 50, customBgPositionY: 50, customBgScale: 100 }, { statusText: "背景の位置とサイズをリセットしました" });
+      }),
       createOfficialButton("画像を削除", "fa-trash", "clear-bg", async () => {
         const bgKey = namespace.constants?.storageKeys?.customBgImage || "unipa.custom.bg-image";
         await namespace.storage.remove(bgKey);
@@ -411,18 +470,19 @@
             : "画像からの自動配色をONにしました"
         });
       }),
-      el("span", "unipa-official-note", "ライト／ダーク設定に合わせて背景画像から配色を自動調整します")
+      el("span", "unipa-official-note", "ライト／ダークに合わせて色を自動生成")
     );
-    addRow("画像から自動配色", [autoRow], 3);
+    addRow("画像から自動配色", [autoRow], 3, "customBgAutoTheme");
 
     // 5. 背景の調整スライダー
     const slidersWrap = el("div", "unipa-official-sliders");
     [
+      { key: "customBgScale", label: "サイズ", min: 40, max: 250, step: 5, unit: "%" },
       { key: "customBgOverlayOpacity", label: "背景の暗さ", min: 0, max: 85, step: 5, unit: "%" },
       { key: "customBgBlur", label: "ぼかし", min: 0, max: 12, step: 1, unit: "px" },
       { key: "customBgPanelOpacity", label: "パネルの不透明度", min: 65, max: 100, step: 1, unit: "%" },
-      { key: "customBgPositionX", label: "横位置", min: 0, max: 100, step: 5, unit: "%" },
-      { key: "customBgPositionY", label: "縦位置", min: 0, max: 100, step: 5, unit: "%" }
+      { key: "customBgPositionX", label: "横位置", min: -50, max: 150, step: 1, unit: "%" },
+      { key: "customBgPositionY", label: "縦位置", min: -50, max: 150, step: 1, unit: "%" }
     ].forEach((spec) => {
       const row = el("label", "unipa-official-slider");
       const range = el("input");
@@ -441,7 +501,7 @@
       row.append(el("span", "unipa-official-slider__label", spec.label), range, val);
       slidersWrap.append(row);
     });
-    addRow("背景の調整", [slidersWrap], 4);
+    addRow("背景の調整", [slidersWrap], 4, "customBgSliders");
 
     // 6. 科目ごとの色分け
     const courseColorRow = el("div", "unipa-official-inline");
@@ -451,7 +511,7 @@
           statusText: checked ? "科目ごとの色分けをONにしました" : "科目ごとの色分けをOFFにしました"
         });
       }),
-      el("span", "unipa-official-note", "授業カード・曜日別の科目カラーを適用します")
+      el("span", "unipa-official-note", "授業カード・時間割を科目別カラー化")
     );
     addRow("科目ごとの色分け", [courseColorRow], 5);
 
@@ -483,12 +543,18 @@
     });
     const modeNote = root.querySelector("[data-official-note='themeMode']");
     if (modeNote) {
-      modeNote.textContent = modeDisabled ? "手動カスタムカラーONのため固定中（画像自動配色ON時は切替可）" : "";
+      if (modeDisabled) {
+        modeNote.textContent = "カスタムカラー手動設定中のため固定";
+      } else if (bgOn && autoOn) {
+        modeNote.textContent = "画像から自動配色する際の明るさ基準";
+      } else {
+        modeNote.textContent = "";
+      }
     }
 
     setOfficialSwitchState(root.querySelector("[data-official-switch='customThemeEnabled']"), customOn);
     setOfficialSwitchState(root.querySelector("[data-official-switch='customBgEnabled']"), bgOn);
-    setOfficialSwitchState(root.querySelector("[data-official-switch='customBgAutoThemeEnabled']"), autoOn);
+    setOfficialSwitchState(root.querySelector("[data-official-switch='customBgAutoThemeEnabled']"), autoOn, !bgOn);
     setOfficialSwitchState(root.querySelector("[data-official-switch='courseColorCodingEnabled']"), settings.courseColorCodingEnabled !== false);
 
     const presets = namespace.constants?.customThemePresets || [];
@@ -511,7 +577,16 @@
     });
 
     const colorGroup = root.querySelector("[data-official-group='customColors']");
-    if (colorGroup) colorGroup.classList.toggle("is-dimmed", !customOn);
+    if (colorGroup) {
+      colorGroup.hidden = !customOn;
+      colorGroup.classList.toggle("is-dimmed", !customOn);
+    }
+    const bgControlsGroup = root.querySelector("[data-official-group='bgControls']");
+    if (bgControlsGroup) bgControlsGroup.hidden = !bgOn;
+    const autoRowEl = root.querySelector("[data-official-row='customBgAutoTheme']");
+    if (autoRowEl) autoRowEl.hidden = !bgOn;
+    const slidersRowEl = root.querySelector("[data-official-row='customBgSliders']");
+    if (slidersRowEl) slidersRowEl.hidden = !bgOn;
     ["customThemeBg", "customThemeSurface", "customThemeText", "customThemeAccent"].forEach((key) => {
       const input = root.querySelector(`[data-official-color='${key}']`);
       const code = root.querySelector(`[data-official-color-code='${key}']`);
@@ -524,6 +599,7 @@
     });
 
     [
+      { key: "customBgScale", unit: "%" },
       { key: "customBgOverlayOpacity", unit: "%" },
       { key: "customBgBlur", unit: "px" },
       { key: "customBgPanelOpacity", unit: "%" },
@@ -539,11 +615,18 @@
       }
       if (valEl) valEl.textContent = `${val}${unit}`;
     });
+    const previewWrapEl = root.querySelector(".unipa-official-bg-preview");
     const previewImg = root.querySelector(".unipa-official-bg-preview img");
+    const tf = namespace.themeUtils?.computeBackgroundTransform?.(settings) || {
+      needsFill: Number(settings.customBgPositionX ?? 50) !== 50 || Number(settings.customBgPositionY ?? 50) !== 50 || Number(settings.customBgScale ?? 100) < 100,
+      transform: `translate3d(${Number(settings.customBgPositionX ?? 50) - 50}%, ${Number(settings.customBgPositionY ?? 50) - 50}%, 0) scale(${(Number(settings.customBgScale ?? 100) / 100).toFixed(3)})`
+    };
+    if (previewWrapEl) {
+      if (officialThemeBgUrl && tf.needsFill) previewWrapEl.dataset.needsFill = "true";
+      else delete previewWrapEl.dataset.needsFill;
+    }
     if (previewImg) {
-      const px = settings.customBgPositionX ?? defaults.customBgPositionX ?? 50;
-      const py = settings.customBgPositionY ?? defaults.customBgPositionY ?? 50;
-      previewImg.style.objectPosition = `${px}% ${py}%`;
+      previewImg.style.transform = tf.transform;
     }
     const access = getOfficialProAccess();
     const previewBtn = root.querySelector("[data-official-action='pro-preview']");

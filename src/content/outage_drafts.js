@@ -1,25 +1,17 @@
 (function () {
   "use strict";
-  // 停止中 (2:00-5:00 定期メンテ等) のテキスト回答支援:
-  // キャッシュ表示は既存機能のまま、入力内容を下書き保存し、復旧後に自動提出する。
-  // ファイル添付のある課題は対象外。同一ページ継続が前提 (再読み込みでファイル選択は復元不可のため)。
+  // メンテナンス停止中 (2:00-5:00 定期メンテ等) および操作無効画面での下書き作成支援。
+  // 自動提出・自動再送は行わず、端末内に下書きを保存して復旧後の回答画面へ手動貼り付け/復元する。
   const namespace = globalThis.UnipaExt || {};
   const { sleep } = namespace.utils;
-  const DRAFT_INTERVAL_MS = 30000;
-  const POLL_INTERVAL_MS = 60000;
-  const SUBMIT_LABELS = ["一時保存", "保存", "提出", "回答", "送信", "登録"];
-  const BANNER_ID = "unipa-outage-draft-banner";
   const MAINT_PANEL_ID = "unipa-maintenance-draft-panel";
   const MAINT_KIND = "maintenance-item";
 
   let started = false;
   let config = {};
-  let draftTimer = null;
-  let pollTimer = null;
-  let inFlight = false;
-  let failureHookInstalled = false;
   let renderingMaintenance = false;
-  let confirmResolver = null;
+  let toastTimer = null;
+  let pasteConfirmCleanup = null;
   const pendingTimers = new Set();
   const exhaustedPageKeys = new Set();
 
@@ -41,52 +33,9 @@
     return route === "assignment" || route === "questionnaires";
   }
 
-  // 停止中とみなす条件: 設定ON かつ (定期メンテ時間帯 または 直近の提出失敗記録あり)
-  function failureRecorded() {
-    try {
-      const at = Number(sessionStorage.getItem("unipa.outage.failedAt") || 0);
-      return Date.now() - at < 6 * 60 * 60 * 1000;
-    } catch (_error) {
-      return false;
-    }
-  }
-
-  function isOutage() {
-    if (!started || config.outageAutoSubmitEnabled === false) return false;
-    if (namespace.utils?.isJstMaintenanceWindow?.()) return true;
-    return failureRecorded();
-  }
-
-  function trackFailure() {
-    try {
-      sessionStorage.setItem("unipa.outage.failedAt", String(Date.now()));
-    } catch (_error) {}
-  }
-
-  function hasFileField() {
-    return Boolean(document.querySelector("input[type='file']"));
-  }
-
-  function fieldKey(field, index) {
-    return field.id || field.name || `${field.tagName.toLowerCase()}:${index}`;
-  }
-
   function fieldValue(field) {
     if (field.matches?.("[contenteditable='true']")) return field.innerText || "";
     return field.value || "";
-  }
-
-  function collectTextFields() {
-    const fields = [];
-    document.querySelectorAll(
-      "#funcContent textarea, #funcContent input[type='text'], #funcContent input[type='search'], " +
-      "#funcContent input[type='email'], #funcContent input[type='number'], #funcContent input[type='tel'], " +
-      "#funcContent input[type='url'], #funcContent [contenteditable='true']"
-    ).forEach((field, index) => {
-      if (field.disabled || field.readOnly || field.closest?.("[data-unipa-extension]")) return;
-      fields.push({ key: fieldKey(field, index), value: fieldValue(field) });
-    });
-    return fields;
   }
 
   function pageKey() {
@@ -99,319 +48,35 @@
       const value = result[queueKey()];
       return Array.isArray(value) ? value : [];
     } catch (_error) {
-      // 読取失敗を空キューと区別する (呼出側が全体上書きを止めるため)
+      // 読取失敗を空配列と区別し、呼出側の全体上書きを止める
       return null;
     }
   }
 
   async function writeQueue(queue) {
     try {
-      await namespace.storage.write({ [queueKey()]: queue });
-    } catch (_error) {}
-  }
-
-  async function saveDraft() {
-    // 回答画面は route=unknown のため isTargetPage() では拾えない。復元対象を保存対象とする
-    if (!started || !isRestoreTargetPage()) return;
-    const fields = collectTextFields();
-    if (!fields.some((field) => String(field.value || "").trim())) return;
-    const queue = await readQueue();
-    if (queue === null) return;
-    const key = pageKey();
-    const prev = queue.find((item) => item.pageKey === key);
-    const entry = {
-      pageKey: key,
-      url: location.href,
-      title: document.title || "",
-      route: namespace.pageContext?.detectPageType?.() || "unknown",
-      fields,
-      autoSubmit: !hasFileField(),
-      confirmed: prev?.confirmed === true,
-      declined: prev?.declined === true,
-      updatedAt: new Date().toISOString()
-    };
-    const next = queue.filter((item) => item.pageKey !== key);
-    next.push(entry);
-    await writeQueue(next);
-    showBanner(entry.autoSubmit);
-  }
-
-  function ensureBanner() {
-    let banner = document.getElementById(BANNER_ID);
-    if (banner) return banner;
-    banner = document.createElement("div");
-    banner.id = BANNER_ID;
-    banner.dataset.unipaExtension = "true";
-    banner.setAttribute("role", "status");
-    const target = document.querySelector("#funcContent") || document.body;
-    target?.prepend(banner);
-    return banner;
-  }
-
-  function showBanner(autoSubmit) {
-    if (!isOutage()) {
-      document.getElementById(BANNER_ID)?.remove();
-      return;
-    }
-    const banner = ensureBanner();
-    banner.textContent = autoSubmit
-      ? "停止中：下書きを保存しました。復旧後に自動提出します。"
-      : "停止中：下書きを保存しました（ファイル提出ありのため自動提出はしません）。";
-  }
-
-  function hideBanner() {
-    document.getElementById(BANNER_ID)?.remove();
-  }
-
-  function findSubmitButton() {
-    const buttons = Array.from(document.querySelectorAll("#funcContent button, #funcContent input[type='button'], #funcContent input[type='submit']"));
-    return buttons.find((button) => {
-      if (button.disabled || button.offsetParent === null) return false;
-      const text = String(button.innerText || button.textContent || button.value || "").trim();
-      return SUBMIT_LABELS.some((label) => text === label || text.startsWith(label));
-    }) || null;
-  }
-
-  function restoreFields(entry) {
-    const all = Array.from(document.querySelectorAll(
-      "#funcContent textarea, #funcContent input[type='text'], #funcContent input[type='search'], " +
-      "#funcContent input[type='email'], #funcContent input[type='number'], #funcContent input[type='tel'], " +
-      "#funcContent input[type='url'], #funcContent [contenteditable='true']"
-    )).filter((field) => !field.closest?.("[data-unipa-extension]"));
-    entry.fields.forEach((saved, index) => {
-      const field = (saved.key && document.getElementById(saved.key)) ||
-        (saved.key && document.querySelector(`[name="${CSS.escape(saved.key)}"]`)) ||
-        all[index];
-      if (!field || field.disabled || field.readOnly || field.closest?.("[data-unipa-extension]")) return;
-      if (field.matches?.("[contenteditable='true']")) field.innerText = saved.value || "";
-      else field.value = saved.value || "";
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-      field.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-  }
-
-  function readStatusText() {
-    return Array.from(document.querySelectorAll(".ui-messages-info, .ui-growl-item, #messageDialogArea, .ui-messages-error"))
-      .map((node) => node.textContent || "").join(" ").trim();
-  }
-
-  function waitForSubmitResult(timeoutMs = 9000, baseline = readStatusText()) {
-    return new Promise((resolve) => {
-      const startedAt = Date.now();
-      const timer = window.setInterval(() => {
-        if (!started) {
-          clearInterval(timer);
-          resolve(false);
-          return;
-        }
-        const text = readStatusText();
-        if (text && text !== baseline) {
-          if (/エラー|失敗|メンテナンス|停止中/.test(text)) {
-            clearInterval(timer);
-            resolve(false);
-            return;
-          }
-          if (/保存|登録|完了|提出|受付/.test(text)) {
-            clearInterval(timer);
-            resolve(true);
-            return;
-          }
-        }
-        if (Date.now() - startedAt >= timeoutMs) {
-          clearInterval(timer);
-          resolve(false);
-        }
-      }, 300);
-    });
-  }
-
-  async function checkRecovered() {
-    if (namespace.utils?.isJstMaintenanceWindow?.()) return false;
-    try {
-      const response = await fetch(location.href, { method: "HEAD", credentials: "same-origin", cache: "no-store" });
-      if (!response.ok) return false;
-      const finalUrl = String(response.url || "").toLowerCase();
-      if (/pky00101|pky50101|shibboleth|microsoftonline|\/login/.test(finalUrl)) return false;
-      return true;
-    } catch (_error) {
-      return false;
-    }
-  }
-
-  function confirmAutoSubmit(entry) {
-    return new Promise((resolve) => {
-      confirmResolver = resolve;
-      if (document.getElementById("unipa-outage-confirm")) {
-        resolve(false);
-        return;
-      }
-      const overlay = document.createElement("div");
-      overlay.id = "unipa-outage-confirm";
-      overlay.dataset.unipaExtension = "true";
-      overlay.setAttribute("role", "dialog");
-      overlay.setAttribute("aria-modal", "true");
-      overlay.className = "unipa-outage-overlay";
-      const box = document.createElement("div");
-      box.className = "unipa-outage-dialog";
-      const title = document.createElement("p");
-      title.className = "unipa-outage-dialog-title";
-      title.textContent = "サービスが復旧しました";
-      const body = document.createElement("p");
-      body.className = "unipa-outage-dialog-body";
-      body.textContent = `下書き「${entry.title || "無題"}」を自動提出しますか？`;
-      const actions = document.createElement("div");
-      actions.className = "unipa-outage-dialog-actions";
-      const okButton = document.createElement("button");
-      okButton.type = "button";
-      okButton.className = "unipa-outage-button is-primary";
-      okButton.textContent = "提出する";
-      const cancelButton = document.createElement("button");
-      cancelButton.type = "button";
-      cancelButton.className = "unipa-outage-button";
-      cancelButton.textContent = "あとで手動提出";
-      const done = (value) => {
-        if (confirmResolver === resolve) confirmResolver = null;
-        overlay.remove();
-        resolve(value);
-      };
-      okButton.addEventListener("click", () => done(true));
-      cancelButton.addEventListener("click", () => done(false));
-      actions.append(cancelButton, okButton);
-      box.append(title, body, actions);
-      overlay.append(box);
-      document.body?.appendChild(overlay);
-      okButton.focus();
-    });
-  }
-
-  function clearStaleFailureFlagIfHealthy() {
-    try {
-      if (!sessionStorage.getItem("unipa.outage.failedAt")) return;
-      if (namespace.utils?.isJstMaintenanceWindow?.()) return;
-      if (document.getElementById("portalSupport") || document.getElementById("menuForm")) {
-        sessionStorage.removeItem("unipa.outage.failedAt");
-      }
+      await namespace.storage.write({ [queueKey()]: (queue || []).slice(-20) });
     } catch (_error) {}
   }
 
   function isVisibleNode(node) {
     if (!node || node.nodeType !== 1) return false;
-    if (namespace.utils?.isElementHidden ? namespace.utils.isElementHidden(node) : (
-      node.hidden || node.getAttribute?.("aria-hidden") === "true" ||
-      node.style?.display === "none" || node.style?.visibility === "hidden" ||
-      node.classList?.contains?.("ui-hidden-container") || node.classList?.contains?.("ui-helper-hidden")
-    )) return false;
-    let isFixed = false;
-    try {
-      if (typeof getComputedStyle === "function") {
-        const cs = getComputedStyle(node);
-        if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0") return false;
-        isFixed = cs.position === "fixed";
-      }
-    } catch (_error) {}
-    return node.offsetParent !== null || isFixed;
+    if (node.hidden || node.getAttribute?.("aria-hidden") === "true") return false;
+    if (node.classList?.contains?.("ui-hidden-container") || node.classList?.contains?.("ui-helper-hidden")) return false;
+    if (node.style?.display === "none" || node.style?.visibility === "hidden") return false;
+    if (typeof window.getComputedStyle === "function") {
+      try {
+        const style = window.getComputedStyle(node);
+        if (style && (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0)) {
+          return false;
+        }
+      } catch (_error) {}
+    }
+    return node.offsetParent !== null || node.style?.position === "fixed";
   }
 
-  async function flushQueue() {
-    if (inFlight || !started) return;
-    // 通常ログイン中のページで不要な HEAD リクエストを撃って JSF セッションを壊さない。
-    // 停止中/直近提出失敗からの復旧確認が必要な場合、または対象ページに下書きキューがある場合のみ処理する。
-    if (!isRestoreTargetPage()) return;
-    const queue = await readQueue();
-    if (queue === null) return;
-    const pendingSubmitQueue = queue.filter((item) => item && item.kind !== MAINT_KIND);
-    if (!pendingSubmitQueue.length) {
-      hideBanner();
-      return;
-    }
-    const entry = pendingSubmitQueue.find((item) => item.pageKey === pageKey());
-    if (!entry) return;
-    if (namespace.utils?.isJstMaintenanceWindow?.()) {
-      showBanner(entry.autoSubmit);
-      return;
-    }
-    if (entry.declined) return;
-    if (!entry.autoSubmit) {
-      namespace.utils.debugLog?.("outage", "ファイル提出ありのため手動提出を案内", { title: entry.title });
-      return;
-    }
-    if (!findSubmitButton()) return;
-    if (failureRecorded() && !await checkRecovered()) {
-      showBanner(entry.autoSubmit);
-      return;
-    }
-    inFlight = true;
-    try {
-      if (!entry.confirmed) {
-        const accepted = await confirmAutoSubmit(entry);
-        if (!started) return;
-        if (!accepted) {
-          entry.declined = true;
-          const freshQueue = await readQueue();
-          if (freshQueue === null) return;
-          await writeQueue(freshQueue.map((item) => item.pageKey === entry.pageKey ? entry : item));
-          showToast("手動で提出してください");
-          return;
-        }
-        entry.confirmed = true;
-        const freshQueue = await readQueue();
-        if (freshQueue === null) return;
-        await writeQueue(freshQueue.map((item) => item.pageKey === entry.pageKey ? entry : item));
-      }
-      const button = findSubmitButton();
-      if (!button) return;
-      restoreFields(entry);
-      const baseline = readStatusText();
-      button.click();
-      let ok = await waitForSubmitResult(9000, baseline);
-      if (!started) return;
-      if (!ok) {
-        const fallback = await namespace.utils.postPartialForm?.(button);
-        namespace.utils.debugLog?.("outage", "予備経路", fallback);
-        ok = fallback?.ok === true;
-      }
-      if (ok) {
-        const doneTitle = normalizeItemTitle(entry.title);
-        const freshQueue = await readQueue();
-        if (freshQueue === null) return;
-        await writeQueue(freshQueue.filter((item) => item.pageKey !== entry.pageKey &&
-          !(item?.kind === MAINT_KIND && normalizeItemTitle(item.title) === doneTitle)));
-        hideBanner();
-        namespace.utils.debugLog?.("outage", "自動提出しました", { title: entry.title });
-      } else {
-        trackFailure();
-      }
-    } finally {
-      inFlight = false;
-    }
-  }
-
-  function installFailureHook() {
-    if (failureHookInstalled) return;
-    failureHookInstalled = true;
-    document.addEventListener("click", (event) => {
-      if (!started) return;
-      const button = event.target?.closest?.("button, input[type='button'], input[type='submit']");
-      if (!button || !isRestoreTargetPage()) return;
-      const text = String(button.innerText || button.textContent || button.value || "").trim();
-      if (!SUBMIT_LABELS.some((label) => text === label || text.startsWith(label))) return;
-      // 押下後にエラー・メンテナンス画面へ遷移または可視のエラーメッセージが出た場合のみ停止記録する
-      // (全ページに非表示常駐する .errMessageDlgAlt2 等の誤爆を防ぐため可視ノードのみ検査)
-      trackTimeout(() => {
-        const errAreaText = Array.from(document.querySelectorAll(
-          ".ui-messages-error, .errMessage, .errMessageDlgAlt, .errMessageDlgAlt2, .warnMessageDlgAlt, .ui-message-error, #errArea"
-        ))
-          .filter(isVisibleNode)
-          .map((node) => String(node.innerText || node.textContent || ""))
-          .join(" ");
-        const titleText = String(document.title || "");
-        const hasOutageSignal = /メンテナンス|サービス停止|利用停止|利用時間外|システム停止|503/i.test(`${titleText} ${errAreaText}`);
-        if (hasOutageSignal) {
-          trackFailure();
-          saveDraft().catch(() => {});
-        }
-      }, 4000);
-    }, true);
+  function hasNormalPortalOrCourseShell() {
+    return Boolean(document.querySelector("#funcContent, .yobiContArea, .jugyoListArea, #menuForm, #portalSupport, #loginForm"));
   }
 
   function showToast(message) {
@@ -421,18 +86,18 @@
       toast.id = "unipa-outage-draft-toast";
       toast.dataset.unipaExtension = "true";
       toast.setAttribute("role", "status");
-      toast.style.display = "none";
+      toast.setAttribute("aria-live", "polite");
+      toast.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483000;max-width:340px;padding:10px 14px;border-radius:8px;font-size:13px;font-weight:600;";
       document.body?.appendChild(toast);
     }
     toast.textContent = message;
     toast.style.display = "block";
-    window.setTimeout(() => { toast.style.display = "none"; }, 4000);
-  }
-
-  // 停止画面での起案パネル + 復旧後の自動復元 (B方式)。
-  // サーバー通信不可のためキャッシュ一覧から件名を起こし、本文は件名IDで端末保存する。
-  function hasNormalPortalOrCourseShell() {
-    return Boolean(document.querySelector("#funcContent, .yobiContArea, .jugyoListArea, #menuForm, #portalSupport, #loginForm"));
+    clearTimeout(toastTimer);
+    pendingTimers.delete(toastTimer);
+    toastTimer = trackTimeout(() => {
+      toast.style.display = "none";
+      toastTimer = null;
+    }, 4000);
   }
 
   function isSessionOrLogoutErrorPage(bodyText) {
@@ -456,8 +121,6 @@
 
   const normalizeItemTitle = namespace.utils.normalizeKey;
 
-  // 操作継続不能画面 (「この画面を閉じてください」系) に起案パネルを出す。
-  // 既知の画面 (profile/assignment等) およびログアウト・タイムアウト・再ログイン画面では絶対に出さない。
   function isDeadEndErrorPage() {
     if (isMaintenancePage() || hasNormalPortalOrCourseShell()) return false;
     try {
@@ -470,20 +133,18 @@
     return true;
   }
 
-  // 回答画面は一覧の .enqHeaderGrid を持たないため独自に判定する。
-  // (detectPageType を変えると巡回・走査に波及するため、復元判定はここに閉じる)
   function isAnswerPage() {
     return Boolean(document.querySelector(".enqHeaderTitle"));
   }
 
   function isRestoreTargetPage() {
-    if (isTargetPage()) return true;
-    return isAnswerPage();
+    return isTargetPage() || isAnswerPage();
   }
 
   function restoredMarkKey(key) {
     return `unipa.outage.restored.${key}`;
   }
+
   function isMarkedRestored(key) {
     try {
       return sessionStorage.getItem(restoredMarkKey(key)) === "1";
@@ -504,7 +165,6 @@
     } catch (_error) {}
   }
 
-  // 設問単位の起案に対応するため、処理済み記録は draft.key 単位とする
   function draftMarkKey(draft) {
     return draft.key || draft.itemId;
   }
@@ -519,7 +179,6 @@
     return (queue || []).filter((item) => item?.kind === MAINT_KIND);
   }
 
-  // 設問単位の起案。key = itemId または itemId#index。旧形式 (keyなし) は単一メモ扱い。
   function draftKey(itemId, questionIndex) {
     return questionIndex === undefined || questionIndex < 0 ? itemId : `${itemId}#${questionIndex}`;
   }
@@ -630,7 +289,6 @@
     field.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  // 実ページ側の件名特定。ID一致が最優先、なければ題名 (+科目) 照合に退化する。
   function pageItemIdentity() {
     const route = namespace.pageContext?.detectPageType?.() || "unknown";
     if (route === "assignment") {
@@ -656,7 +314,6 @@
       return true;
     });
     if (byTitle) return byTitle;
-    // 一覧題名に実施者名が付く場合等のずれを吸収する (短文の誤爆防止で8文字以上)
     if (wantTitle.length >= 8) {
       return drafts.find((draft) => {
         const has = normalizeItemTitle(draft.title);
@@ -666,17 +323,19 @@
     return null;
   }
 
-  // 欄下の貼り付けボタン方式。空欄1つの場合の自動転記と併用する。
   function removePasteButtons(itemId) {
     document.querySelectorAll(`[data-unipa-paste="${CSS.escape(itemId)}"]`).forEach((node) => node.remove());
   }
 
   function showPasteConfirm(draft, field) {
     if (document.getElementById("unipa-outage-paste-confirm")) return;
+    const previouslyFocused = document.activeElement;
     const overlay = document.createElement("div");
     overlay.id = "unipa-outage-paste-confirm";
     overlay.dataset.unipaExtension = "true";
     overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "メンテナンス中の下書きを貼り付け確認");
     overlay.className = "unipa-outage-overlay";
     const box = document.createElement("div");
     box.className = "unipa-outage-dialog";
@@ -688,6 +347,7 @@
     body.textContent = `「${draft.title || "無題"}」の内容は以下の通りです。`;
     const area = document.createElement("textarea");
     area.readOnly = true;
+    area.setAttribute("aria-label", "貼り付ける下書きの内容");
     area.value = draft.text || "";
     area.className = "unipa-outage-dialog-field";
     const actions = document.createElement("div");
@@ -700,28 +360,44 @@
     cancelButton.type = "button";
     cancelButton.className = "unipa-outage-button";
     cancelButton.textContent = "キャンセル";
-    okButton.addEventListener("click", () => {
+    const onKeydown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        closeConfirm();
+      }
+    };
+    const closeConfirm = ({ restoreFocus = true, fallbackFocus = null } = {}) => {
+      document.removeEventListener("keydown", onKeydown, true);
       overlay.remove();
+      pasteConfirmCleanup = null;
+      if (restoreFocus) {
+        const target = previouslyFocused?.isConnected ? previouslyFocused : fallbackFocus;
+        target?.focus?.();
+      }
+    };
+    pasteConfirmCleanup = closeConfirm;
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) closeConfirm();
+    });
+    okButton.addEventListener("click", () => {
       if (!document.contains(field) || String(fieldValue(field) || "").trim()) {
+        closeConfirm();
         showToast("欄が使用中のため貼り付けませんでした");
         return;
       }
       fillField(field, draft.text || "");
       markRestored(draftMarkKey(draft));
       removePasteButtons(draft.itemId);
-      namespace.utils.debugLog?.("outage", "起案を貼り付け", { title: draft.title });
-      // 手動提出の成功を見届けて起案を破棄する (失敗・離脱時は残す)
-      waitForSubmitResult(30000).then((ok) => {
-        if (!ok) return;
-        const doneTitle = normalizeItemTitle(draft.title);
-        removeMaintenanceDrafts((entry) => normalizeItemTitle(entry.title) === doneTitle).catch(() => {});
-      }).catch(() => {});
+      closeConfirm({ restoreFocus: true, fallbackFocus: field });
+      showToast("下書きを貼り付けました。内容を確認して手動で提出してください。");
     });
-    cancelButton.addEventListener("click", () => overlay.remove());
+    cancelButton.addEventListener("click", () => closeConfirm());
     actions.append(cancelButton, okButton);
     box.append(title, body, area, actions);
     overlay.append(box);
     document.body?.appendChild(overlay);
+    document.addEventListener("keydown", onKeydown, true);
     okButton.focus();
   }
 
@@ -743,34 +419,26 @@
   }
 
   async function tryRestoreMaintenanceDraft(attempt = 1) {
-    if (!started || isMaintenancePage() || !isRestoreTargetPage()) return;
+    if (!started || config.outageAutoSubmitEnabled === false || isMaintenancePage() || !isRestoreTargetPage()) return;
     if (attempt === 1 && exhaustedPageKeys.has(pageKey())) return;
     const queue = await readQueue();
+    if (queue === null) return;
     const drafts = readMaintenanceDrafts(queue);
-    // 処理済み扱いでも欄に本文がなければ再試行する (再読み込みで消失した場合)
     drafts.filter((draft) => isMarkedRestored(draftMarkKey(draft))).forEach((draft) => {
       if (!textFieldValues().some((value) => value === String(draft.text || ""))) {
         unmarkRestored(draftMarkKey(draft));
-        namespace.utils.debugLog?.("outage", "復元再試行", { title: draft.title });
       }
     });
     const pending = drafts.filter((draft) => !isMarkedRestored(draftMarkKey(draft)));
-    namespace.utils.debugLog?.("outage", "復元待機", { attempt, master: config.outageAutoSubmitEnabled !== false, drafts: drafts.length, pending: pending.length });
-    if (config.outageAutoSubmitEnabled === false || !pending.length) return;
+    if (!pending.length) return;
     const identity = pageItemIdentity();
-    namespace.utils.debugLog?.("outage", "復元照合", { attempt, identity, pending: pending.length });
     const draft = matchMaintenanceDraft(pending, identity);
     if (!draft) {
-      // Ajax遅延描画に備えて最大3回再試行する
       if (attempt < 3) trackTimeout(() => tryRestoreMaintenanceDraft(attempt + 1).catch(() => {}), 5000);
-      else {
-        exhaustedPageKeys.add(pageKey());
-        namespace.utils.debugLog?.("outage", "復元不一致", { identity });
-      }
+      else exhaustedPageKeys.add(pageKey());
       return;
     }
     const itemDrafts = pending.filter((entry) => entry.itemId === draft.itemId);
-    // 設問紐付けのある起案は対応欄へ直接転記する (設問と欄が1対1のため安全)
     const textFieldsNow = Array.from(document.querySelectorAll(
       "#funcContent textarea, #funcContent input[type='text'], #funcContent [contenteditable='true']"
     ));
@@ -791,25 +459,12 @@
     });
     if (exactFilled) {
       removePasteButtons(draft.itemId);
-      showToast(`メンテナンス中の下書きを${exactFilled}件復元しました。内容を確認して提出してください。`);
-      namespace.utils.debugLog?.("outage", "起案を設問へ復元", { title: draft.title, filled: exactFilled });
-      // 手動提出の成功を見届けて起案を破棄する (失敗・離脱時は残す)
-      waitForSubmitResult(30000).then((ok) => {
-        if (!ok) return;
-        const doneTitle = normalizeItemTitle(draft.title);
-        removeMaintenanceDrafts((entry) => normalizeItemTitle(entry.title) === doneTitle).catch(() => {});
-      }).catch(() => {});
+      showToast(`メンテナンス中の下書きを${exactFilled}件復元しました。内容を確認して手動で提出してください。`);
       return;
     }
-    // 紐付けなしの旧形式メモは従来の単一欄・ボタン方式で扱う
     const legacy = itemDrafts.find((entry) => !entry.fieldKey && !(entry.fieldIndex >= 0));
-    if (!legacy) {
-      namespace.utils.debugLog?.("outage", "復元なし（対応欄なしor記入済み）", { title: draft.title });
-      return;
-    }
+    if (!legacy) return;
     renderPasteButtons(legacy);
-    namespace.utils.debugLog?.("outage", "貼り付けボタンを表示", { title: legacy.title });
-    // 遅延描画の欄にも追従する (貼り付け済みなら何もしない)
     [5000, 10000].forEach((delay) => {
       trackTimeout(() => {
         if (!started || isMarkedRestored(draftMarkKey(legacy))) return;
@@ -818,44 +473,22 @@
     });
     const empties = emptyTextFields();
     if (empties.length === 1) {
-      // 空欄が1つの場合のみ自動転記する。逐次描画で欄が増える場合があるため、
-      // 4秒後に数が安定していることを確認する
       const first = empties[0];
       await sleep(4000);
       if (!started) return;
       const again = emptyTextFields();
-      if (again.length !== 1 || again[0] !== first) {
-        namespace.utils.debugLog?.("outage", "復元保留（欄が変動）", { title: legacy.title, count: again.length });
-        return;
-      }
+      if (again.length !== 1 || again[0] !== first) return;
       markRestored(draftMarkKey(legacy));
       fillField(first, legacy.text || "");
       removePasteButtons(legacy.itemId);
-      showToast("メンテナンス中の下書きを復元しました。内容を確認して提出してください。");
-      namespace.utils.debugLog?.("outage", "起案を復元", { title: legacy.title });
-      // 手動提出の成功を見届けて起案を破棄する (失敗・離脱時は残す)
-      waitForSubmitResult(30000).then((ok) => {
-        if (!ok) return;
-        const doneTitle = normalizeItemTitle(legacy.title);
-        removeMaintenanceDrafts((entry) => normalizeItemTitle(entry.title) === doneTitle).catch(() => {});
-      }).catch(() => {});
-      return;
-    }
-    if (!empties.length) {
-      namespace.utils.debugLog?.("outage", "復元なし（空欄ゼロ）", { title: legacy.title });
-      return;
+      showToast("メンテナンス中の下書きを復元しました。内容を確認して手動で提出してください。");
     }
   }
 
   async function renderMaintenancePanel() {
-    const deadEnd = !isMaintenancePage() && isDeadEndErrorPage();
-    // 停止中起案パネルはメンテ中/提出失敗時、操作無効画面(deadEnd)は通常時も復帰導線と起案を表示する
-    if (!started || config.outageAutoSubmitEnabled === false ||
-        (!deadEnd && !(namespace.utils?.isJstMaintenanceWindow?.() || failureRecorded()))) {
-      document.getElementById(MAINT_PANEL_ID)?.remove();
-      return;
-    }
-    if (!isMaintenancePage() && !deadEnd) {
+    const maint = isMaintenancePage();
+    const deadEnd = !maint && isDeadEndErrorPage();
+    if (!started || config.outageAutoSubmitEnabled === false || (!maint && !deadEnd)) {
       document.getElementById(MAINT_PANEL_ID)?.remove();
       return;
     }
@@ -869,7 +502,7 @@
       } catch (_error) {
         items = [];
       }
-      queue = await readQueue().catch(() => []);
+      queue = (await readQueue().catch(() => null)) || [];
       if (!started || document.getElementById(MAINT_PANEL_ID)) return;
     } finally {
       renderingMaintenance = false;
@@ -988,8 +621,8 @@
     const intro = document.createElement("p");
     intro.className = "unipa-outage-intro";
     intro.textContent = deadEnd
-      ? "この画面は操作できませんが、入力内容は端末に自動保存され、課題・回答画面を開くと自動復元します。"
-      : "サービス停止中（503応答）は直接提出できないため、ここでの入力を端末へ自動保存し、再開・ログイン後の課題画面で自動復元／提出します。";
+      ? "この画面は操作できませんが、入力内容は端末に自動保存され、課題・回答画面を開くと手動貼り付け／復元できます（自動提出は行いません）。"
+      : "サービス停止中は直接提出できないため、ここでの入力を端末へ自動保存し、再開・ログイン後の課題画面で手動貼り付け／復元できます（自動提出は行いません）。";
     panel.append(headRow, intro);
     if (!items.length) {
       const empty = document.createElement("p");
@@ -1053,45 +686,24 @@
   function start(settings) {
     config = { ...(settings || {}) };
     if (started) {
-      // 設定変更を即時反映する (OFF時はパネルを撤去)
       renderMaintenancePanel().catch(() => {});
       return;
     }
     if (window.top !== window) return;
+    if (config.outageAutoSubmitEnabled === false) return;
     started = true;
-    clearStaleFailureFlagIfHealthy();
-    installFailureHook();
     if (isMaintenancePage() || isDeadEndErrorPage()) renderMaintenancePanel().catch(() => {});
     else trackTimeout(() => tryRestoreMaintenanceDraft().catch(() => {}), 3000);
-    draftTimer = window.setInterval(() => {
-      if (isOutage()) saveDraft().catch(() => {});
-      else hideBanner();
-    }, DRAFT_INTERVAL_MS);
-    pollTimer = window.setInterval(() => {
-      if (isMaintenancePage() || isDeadEndErrorPage()) return;
-      flushQueue().catch(() => {});
-      tryRestoreMaintenanceDraft().catch(() => {});
-    }, POLL_INTERVAL_MS);
   }
 
   function stop() {
     started = false;
-    // 確認ダイアログのPromiseを解決しないと flushQueue の await が永久に詰まる
-    if (confirmResolver) {
-      const settle = confirmResolver;
-      confirmResolver = null;
-      settle(false);
-    }
-    clearInterval(draftTimer);
-    clearInterval(pollTimer);
-    draftTimer = null;
-    pollTimer = null;
     pendingTimers.forEach((id) => clearTimeout(id));
     pendingTimers.clear();
+    toastTimer = null;
+    pasteConfirmCleanup?.({ restoreFocus: false });
     exhaustedPageKeys.clear();
-    hideBanner();
     document.getElementById(MAINT_PANEL_ID)?.remove();
-    document.getElementById("unipa-outage-confirm")?.remove();
     document.getElementById("unipa-outage-draft-toast")?.remove();
     document.getElementById("unipa-outage-paste-confirm")?.remove();
     document.querySelectorAll("[data-unipa-paste]")?.forEach((node) => node.remove());
@@ -1105,10 +717,8 @@
       isMaintenancePage,
       isDeadEndErrorPage,
       isSessionOrLogoutErrorPage,
-      clearStaleFailureFlagIfHealthy,
-      confirmAutoSubmit,
       readQueue,
-      saveDraft
+      saveMaintenanceDraft
     }
   };
   globalThis.UnipaExt = namespace;

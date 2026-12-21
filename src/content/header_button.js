@@ -9,6 +9,7 @@
   // ページ内オーバーレイ (設定画面・更新履歴) を開く。frameUrl を渡すと iframe で表示する。
   // variant: "center" で画面中央・大きく表示する (更新履歴用)。
   let activeFrameWindow = null;
+  let previouslyFocused = null;
   let spotlightRepositionHandler = null;
   let spotlightEscHandler = null;
   let spotlightCheckPending = false;
@@ -21,10 +22,19 @@
   }
 
   function closeOverlay() {
+    const hadOverlay = Boolean(document.getElementById(OVERLAY_ID));
     document.getElementById(OVERLAY_ID)?.remove();
     activeFrameWindow = null;
     document.removeEventListener("keydown", closeOverlayOnEscape, true);
     window.removeEventListener("message", closeOverlayOnMessage);
+    const settingsBtn = document.getElementById("unipa-ksmappyon-settings-button");
+    settingsBtn?.setAttribute("aria-expanded", "false");
+    const restoreTarget = previouslyFocused;
+    previouslyFocused = null;
+    if (hadOverlay) {
+      const target = restoreTarget?.isConnected ? restoreTarget : settingsBtn;
+      target?.focus?.();
+    }
   }
 
   function openOverlay({ title, frameUrl, variant }) {
@@ -48,6 +58,7 @@
       closeOverlay();
     }
     if (!document.body) return;
+    previouslyFocused = document.activeElement;
     const overlay = document.createElement("div");
     overlay.id = OVERLAY_ID;
     overlay.dataset.unipaExtension = "true";
@@ -63,7 +74,9 @@
     const closeButton = document.createElement("button");
     closeButton.type = "button";
     closeButton.className = "unipa-settings-close";
-    closeButton.textContent = "閉じる";
+    closeButton.textContent = "×";
+    closeButton.setAttribute("aria-label", "設定を閉じる");
+    closeButton.title = "閉じる (Esc)";
     closeButton.addEventListener("click", closeOverlay);
     const frame = document.createElement("iframe");
     frame.className = "unipa-settings-frame";
@@ -76,9 +89,11 @@
     dialog.append(closeButton, frame);
     overlay.append(backdrop, dialog);
     document.body?.append(overlay);
+    document.getElementById("unipa-ksmappyon-settings-button")?.setAttribute("aria-expanded", "true");
     activeFrameWindow = frame.contentWindow || null;
     document.addEventListener("keydown", closeOverlayOnEscape, true);
     window.addEventListener("message", closeOverlayOnMessage);
+    closeButton.focus?.();
   }
 
   function closeOverlayOnEscape(event) {
@@ -91,7 +106,7 @@
 
   // 設定ボタンを押したときの既定表示 (全画面設定)
   function openSettingsOverlay() {
-    openOverlay({ title: "pyonの設定", frameUrl: chrome.runtime.getURL("src/popup/popup.html") });
+    openOverlay({ title: "pyonの設定", frameUrl: chrome.runtime.getURL("src/popup/popup.html?embedded=1") });
   }
 
   function removeInstallSpotlight() {
@@ -120,9 +135,9 @@
   function positionInstallSpotlight(target, ring, popover) {
     if (!target?.isConnected || !ring || !popover) return;
     const rect = target.getBoundingClientRect();
-    const pad = 6;
-    const left = Math.max(4, Math.round(rect.left - pad));
-    const top = Math.max(4, Math.round(rect.top - pad));
+    const pad = 2;
+    const left = Math.max(0, Math.round(rect.left - pad));
+    const top = Math.max(0, Math.round(rect.top - pad));
     const width = Math.max(36, Math.round(rect.width + pad * 2));
     const height = Math.max(36, Math.round(rect.height + pad * 2));
     ring.style.left = `${left}px`;
@@ -165,8 +180,8 @@
       const desc = document.createElement("p");
       const licensingOn = Boolean(namespace.license?.isLicensingEnabled?.());
       desc.textContent = licensingOn
-        ? "テーマ・ダッシュボード・各機能の設定や Pro 認証は右上の「pyon」ボタン（またはツールバーアイコン）から開けます。"
-        : "テーマ・ダッシュボード・各機能の設定は右上の「pyon」ボタン（またはツールバーアイコン）からいつでも開けます。";
+        ? "テーマ変更・機能設定・Pro 認証は右上の「pyon」からいつでも開けます。"
+        : "テーマ変更・機能の ON/OFF は右上の「pyon」からいつでも調整できます。";
       const actions = document.createElement("div");
       actions.className = "unipa-settings-spotlight__actions";
       const openBtn = document.createElement("button");
@@ -227,6 +242,8 @@
     anchor.href = "#";
     anchor.setAttribute("aria-label", "pyonの設定を開く");
     anchor.setAttribute("title", "pyonの設定を開く");
+    anchor.setAttribute("aria-haspopup", "dialog");
+    anchor.setAttribute("aria-expanded", "false");
     // web_accessible_resources で公開済みの画像のみ使える (icon-48)。
     let iconUrl = "";
     try {

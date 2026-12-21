@@ -92,12 +92,43 @@
     field.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  function getDraftPageKey() {
+  function getLegacyDraftPageKey() {
     const norm = namespace.utils?.normalizeText || ((v) => String(v || "").replace(/[\s　]+/g, " ").trim());
     const contextHint = norm(
       document.querySelector(".cpTopArea .cpTgtName, [id*='kdiTstAccordion'] .ui-accordion-header, .enqHeaderGrid .enqName, #funcHeader h1, #funcHeader h2, #funcContent h1, #funcContent h2")?.textContent || ""
     ).slice(0, 80);
     return `${location.pathname || "/"}::${contextHint || "default"}`;
+  }
+
+  function readAssignmentItemTitle(norm) {
+    const accSel = namespace.selectors?.DOM?.assignmentAccordion || "[id*='kdiTstAccordion']";
+    const rows = Array.from(document.querySelectorAll(`${accSel} .singleTable tr, .singleTable tr`));
+    for (const row of rows) {
+      const label = norm(row.querySelector?.("th, td:first-child")?.textContent || "");
+      if (/^課題名$|^アンケート名$|^テスト名$/.test(label)) {
+        const val = norm(row.querySelector?.("td:nth-child(2)")?.textContent || "");
+        if (val) return val.slice(0, 80);
+      }
+    }
+    return "";
+  }
+
+  function getDraftPageKey() {
+    const norm = namespace.utils?.normalizeText || ((v) => String(v || "").replace(/[\s　]+/g, " ").trim());
+    const headerText = norm(document.querySelector("#funcHeader")?.textContent || "");
+    const funcIdMatch = headerText.match(/\[([A-Za-z0-9]+)\]/);
+    // JSF POST遷移ではlocation.pathnameが1画面遅延するため[FuncId]を優先する
+    const scope = funcIdMatch ? funcIdMatch[1] : (location.pathname || "/");
+    const courseSel = namespace.selectors?.DOM?.courseTopArea || ".cpTopArea .cpTgtName";
+    const courseName = norm(document.querySelector(courseSel)?.textContent || "").slice(0, 80);
+    const itemTitle = readAssignmentItemTitle(norm)
+      || norm(document.querySelector(".enqHeaderGrid .enqName, #funcContent h1, #funcContent h2")?.textContent || "").slice(0, 80);
+    const parts = [courseName, itemTitle].filter(Boolean);
+    if (!parts.length) {
+      const fallback = norm(document.querySelector("#funcHeader h1, #funcHeader h2")?.textContent || "").slice(0, 80);
+      parts.push(fallback || "default");
+    }
+    return `${scope}::${parts.join("::")}`;
   }
 
   function formatDraftTime(iso) {
@@ -183,11 +214,18 @@
     localSaveTimer = null;
     document.getElementById(DRAFT_BAR_ID)?.remove();
     const pageKey = getDraftPageKey();
+    const legacyKey = getLegacyDraftPageKey();
     const map = await readDraftMap();
+    let changedMap = false;
     if (map?.[pageKey]) {
       delete map[pageKey];
-      await writeDraftMap(map);
+      changedMap = true;
     }
+    if (legacyKey !== pageKey && map?.[legacyKey]) {
+      delete map[legacyKey];
+      changedMap = true;
+    }
+    if (changedMap) await writeDraftMap(map);
   }
 
   function removeDraftRestoreBar() {
@@ -199,9 +237,10 @@
     const fields = collectDraftFields();
     if (!fields.length) return;
     const pageKey = getDraftPageKey();
+    const legacyKey = getLegacyDraftPageKey();
     if (restoreCheckedKey === pageKey && document.getElementById(DRAFT_BAR_ID)) return;
     const map = await readDraftMap();
-    const saved = map?.[pageKey];
+    const saved = map?.[pageKey]?.fields ? map[pageKey] : (legacyKey !== pageKey ? map?.[legacyKey] : null);
     if (!saved?.fields || typeof saved.fields !== "object") return;
 
     const restorable = fields
@@ -219,6 +258,7 @@
     bar.className = "unipa-local-draft-bar";
     bar.dataset.unipaExtension = "true";
     bar.setAttribute("role", "status");
+    bar.setAttribute("aria-live", "polite");
 
     const stamp = formatDraftTime(saved.updatedAt);
     const msg = document.createElement("span");
@@ -311,6 +351,7 @@
       counter.className = "unipa-ext-character-counter";
       counter.dataset.unipaExtension = "true";
       counter.setAttribute("role", "status");
+      counter.setAttribute("aria-live", "polite");
       textarea.insertAdjacentElement("afterend", counter);
     }
 
