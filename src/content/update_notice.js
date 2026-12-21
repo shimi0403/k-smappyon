@@ -92,15 +92,15 @@
 
     const card = el("div", "unipa-update-notice__card");
     const title = el("strong", "unipa-update-notice__title", `k-smappyon v${version} に更新されました`);
-    const bodyText = "設定画面の整理と使いやすさの改善を行いました。";
+    const bodyText = "ダッシュボード調整・壁紙ぼかし補完・自動配色の品質を改善しました。";
     const body = el("span", "unipa-update-notice__text", bodyText);
     const highlights = el("ul", "unipa-update-notice__highlights");
     const highlightItems = [
-      "外観・配色と背景画像の設定を分けて見やすく整理",
-      "公式要素の表示トグルを「ONで非表示」に統一",
+      "学習ダッシュボードのサイズ統一と 3 段階切替・ドラッグリサイズに対応",
+      "背景画像のサイズ外配置・ぼかし補完とマウス操作に対応",
       licensingEnabled
-        ? "UI細部・課題収集・BOOTH 連携の安定性を改善"
-        : "UI細部・課題収集・下書き保護の安定性を改善"
+        ? "OKLCH 自動配色・アクセシビリティ・BOOTH 連携の品質を改善"
+        : "OKLCH 自動配色・アクセシビリティ・UI 細部を改善"
     ];
     highlightItems.forEach((text) => {
       highlights.append(el("li", "", text));

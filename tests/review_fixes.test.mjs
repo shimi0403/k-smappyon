@@ -779,6 +779,11 @@ test("初回導入・更新案内回帰: 廃止済みタイマー停止記述な
 
   const block253 = welcomeJs.match(/"2\.5\.3":\s*Object\.freeze\(\{[\s\S]*?\}\),\s*"2\.5\.2":/)?.[0] || "";
   assert.ok(block253.length > 0, "RELEASE_NOTES に 2.5.3 が存在すること");
+  const manifest = JSON.parse(readSrc("manifest.json"));
+  assert.equal(manifest.version, "2.5.4", "manifest.json のバージョンが 2.5.4 であること");
+  const block254 = welcomeJs.match(/"2\.5\.4":\s*Object\.freeze\(\{[\s\S]*?\}\),\s*"2\.5\.3":/)?.[0] || "";
+  assert.ok(block254.length > 0, "RELEASE_NOTES に 2.5.4 が存在すること");
+  assert.equal(block254.includes("OKLCH"), true, "2.5.4 リリースノートに OKLCH 改善が含まれること");
   assert.equal(block253.includes("回答タイマーの停止"), false, "2.5.3 に廃止済みのタイマー停止説明が残っていないこと");
   assert.equal(welcomeHtml.includes("タイマー停止"), false, "welcome.html 静的本文にタイマー停止が残っていないこと");
   assert.equal(updateNoticeJs.includes("タイマー停止"), false, "update_notice.js にタイマー停止が残っていないこと");

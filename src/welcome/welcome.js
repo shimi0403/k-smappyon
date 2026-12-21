@@ -6,6 +6,19 @@
   const SETTINGS_KEY = constants.storageKeys?.settings || "unipa.settings";
   const LICENSE_KEY = constants.storageKeys?.licenseState || "ksmappyon.license.state";
   const RELEASE_NOTES = Object.freeze({
+    "2.5.4": Object.freeze({
+      message: "k-smappyon 2.5.4 に更新しました。学習ダッシュボードのサイズ調整、壁紙のぼかし補完・マウス操作、OKLCH 自動配色の品質改善を行いました。",
+      features: Object.freeze([
+        "学習ダッシュボードのサイズ統一：他要素に揃えた「標準」と 3 段階切替（小 / 標準 / 大）・下端ドラッグリサイズに対応",
+        "背景画像の拡張配置・ぼかし補完：サイズ外移動と縮小時をぼかしレイヤー＋軸別フェードで自然に補完",
+        "壁紙のマウス直接操作：ドラッグ移動・ホイール拡縮・ダブルクリックリセットをポップアップと設定タブに追加"
+      ]),
+      fixes: Object.freeze([
+        "OKLCH 色空間による自動配色へ刷新し、本文・アクセント・muted 文字色のコントラストを強化",
+        "カスタムテーマ時のホバー色 (--unipa-primary-hover) をテーマ色ベースで導出するよう修正",
+        "キーボード操作・アクセシビリティ・各種 UI 細部および設定・トグルの整理を実施"
+      ])
+    }),
     "2.5.3": Object.freeze({
       message: "k-smappyon 2.5.3 に更新しました。設定画面の整理と使いやすさの改善を行いました。",
       features: Object.freeze([
