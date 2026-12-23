@@ -22,10 +22,12 @@ const MOCK_PORTAL_HTML = `<!doctype html>
   #mainMenu { background: #1f4e79; color: #fff; padding: 8px 18px; }
   #menu .ui-menu-list { list-style: none; margin: 0; padding: 0; display: flex; gap: 18px; }
   #menu a { color: #fff; text-decoration: none; font-size: 13px; }
-  #mainWrapBottomPortal { max-width: 1200px; margin: 16px auto; padding: 0 16px; display: grid; grid-template-columns: 280px 1fr; gap: 16px; }
+  #mainWrapBottomPortal { max-width: 1200px; margin: 16px auto; padding: 0 16px; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; box-sizing: border-box; }
+  .portalMain { min-width: 0; }
   .portalSubDetail, #portalSupport, #portalCont { background: #fff; border: 1px solid #d5dbe6; padding: 14px; }
-  .ui-tabs-nav { display: flex; gap: 6px; list-style: none; padding: 0; margin: 0 0 10px; border-bottom: 1px solid #d5dbe6; }
-  .ui-tabs-nav li { padding: 6px 12px; border: 1px solid #d5dbe6; border-bottom: 0; }
+  .ui-tabs-nav { display: flex; flex-wrap: nowrap; gap: 6px; list-style: none; padding: 0; margin: 0 0 10px; border-bottom: 1px solid #d5dbe6; overflow-x: auto; }
+  .ui-tabs-nav li { flex: 0 0 auto; white-space: nowrap; padding: 6px 12px; border: 1px solid #d5dbe6; border-bottom: 0; }
+  .ui-tabs-nav li a { white-space: nowrap; }
   .ui-tabs-nav li.ui-state-active { background: #e8f1fb; font-weight: 700; }
   .ui-datalist-data { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
   .lessonArea { border: 1px solid #d5dbe6; padding: 10px; background: #fafbfd; }
@@ -91,6 +93,7 @@ async function main() {
       "unipa.settings": {
         extensionEnabled: true,
         dashboardEnabled: true,
+        dashboardSize: "normal",
         themeMode: "light",
         customThemeEnabled: false,
         customBgEnabled: false,
@@ -100,13 +103,13 @@ async function main() {
       },
       "unipa.deadline.entries": {
         entries: [
-          { id: "demo-1", type: "課題", title: "第8回 講義リアクションペーパー", lessonName: "現代社会論A", deadline: "2026/11/27 23:59", status: "unsubmitted" },
-          { id: "demo-2", type: "課題", title: "データ分析演習レポート", lessonName: "情報リテラシー演習", deadline: "2026/11/29 18:00", status: "unsubmitted" }
+          { id: "demo-1", type: "課題", title: "第8回 講義リアクションペーパー", lessonName: "現代社会論A", date: "2026/12/25 23:59", dueAt: "2026/12/25 23:59", deadline: "2026/12/25 23:59", status: "unsubmitted" },
+          { id: "demo-2", type: "課題", title: "データ分析演習レポート", lessonName: "情報リテラシー演習", date: "2026/12/28 18:00", dueAt: "2026/12/28 18:00", deadline: "2026/12/28 18:00", status: "unsubmitted" }
         ],
         fetchedAt: new Date().toISOString()
       },
       "unipa.questionnaire.entries": [
-        { id: "demo-q1", type: "アンケート", title: "中間授業振り返りアンケート", lessonName: "日本史概説B", deadline: "2026/11/28 23:59", status: "unanswered" }
+        { id: "demo-q1", type: "アンケート", title: "中間授業振り返りアンケート", lessonName: "日本史概説B", date: "2026/12/27 23:59", dueAt: "2026/12/27 23:59", deadline: "2026/12/27 23:59", status: "unanswered" }
       ],
       "ksmappyon.license.state": {
         status: "active",

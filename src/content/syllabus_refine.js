@@ -7,6 +7,8 @@
   const CACHE_KEY = namespace.constants?.storageKeys?.syllabusTexts || "unipa.syllabus.texts";
   const CACHE_LIMIT = 200;
   const CACHE_TEXT_LIMIT = 20000;
+  const MAX_DEEP_FETCH = 30;
+  const DEEP_FETCH_DELAY_MS = 350;
   let started = false;
   let observer = null;
   let timer = null;
@@ -15,43 +17,9 @@
   let running = false;
   let cancelRequested = false;
   let applyingFilter = false;
-  let audioCtx = null;
 
   function normalizeForSearch(value) {
     return String(value || "").normalize("NFKC").replace(/[\s　]+/g, " ").trim().toLowerCase();
-  }
-
-  function ensureAudio() {
-    try {
-      const Ctor = window.AudioContext || window.webkitAudioContext;
-      if (!Ctor) return null;
-      if (!audioCtx || audioCtx.state === "closed") audioCtx = new Ctor();
-      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-      return audioCtx;
-    } catch (_error) {
-      return null;
-    }
-  }
-
-  function playChime() {
-    const ctx = audioCtx;
-    if (!ctx || ctx.state !== "running") return;
-    try {
-      [880, 1174.66].forEach((freq, index) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.value = freq;
-        const start = ctx.currentTime + index * 0.15;
-        gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(0.2, start + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.25);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(start);
-        osc.stop(start + 0.3);
-      });
-    } catch (_error) { /* ignore */ }
   }
 
   function resultTable() {
@@ -115,6 +83,14 @@
     input.addEventListener("input", () => {
       keyword = input.value;
       scheduleApply();
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && input.value !== "") {
+        event.preventDefault();
+        keyword = "";
+        input.value = "";
+        applyFilter();
+      }
     });
     const count = document.createElement("span");
     count.id = `${PANEL_ID}-count`;
@@ -189,7 +165,8 @@
       const result = await namespace.storage.read(CACHE_KEY);
       return result[CACHE_KEY] || {};
     } catch (_error) {
-      return {};
+      // 読取失敗を空cacheと区別する (呼出側が全体上書きを止めるため)
+      return null;
     }
   }
 
@@ -253,11 +230,16 @@
     clearHitMarks();
     const map = columnIndexes(table);
     const entries = dataRows(table)
+      .filter((row) => !row.classList?.contains?.("unipa-user-hidden"))
       .map((row) => ({ row, info: rowInfo(row, map) }))
       .filter((entry) => entry.info.link && entry.info.key);
-    const cache = await readCache();
+    const loadedCache = await readCache();
+    const cacheWritable = loadedCache !== null;
+    const cache = loadedCache || {};
     let matched = 0;
     let checked = 0;
+    let fetched = 0;
+    let limitReached = false;
     let unsaved = 0;
     try {
       for (const entry of entries) {
@@ -265,6 +247,11 @@
         onStatus(`確認中 ${checked + 1} / ${entries.length}件…`);
         let text = cache[entry.info.key]?.text;
         if (typeof text !== "string") {
+          if (fetched >= MAX_DEEP_FETCH) {
+            limitReached = true;
+            break;
+          }
+          fetched += 1;
           const before = new Set(visibleDialogs().map(dialogText));
           (namespace.utils?.safeClick || ((node) => node.click()))(entry.info.link);
           const dlg = await waitForDialogText(before);
@@ -275,11 +262,11 @@
           while (Date.now() < closeDeadline && visibleDialogs().includes(dlg)) {
             await sleep(100);
           }
-          await sleep(200);
+          await sleep(DEEP_FETCH_DELAY_MS);
           cache[entry.info.key] = { text: text.slice(0, CACHE_TEXT_LIMIT), at: new Date().toISOString() };
           unsaved += 1;
           if (unsaved >= 10) {
-            await writeCache(cache);
+            if (cacheWritable) await writeCache(cache);
             unsaved = 0;
           }
         }
@@ -291,11 +278,12 @@
         }
       }
     } finally {
-      if (unsaved > 0) await writeCache(cache);
+      if (unsaved > 0 && cacheWritable) await writeCache(cache);
     }
-    if (!cancelRequested) {
+    if (limitReached) {
+      onStatus(`上限${MAX_DEEP_FETCH}件で停止しました。上の絞り込み欄で件数を絞ってから再実行してください（本文一致 ${matched} / ${checked}件）`);
+    } else if (!cancelRequested) {
       onStatus(`完了：本文一致 ${matched} / ${checked}件`);
-      if (config.syllabusSearchSoundEnabled === true) playChime();
     } else {
       onStatus(`中断しました（本文一致 ${matched}件）`);
     }
@@ -317,6 +305,15 @@
     go.type = "button";
     go.className = "unipa-button is-primary";
     go.textContent = "本文まで検索";
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        if (!running) go.click();
+      } else if (event.key === "Escape" && input.value !== "") {
+        event.preventDefault();
+        input.value = "";
+      }
+    });
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.className = "unipa-button";
@@ -337,7 +334,6 @@
       cancelRequested = false;
       go.disabled = true;
       cancel.hidden = false;
-      ensureAudio();
       try {
         await runDeepSearch(words, (message) => { status.textContent = message; });
       } finally {
@@ -422,10 +418,6 @@
     timer = null;
     observer?.disconnect();
     observer = null;
-    if (audioCtx) {
-      audioCtx.close?.().catch(() => {});
-      audioCtx = null;
-    }
     document.getElementById(PANEL_ID)?.remove();
     document.getElementById(DEEP_ID)?.remove();
     document.querySelectorAll(`[data-unipa-hidden-reason="${HIDDEN_REASON}"]`).forEach((row) => {
@@ -436,6 +428,6 @@
     keyword = "";
   }
 
-  namespace.syllabusRefine = { start, stop };
+  namespace.syllabusRefine = { start, stop, _helpers: { readCache } };
   globalThis.UnipaExt = namespace;
 })();

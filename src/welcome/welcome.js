@@ -6,6 +6,33 @@
   const SETTINGS_KEY = constants.storageKeys?.settings || "unipa.settings";
   const LICENSE_KEY = constants.storageKeys?.licenseState || "ksmappyon.license.state";
   const RELEASE_NOTES = Object.freeze({
+    "2.5.4": Object.freeze({
+      message: "k-smappyon 2.5.4 に更新しました。学習ダッシュボードのサイズ調整、壁紙のぼかし補完・マウス操作、OKLCH 自動配色の品質改善を行いました。",
+      features: Object.freeze([
+        "学習ダッシュボードのサイズ統一：他要素に揃えた「標準」と 3 段階切替（小 / 標準 / 大）・下端ドラッグリサイズに対応",
+        "背景画像の拡張配置・ぼかし補完：サイズ外移動と縮小時をぼかしレイヤー＋軸別フェードで自然に補完",
+        "壁紙のマウス直接操作：ドラッグ移動・ホイール拡縮・ダブルクリックリセットをポップアップと設定タブに追加"
+      ]),
+      fixes: Object.freeze([
+        "OKLCH 色空間による自動配色へ刷新し、本文・アクセント・muted 文字色のコントラストを強化",
+        "カスタムテーマ時のホバー色 (--unipa-primary-hover) をテーマ色ベースで導出するよう修正",
+        "キーボード操作・アクセシビリティ・各種 UI 細部および設定・トグルの整理を実施"
+      ])
+    }),
+    "2.5.3": Object.freeze({
+      message: "k-smappyon 2.5.3 に更新しました。設定画面の整理と使いやすさの改善を行いました。",
+      features: Object.freeze([
+        "設定画面の整理：外観・配色と背景画像を分離し、説明文を簡潔化",
+        "表示トグルの統一：公式要素は「ONで非表示」に統一",
+        "導入・更新案内の刷新：初回導入時と更新時の案内を簡潔に整理"
+      ]),
+      fixes: Object.freeze([
+        "同名・別期限の課題が統合されて消える不具合を修正",
+        "背景画像時のメニュー透過・課題詳細コピー位置などUI細部を改善",
+        "回答タイマー停止・シラバス通知音を廃止し、本文検索に上限を追加",
+        "下書き保存の読取保護と複数タブ時の通信制御を強化"
+      ])
+    }),
     "2.5.2": Object.freeze({
       message: "k-smappyon 2.5.2 を公開しました。<br>UI 刷新（デジタル庁デザインシステム準拠）、設定の「変更済みのみ」フィルタ、トグル視認性改善、文言整理を行いました。",
       features: Object.freeze([
@@ -324,14 +351,60 @@
     });
     $("closeUpdateButton")?.addEventListener("click", () => window.close());
 
+    if (params.get("mode") === "install") {
+      document.title = "k-smappyon へようこそ";
+      $("welcomeEyebrow").textContent = "インストール完了";
+      $("welcomeTitle").textContent = `k-smappyon v${manifest.version}`;
+      $("welcomeLead").textContent = "K-SMAPYⅡ を開くと自動で有効になります。";
+      const versionLine = document.querySelector(".version-line");
+      if (versionLine) versionLine.hidden = true;
+      const updateHeading = $("updateHeading");
+      if (updateHeading) updateHeading.textContent = "はじめに";
+      const featuresHeading = $("releaseFeaturesHeading");
+      if (featuresHeading) featuresHeading.textContent = "できること";
+      renderReleaseMessage(
+        document.querySelector(".release-message"),
+        "パスワードや個人情報は保存しません。機能ごとの ON/OFF や配色は設定画面からいつでも変更できます。"
+      );
+      renderNoteList($("releaseFeatures"), [
+        "課題・アンケート・テストをホーム上部にまとめて表示",
+        "ライト・ダーク切替、カスタム配色、背景画像に対応",
+        "不要な公式メニューや項目は「ONで非表示」に切替可能",
+        "K-SMAPYⅡ 右上の「pyon」ボタンまたはツールバーから設定を開く"
+      ]);
+      renderNoteList($("releaseFixes"), []);
+      const openKsmapyBtn = $("openKsmapyButton");
+      if (openKsmapyBtn) {
+        openKsmapyBtn.hidden = false;
+        openKsmapyBtn.addEventListener("click", () => {
+          const url = "https://ksmapy.kokugakuin.ac.jp/";
+          if (chrome.tabs?.create) chrome.tabs.create({ url }).catch(() => window.open(url, "_blank", "noopener"));
+          else window.open(url, "_blank", "noopener");
+        });
+      }
+      const settingsBtn = $("openSettingsAfterUpdateButton");
+      if (settingsBtn) settingsBtn.className = "secondary-button";
+      const updateContent = $("updateContent");
+      if (updateContent) updateContent.hidden = false;
+      return;
+    }
+
     $("welcomeEyebrow").textContent = "アップデート";
     // オーバーレイに埋め込むときはページ側の操作ボタンを出さない
     if (params.get("embed") === "1") {
       document.querySelector("#updateContent .final-actions")?.remove();
       document.body.classList.add("is-embedded");
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          window.parent.postMessage({ type: "UNIPA_CLOSE_SETTINGS_OVERLAY" }, "*");
+        }
+      });
     }
     $("welcomeTitle").textContent = `k-smappyon ${manifest.version}`;
-    $("welcomeLead").textContent = "更新が完了しました。主な変更点をご確認ください。";
+    $("welcomeLead").textContent = "主な変更点をまとめました。";
+    const updateHeading = $("updateHeading");
+    if (updateHeading) updateHeading.textContent = "今回の変更";
     const updateContent = $("updateContent");
     if (updateContent) updateContent.hidden = false;
 
@@ -348,33 +421,17 @@
       || notice.previousVersion
       || (notice.version && notice.version !== current ? notice.version : "")
       || "以前のバージョン";
-    $("previousVersion").textContent = previous;
+    const previousEl = $("previousVersion");
+    if (previous === "以前のバージョン") {
+      if (previousEl) previousEl.hidden = true;
+      const arrowEl = previousEl?.nextElementSibling;
+      if (arrowEl) arrowEl.hidden = true;
+    } else if (previousEl) {
+      previousEl.textContent = previous;
+    }
     $("currentVersion").textContent = manifest.version;
 
-    const licensingEnabled = Boolean(globalThis.UnipaExt?.license?.isLicensingEnabled?.());
-    const rawNotes = RELEASE_NOTES[manifest.version];
-    const notes = (() => {
-      if (!rawNotes) return null;
-      if (!licensingEnabled && manifest.version === "2.5.1") {
-        return {
-          message: "k-smappyon 2.5.1 を公開しました。<br>上部タブの個別切替、「履修授業の掲示」タブ、自動ログアウト対策を追加しました。",
-          features: rawNotes.features.filter((item) => !String(item).includes("Pro 自動認証")),
-          fixes: rawNotes.fixes
-        };
-      }
-      if (licensingEnabled || manifest.version !== "2.5") return rawNotes;
-      return {
-        message: "k-smappyon 2.5 を公開しました。<br>テスト画面のコピペ有効化、提出済み検索、機能一覧ページ、初回案内を追加しました。",
-        features: rawNotes.features
-          .filter((item) => !String(item).includes("Pro プレビュー"))
-          .concat(["初回スポットライト：導入時に右上の pyon ボタンを案内します。"]),
-        fixes: [
-          "設定画面とテーマ適用の表示安定性を改善しました。",
-          "「等幅フォント」をテーマ設定の下部へ移動しました。",
-          "セレクタ整理と提出済み詳細キャッシュの更新を改善しました。"
-        ]
-      };
-    })();
+    const notes = RELEASE_NOTES[manifest.version] || null;
     const messageEl = document.querySelector(".release-message");
     if (notes?.message) {
       renderReleaseMessage(messageEl, notes.message);

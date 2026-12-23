@@ -325,6 +325,7 @@ function loadEnv({ route = "portal", store = {}, docRoot = null } = {}) {
     "src/content/dashboard/data_processor.js",
     "src/content/dashboard/scanner.js",
     "src/content/dashboard/submission_handler.js",
+    "src/content/dashboard/portal_tabs_renderer.js",
     "src/content/dashboard/ui_renderer.js",
     "src/content/dashboard/dashboard.js"
   ];

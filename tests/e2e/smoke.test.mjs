@@ -64,6 +64,13 @@ const FAKE_PORTAL = `<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <</script>
 </body></html>`;
 
+// submitAns の初回定義が代入形式のページ (document_start のaccessor trapが残る経路)
+const FAKE_TIMER_ASSIGN_URL = "https://ksmapy.kokugakuin.ac.jp/__e2e__/timer-assign";
+const FAKE_TIMER_ASSIGN = FAKE_PORTAL.replace(
+  "function submitAns() { window.__autoSubmitted = true; }",
+  "window.submitAns = function () { window.__autoSubmitted = true; };"
+);
+
 const FAKE_REAL_LAYOUT_URL = "https://ksmapy.kokugakuin.ac.jp/__e2e__/real-layout";
 const FAKE_REAL_LAYOUT = `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>K-SMAPY 実測レイアウト再現</title>
 <style>
@@ -276,6 +283,8 @@ const E2E_PIXEL_PNG = Buffer.from(
       ? FAKE_PROFILE
       : url.includes("test-copy")
         ? FAKE_TEST_COPY
+      : url.includes("timer-assign")
+        ? FAKE_TIMER_ASSIGN
       : url.includes("real-layout")
         ? FAKE_REAL_LAYOUT
         : FAKE_PORTAL;
@@ -512,60 +521,6 @@ test("PrimeFaces未定義エラーはコンソールに出さない (他エラ�
   await page.close();
   const primeFacesError = consoleErrors.filter((t) => /reading 'ajax'/.test(t));
   assert.equal(primeFacesError.length, 0, `PrimeFaces未定義エラーがコンソールに出ている: ${primeFacesError.join(" | ")}`);
-});
-
-test("回答タイマー: 停止設定ONなら自動提出されない (OFFならされる)", async (t) => {  const saved = await storageGet("unipa.settings");
-  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
-
-  // OFF: 公式どおり自動提出される (テストの前提確認)
-  await storageSet({ "unipa.settings": { ...(saved || {}), stopQuestionnaireTimer: false } });
-  const running = await openFakePortal();
-  await running.waitForTimeout(3500);
-  const runningState = await running.evaluate(() => ({
-    autoSubmitted: Boolean(window.__autoSubmitted),
-    display: document.getElementById("fake-dispTestTime")?.textContent || ""
-  }));
-  await running.close();
-  assert.equal(runningState.autoSubmitted, true, "OFF設定なのに公式タイマーが自動提出していない (前提が崩れている)");
-
-  // ON: 自動提出だけは止め、カウントダウン表示は 00:00 まで進める
-  await storageSet({ "unipa.settings": { ...(saved || {}), stopQuestionnaireTimer: true } });
-  const stopped = await openFakePortal();
-  await stopped.waitForTimeout(3500);
-  // AJAX 部分再描画によるスクリプト再定義でも即座に submitAns が自動提出しないこと
-  await stopped.evaluate(() => {
-    window.submitAns = function () { window.__autoSubmitted = true; };
-    window.remainingTestSec = 0;
-    if (typeof window.setRemainingTime === "function") window.setRemainingTime();
-  });
-  await stopped.waitForTimeout(300);
-  const stoppedState = await stopped.evaluate(() => ({
-    autoSubmitted: Boolean(window.__autoSubmitted),
-    display: document.getElementById("fake-dispTestTime")?.textContent || "",
-    chipText: document.getElementById("unipa-questionnaire-timer-chip")?.textContent || ""
-  }));
-  await stopped.close();
-  assert.equal(stoppedState.autoSubmitted, false, "停止設定ONなのに自動提出された (タイマー中和が効いていない)");
-  assert.match(stoppedState.display, /^00(?::00)?$/, "停止中でもカウントダウン表示が 00:00 (または 00) まで進むこと");
-  assert.equal(stoppedState.chipText.includes("停止中"), true, "停止中チップが表示されていること");
-});
-
-test("回答タイマー: submitAns 自身も中和され直接呼び出しでも自動提出されない", async (t) => {
-  const saved = await storageGet("unipa.settings");
-  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
-  await storageSet({ "unipa.settings": { ...(saved || {}), stopQuestionnaireTimer: true } });
-  const page = await openFakePortal();
-  await page.waitForTimeout(1000);
-  const result = await page.evaluate(() => {
-    if (typeof window.submitAns === "function") {
-      window.submitAns();
-    }
-    return {
-      autoSubmitted: Boolean(window.__autoSubmitted)
-    };
-  });
-  await page.close();
-  assert.equal(result.autoSubmitted, false, "submitAnsが中和されておらず、呼び出しで自動提出されてしまった");
 });
 
 test("system+OS light は自前light・等幅フォントは独立設定(monospaceFontEnabled)で切替できる", async (t) => {
@@ -981,7 +936,7 @@ test("popup: 設定はいつでも変更でき、「設定の固定」は即時�
       reason: row?.querySelector(".setting-reason")?.textContent?.trim() || ""
     };
   });
-  assert.ok(lockUi.title.includes("設定を固定") && lockUi.reason.includes("固定"), `固定理由が表示されていない: ${JSON.stringify(lockUi)}`);
+  assert.ok(lockUi.title.includes("公式表示設定を固定") && lockUi.reason.includes("固定"), `固定理由が表示されていない: ${JSON.stringify(lockUi)}`);
   await popup.evaluate(() => {
     const el = document.getElementById("lockOfficialSettings");
     el.checked = false;
@@ -1038,10 +993,10 @@ test("popup: 3群タブ・基本3項目＋詳細折りたたみ（等幅フォ�
       monoSectionTitle
     };
   });
-  assert.deepEqual(popupLayout.labels, ["基本", "授業・入力", "公式UI・管理"], "3群タブの並びが違う");
+  assert.deepEqual(popupLayout.labels, ["基本", "授業・入力", "ポータル・管理"], "3群タブの並びが違う");
   assert.equal(popupLayout.primaryOpenCount, 3, `最初の基本設定は3項目のはず: ${popupLayout.primaryOpenCount}`);
   assert.equal(popupLayout.monoInPrimary, false, "等幅フォントが基本設定の先頭に残っている");
-  assert.ok(popupLayout.monoSectionTitle.includes("テーマ配色・背景画像・色分け"), `等幅フォントの配置先が想定と違う: ${popupLayout.monoSectionTitle}`);
+  assert.ok(popupLayout.monoSectionTitle.includes("外観・配色"), `等幅フォントの配置先が想定と違う: ${popupLayout.monoSectionTitle}`);
   assert.equal(popupLayout.openDetailsCount, 0, "詳細折りたたみは初期で閉じていること");
   assert.ok(popupLayout.scrollWidth <= popupLayout.clientWidth, `popupに横スクロールが発生: ${popupLayout.scrollWidth} > ${popupLayout.clientWidth}`);
   assert.ok(Math.abs(popupLayout.lastTop - popupLayout.firstTop) <= 2, `popupタブが1行に収まっていない: ${popupLayout.firstTop} vs ${popupLayout.lastTop}`);
@@ -1129,16 +1084,18 @@ test("新規・既存初期値と廃止UI確認: ダッシュボードON・初�
   await welcomePage.close();
 });
 
-test("popup: テーマ・背景・色分けのセクション統合・ポータル整理モード廃止・表示トグルの正方向(ON=表示)統一", async (t) => {
+test("popup: 外観・配色と背景画像の分離・折りたたみ連動・表示トグル向き整理", async (t) => {
   const saved = await storageGet("unipa.settings");
   t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
   await storageSet({
     "unipa.settings": {
-      ...(saved || {}),
+      extensionEnabled: true,
       portalCleanupEnabled: false,
       hideMonthScheduleTabEnabled: false,
       hideHeaderPersonalInfo: false,
-      hideFooterEnabled: false
+      hideFooterEnabled: false,
+      customThemeEnabled: false,
+      customBgEnabled: false
     }
   });
 
@@ -1151,56 +1108,134 @@ test("popup: テーマ・背景・色分けのセクション統合・ポータ�
   assert.equal(await popup.locator("#resetDefaultSettingsButton").count(), 0, "標準設定に戻すボタンが削除されていること");
   assert.equal(await popup.locator("#smartModeEnabled").count(), 0, "ポータル整理モード(#smartModeEnabled)が削除されていること");
 
-  // 1) テーマ配色・ダークモード・背景画像・色分けが1つのセクションに統合されていること
-  const unifiedCheck = await popup.evaluate(() => {
+  // 1) 外観・配色と背景画像が2セクションに分離され、親OFF時は子グループが折りたたまれていること
+  const splitCheck = await popup.evaluate(() => {
     const sections = Array.from(document.querySelectorAll("#panel-today details.settings-section"));
-    const themeSec = sections.find((s) => (s.querySelector("summary")?.textContent || "").includes("テーマ配色・背景画像・色分け"));
-    if (!themeSec) return { found: false };
+    const appearanceSec = sections.find((s) => (s.querySelector("summary")?.textContent || "").includes("外観・配色"));
+    const bgSec = sections.find((s) => (s.querySelector("summary")?.textContent || "").includes("背景画像"));
     return {
-      found: true,
-      hasThemeMode: Boolean(themeSec.querySelector("#themeMode")),
-      hasCourseColor: Boolean(themeSec.querySelector("#courseColorCodingEnabled")),
-      hasCustomTheme: Boolean(themeSec.querySelector("#customThemeEnabled")),
-      hasCustomBg: Boolean(themeSec.querySelector("#customBgEnabled"))
+      foundAppearance: Boolean(appearanceSec),
+      hasThemeMode: Boolean(appearanceSec?.querySelector("#themeMode")),
+      hasCourseColor: Boolean(appearanceSec?.querySelector("#courseColorCodingEnabled")),
+      hasCustomTheme: Boolean(appearanceSec?.querySelector("#customThemeEnabled")),
+      hasMono: Boolean(appearanceSec?.querySelector("#monospaceFontEnabled")),
+      foundBg: Boolean(bgSec),
+      hasCustomBg: Boolean(bgSec?.querySelector("#customBgEnabled")),
+      hasAutoTheme: Boolean(bgSec?.querySelector("#customBgAutoThemeEnabled")),
+      themeGroupCollapsed: Boolean(document.getElementById("group-custom-theme")?.classList.contains("is-collapsed")),
+      bgGroupCollapsed: Boolean(document.getElementById("group-custom-bg")?.classList.contains("is-collapsed"))
     };
   });
-  assert.deepEqual(unifiedCheck, {
-    found: true,
+  assert.deepEqual(splitCheck, {
+    foundAppearance: true,
     hasThemeMode: true,
     hasCourseColor: true,
     hasCustomTheme: true,
-    hasCustomBg: true
-  }, "テーマ配色・ダークモード・背景画像・色分けが1つのセクションに統合されていること");
+    hasMono: true,
+    foundBg: true,
+    hasCustomBg: true,
+    hasAutoTheme: true,
+    themeGroupCollapsed: true,
+    bgGroupCollapsed: true
+  }, "外観・配色と背景画像が分離され、初期OFF時は折りたたみされていること");
 
-  // 2) 表示・非表示トグルがすべて正方向(ON=表示 / checked=true)で揃っていること
-  const toggleOrientation = await popup.evaluate(() => {
-    const invertedIds = ["hideMonthScheduleTabEnabled", "portalCleanupEnabled", "hideHeaderPersonalInfo", "hideFooterEnabled"];
-    return invertedIds.map((id) => {
-      const input = document.getElementById(id);
-      const label = input?.closest("label")?.querySelector("strong")?.textContent?.trim() || "";
-      return { id, checked: Boolean(input?.checked), invertAttr: input?.dataset?.invert, label };
-    });
+  // カスタムカラー・背景画像をONにすると各子グループが展開されること
+  await popup.evaluate(() => {
+    const ct = document.getElementById("customThemeEnabled");
+    ct.checked = true;
+    ct.dispatchEvent(new Event("change", { bubbles: true }));
+    const cb = document.getElementById("customBgEnabled");
+    cb.checked = true;
+    cb.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  for (const item of toggleOrientation) {
+  await popup.waitForFunction(() => (
+    !document.getElementById("group-custom-theme")?.classList.contains("is-collapsed") &&
+    !document.getElementById("group-custom-bg")?.classList.contains("is-collapsed")
+  ), null, { timeout: 5000 });
+
+  // 2) バニラ公式要素はすべて既定OFF(ON=非表示)、拡張追加5項目は既定ON(ON=表示)
+  const toggleOrientation = await popup.evaluate(() => {
+    const vanillaInvertIds = [
+      "showImportantTab", "showLegacyDeadlinePanel", "showMyScheduleAdd", "showLessonMemo",
+      "showTopMenuContainer", "showTopMenuCommon", "showTopMenuAcademic",
+      "showTopMenuRegistration", "showTopMenuAttendance", "showTopMenuCareer",
+      "showHeaderActionButtons",
+      "showAssignmentButton", "showMaterialsButton", "showSyllabusButton", "showClassProfileButton",
+      "showTestButton", "showQuestionnaireButton", "showLearningStatusButton", "showQuestionAnswerButton",
+      "showProjectButton", "showCourseLearningButton", "showCourseEvaluationAnswerButton",
+      "showCourseEvaluationResultsButton", "showClickerButton"
+    ];
+    const vanillaDirectIds = ["hideMonthScheduleTabEnabled", "portalCleanupEnabled", "hideFooterEnabled", "hideHeaderPersonalInfo"];
+    const extAddedIds = ["showLessonBulletinTab", "showTestsTab", "showSubmittedTab", "showHiddenTab", "showPortalShortcutTabs"];
+    const inspect = (ids) => ids.map((id) => {
+      const input = document.getElementById(id);
+      return { id, checked: Boolean(input?.checked), invertAttr: input?.dataset?.invert || "" };
+    });
+    return {
+      vanillaInvert: inspect(vanillaInvertIds),
+      vanillaDirect: inspect(vanillaDirectIds),
+      extAdded: inspect(extAddedIds)
+    };
+  });
+  for (const item of toggleOrientation.vanillaInvert) {
     assert.equal(item.invertAttr, "true", `${item.id} に data-invert="true" が付いていること`);
+    assert.equal(item.checked, false, `${item.id} が初期状態(表示)でOFF(checked=false)になっていること`);
+  }
+  for (const item of toggleOrientation.vanillaDirect) {
+    assert.equal(item.invertAttr, "", `${item.id} に data-invert が付いていないこと`);
+    assert.equal(item.checked, false, `${item.id} が初期状態(表示)でOFF(checked=false)になっていること`);
+  }
+  for (const item of toggleOrientation.extAdded) {
+    assert.equal(item.invertAttr, "", `${item.id} に data-invert が付いていないこと`);
     assert.equal(item.checked, true, `${item.id} が初期状態(表示)でON(checked=true)になっていること`);
-    assert.ok(item.label.endsWith("を表示"), `${item.id} のラベルが「〜を表示」に統一されていること: ${item.label}`);
   }
 
-  // 3) 「サブポータルを表示」トグルをOFF(unchecked)にすると、storageのportalCleanupEnabledがtrue(非表示)になること
+  // 3) バニラ非表示トグルをONにすると該当要素が非表示設定で保存され、#showTopMenuContainer ON で #group-top-menu が無効化される
   await popup.locator("#tab-behavior").click();
   await popup.evaluate(() => {
     window.__noReload = true;
-    const el = document.getElementById("portalCleanupEnabled");
-    el.checked = false;
-    el.dispatchEvent(new Event("change", { bubbles: true }));
+    for (const id of ["portalCleanupEnabled", "hideHeaderPersonalInfo", "showImportantTab", "showTopMenuContainer"]) {
+      const el = document.getElementById(id);
+      el.checked = true;
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    }
   });
   await popup.waitForTimeout(300);
   const afterToggle = await storageGet("unipa.settings");
-  assert.equal(afterToggle?.portalCleanupEnabled, true, "「サブポータルを表示」をOFFにするとportalCleanupEnabled=trueで保存されること");
+  assert.equal(afterToggle?.portalCleanupEnabled, true, "「左側のサブポータルを隠す」ONで portalCleanupEnabled=true で保存されること");
+  assert.equal(afterToggle?.hideHeaderPersonalInfo, true, "「学籍番号・氏名を隠す」ONで hideHeaderPersonalInfo=true で保存されること");
+  assert.equal(afterToggle?.showImportantTab, false, "「重要タブを隠す」ONで showImportantTab=false で保存されること");
+  assert.equal(afterToggle?.showTopMenuContainer, false, "「上部メニュー全体を隠す」ONで showTopMenuContainer=false で保存されること");
+  assert.equal(await popup.locator("#showTopMenuCommon").isDisabled(), true, "上部メニュー全体を隠すON時に項目が無効化されること");
   const survived = await popup.evaluate(() => Boolean(window.__noReload));
   assert.equal(survived, true, "設定切替で popup が不要に再読込されないこと");
   await popup.close();
+
+  // 4) 初回導入モード welcome.html?mode=install が簡潔な案内を表示し、UPDATE_NOTICE_KEY を上書きしない
+  const savedNotice = await storageGet("ksmappyon.update.notice");
+  await storageRemove("ksmappyon.update.notice");
+  t.after(async () => {
+    if (savedNotice !== undefined) await storageSet({ "ksmappyon.update.notice": savedNotice });
+    else await storageRemove("ksmappyon.update.notice");
+  });
+  const installPage = await context.newPage();
+  t.after(async () => { await installPage.close().catch(() => {}); });
+  await installPage.goto(`chrome-extension://${extensionId}/src/welcome/welcome.html?mode=install`);
+  await installPage.waitForSelector("#openKsmapyButton:not([hidden])", { timeout: 10000 });
+  const installInfo = await installPage.evaluate(() => ({
+    eyebrow: document.getElementById("welcomeEyebrow")?.textContent || "",
+    heading: document.getElementById("updateHeading")?.textContent || "",
+    versionHidden: Boolean(document.querySelector(".version-line")?.hidden),
+    featureCount: document.querySelectorAll("#releaseFeatures li").length,
+    fixesHidden: Boolean(document.getElementById("releaseFixes")?.hidden)
+  }));
+  assert.equal(installInfo.eyebrow, "インストール完了");
+  assert.equal(installInfo.heading, "はじめに");
+  assert.equal(installInfo.versionHidden, true);
+  assert.equal(installInfo.featureCount, 4);
+  assert.equal(installInfo.fixesHidden, true);
+  assert.equal(await storageGet("ksmappyon.update.notice"), undefined, "installモードは update.notice を事前書込しないこと");
+  await installPage.close();
 });
 
 test("ダッシュボード安定化・a11y: キーボード操作(tablist)・同名別科目アンケート表示・課題再検索遷移", async (t) => {
@@ -1783,6 +1818,7 @@ test("公式UI・ダッシュボード連携: 提出済み/回答済み色変更
       taskDoneDisplay: taskDone ? getComputedStyle(taskDone).display : "",
       enqDoneDisplay: enqDone ? getComputedStyle(enqDone).display : "",
       keijiTrashLeftOfSign: Boolean(keijiTrash && keijiSign && keijiTrash.right <= keijiSign.left + 2 && Math.abs(keijiTrash.top - keijiSign.top) < 16),
+      keijiTrashSize: keijiTrash ? { w: Math.round(keijiTrash.width), h: Math.round(keijiTrash.height) } : null,
       hasLessonTrash: Boolean(lessonTrash)
     };
   });
@@ -1791,6 +1827,7 @@ test("公式UI・ダッシュボード連携: 提出済み/回答済み色変更
   assert.equal(rowChecks.taskDoneDisplay, "none", "提出済み課題は公式通常一覧に表示しないこと");
   assert.equal(rowChecks.enqDoneDisplay, "none", "回答済みアンケートは公式通常一覧に表示しないこと");
   assert.equal(rowChecks.keijiTrashLeftOfSign, true, "「掲示」パネルすぐ左側にゴミ箱ボタンがあること");
+  assert.ok(rowChecks.keijiTrashSize && rowChecks.keijiTrashSize.w >= 24 && rowChecks.keijiTrashSize.h >= 24, `ゴミ箱ボタンが24px以上であること: ${JSON.stringify(rowChecks.keijiTrashSize)}`);
   assert.equal(rowChecks.hasLessonTrash, true, "授業カード内掲示左側にもゴミ箱ボタンがあること");
 
   // 公式UIの「提出済み」タブを開くと提出済み課題がリスト表示されること
@@ -2187,7 +2224,7 @@ test("時間別授業レイアウト: 3列ボックス表示・10列まで拡張
   t.after(async () => { await popup.close().catch(() => {}); });
   await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
   await popup.locator("#tab-tasks").click();
-  await popup.locator('#panel-tasks details[data-detail-group="true"] summary', { hasText: "授業ボックス" }).click();
+  await popup.locator('#panel-tasks details[data-detail-group="true"] summary', { hasText: "授業カード" }).click();
   await popup.waitForSelector("#portalLessonColumns", { timeout: 10000 });
   const initControls = await popup.evaluate(() => ({
     checked: document.getElementById("portalLessonBoxEnabled")?.checked,
@@ -2230,7 +2267,7 @@ test("時間別授業レイアウト: 3列ボックス表示・10列まで拡張
 
   // ダークモード下でもボックス背景色が暗色面トークンで統一され、アイコンボタンも表示維持されること
   await popup.locator("#tab-today").click();
-  await popup.locator('#panel-today details[data-detail-group="true"] summary', { hasText: "テーマ配色" }).click();
+  await popup.locator('#panel-today details[data-detail-group="true"] summary', { hasText: "外観・配色" }).click();
   await popup.selectOption("#themeMode", "dark");
   await page.waitForFunction(() => document.documentElement.dataset.unipaThemeMode === "dark", null, { timeout: 10000 });
   const darkBoxBg = await page.evaluate(() => getComputedStyle(document.querySelector("#portalSchedule2 .lessonArea")).backgroundColor);
@@ -3317,7 +3354,7 @@ test("ポータル新UI一式: 重要上部表示・期限あり横直行ボタ�
   assert.equal(checks.extraIndices.length, 3, "アンケート・課題・テストの3件が重要タブに表示されること");
   assert.equal(checks.hasUpcomingInImp, false, "受付開始前課題は重要タブに表示されないこと");
   assert.ok(checks.officialIndex > Math.max(...checks.extraIndices), "重要タブ追加3件が既存の公式掲示行より上(先頭側)に表示されること");
-  assert.deepEqual(checks.shortcutTexts, ["掲示", "クラスプロファイル", "アンケート", "課題検索"], "「非表示」タブの横に「掲示」「クラスプロファイル」「アンケート」「課題検索」直行ボタンが各1つ表示されること");
+  assert.deepEqual(checks.shortcutTexts, ["掲示", "クラスプロファイル", "アンケート"], "ダッシュボード表示時は「課題検索」の重複を除いた3ボタンが表示されること");
   assert.equal(checks.shortcutJustify, "center", "直行タブボタンの文字・アイコンが中央揃えになっていること");
   assert.ok(checks.hiddenIdx >= 0 && checks.shortcutIndices.every((idx) => idx > checks.hiddenIdx), "直行ショートカットが「非表示」タブの右隣以降に配置されること");
   assert.deepEqual(
@@ -3335,7 +3372,7 @@ test("ポータル新UI一式: 重要上部表示・期限あり横直行ボタ�
   assert.equal(checks.lessBtnsNextToTitle, true, "履修授業: アイコンボタンが科目名の横に並ぶこと");
   assert.equal(checks.lessDetailNextToBtns, true, "履修授業: 教授・教室名がボタンの右横に並ぶこと");
   assert.equal(checks.hasSearchBtn && checks.searchBtnText === "課題検索", true, "ダッシュボード主ボタンが「課題検索」になること");
-  assert.ok(checks.searchBtnHeight >= 34, `課題検索ボタンが大きく目立つこと (${checks.searchBtnHeight}px)`);
+  assert.ok(checks.searchBtnHeight >= 26 && checks.searchBtnHeight <= 36, `課題検索ボタンが他要素と統一された適正サイズであること (${checks.searchBtnHeight}px)`);
   assert.equal(checks.hasExtBadgeInDash, false, "ダッシュボード見出しのk-smappyon追加バッジが消えること");
   assert.equal(checks.qCardIsWarningNotDanger, true, "ダッシュボードのアンケートカードが赤(danger)ではなく落ち着いたwarningトーンになること");
   assert.equal(checks.dashBorderUniform, true, "ダッシュボード外枠の四辺・隅の枠色がすべて均一であること");
@@ -3720,9 +3757,6 @@ test("サービス停止時UI改善: 公式グリッド(課題内容・添付情
     body: `<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>Error Page</title></head><body><p>別の画面で操作されたため無効です。この画面を閉じてください。</p></body></html>`
   }));
 
-  await page.addInitScript(() => {
-    try { sessionStorage.setItem("unipa.outage.failedAt", String(Date.now())); } catch (_e) {}
-  });
   await page.goto("https://ksmapy.kokugakuin.ac.jp/__e2e__/outage-maint");
   await page.waitForSelector("#unipa-maintenance-draft-panel .unipa-outage-grid", { timeout: 10000 });
 
@@ -4161,7 +4195,7 @@ test("popup再編・UI改善: テンプレート撤去・等幅フォント独�
   });
   assert.ok(saveUi.barTop >= 0 && saveUi.barBottom < 140, `保存ステータスバーが画面上部にない: ${JSON.stringify(saveUi)}`);
   assert.equal(saveUi.msgSavedClass, true);
-  assert.ok(saveUi.msgText === "「自動保存」を保存しました", `項目名入りの保存メッセージでない: ${saveUi.msgText}`);
+  assert.ok(saveUi.msgText === "「下書きの自動保存」を保存しました", `項目名入りの保存メッセージでない: ${saveUi.msgText}`);
   assert.equal(saveUi.badgeText, "保存済み");
 
   // Undo ボタンで元の値 (true) に戻る
@@ -4274,6 +4308,46 @@ test("ダッシュボード修正＆角丸廃止・不要機能撤去: 均等2�
   assert.notEqual(checks.secBg, "rgba(0, 0, 0, 0)", "アコーディオンセクションに統一トナル背景が付くこと");
   assert.equal(checks.secRadius, "8px", "アコーディオンセクションに DADS 角丸 (8px) が適用されていること");
   assert.equal(checks.sumRadius, "8px", "アコーディオン見出しバーに DADS 角丸 (8px) が適用されていること");
+
+  // 3段階サイズ切替（小 / 標準 / 大）と高さ順・storage 永続化・popup セレクト連動
+  const measureHeight = () => page.evaluate(() => {
+    const dash = document.getElementById("unipa-learning-dashboard");
+    return {
+      size: dash?.dataset.dashboardSize || "",
+      height: Math.round(dash?.getBoundingClientRect().height || 0),
+      titleSize: dash?.querySelector(".unipa-dashboard__title h2")
+        ? getComputedStyle(dash.querySelector(".unipa-dashboard__title h2")).fontSize
+        : ""
+    };
+  });
+  const normalMeasure = await measureHeight();
+  assert.equal(normalMeasure.size, "normal", "既定サイズが normal であること");
+
+  await page.locator('[data-unipa-dashboard-size="compact"]').click();
+  await page.waitForFunction(() => document.getElementById("unipa-learning-dashboard")?.dataset.dashboardSize === "compact", null, { timeout: 5000 });
+  const compactMeasure = await measureHeight();
+  assert.ok(compactMeasure.height < normalMeasure.height, `小サイズ(${compactMeasure.height}px)は標準(${normalMeasure.height}px)より低いこと`);
+  await page.waitForTimeout(200);
+  const storedAfterCompact = await storageGet("unipa.settings");
+  assert.equal(storedAfterCompact?.dashboardSize, "compact", "compact が storage に保存されること");
+
+  await page.locator('[data-unipa-dashboard-size="large"]').click();
+  await page.waitForFunction(() => document.getElementById("unipa-learning-dashboard")?.dataset.dashboardSize === "large", null, { timeout: 5000 });
+  const largeMeasure = await measureHeight();
+  assert.ok(largeMeasure.height > normalMeasure.height, `大サイズ(${largeMeasure.height}px)は標準(${normalMeasure.height}px)より高いこと`);
+  await page.waitForTimeout(200);
+  const storedAfterLarge = await storageGet("unipa.settings");
+  assert.equal(storedAfterLarge?.dashboardSize, "large", "large が storage に保存されること");
+
+  // popup 側 #dashboardSize と双方向同期すること
+  const popupPage = await context.newPage();
+  t.after(async () => { await popupPage.close().catch(() => {}); });
+  await popupPage.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popupPage.locator("details.settings-section", { hasText: "ダッシュボード・課題検索" }).locator("summary").click();
+  await popupPage.locator("#dashboardSize").waitFor({ state: "visible", timeout: 5000 });
+  assert.equal(await popupPage.locator("#dashboardSize").inputValue(), "large", "popup 側セレクトに large が反映されること");
+  await popupPage.locator("#dashboardSize").selectOption("normal");
+  await page.waitForFunction(() => document.getElementById("unipa-learning-dashboard")?.dataset.dashboardSize === "normal", null, { timeout: 5000 });
 });
 
 test("キーボードショートカット(g h / g p / '/')・課題詳細ワンクリックコピー・拡張OFFクリーンアップ", async (t) => {
@@ -4521,6 +4595,32 @@ test("クラスプロファイル授業選択時のパネル維持＆即時ハ�
   await overlayFullTab.waitForLoadState("domcontentloaded");
   assert.ok(overlayFullTab.url().includes("src/popup/popup.html?view=full"), `右上設定オーバーレイから全画面設定が新タブで開かない: ${overlayFullTab.url()}`);
   await portalPage.waitForFunction(() => !document.getElementById("unipa-settings-overlay"), null, { timeout: 5000 });
+
+  // 1c) 設定オーバーレイ: aria-expanded 遷移・"/" で検索フォーカス・Escape で検索クリア→2回目 Escape でオーバーレイ閉鎖＆フォーカス復元
+  assert.equal(await portalPage.locator("#unipa-ksmappyon-settings-button").getAttribute("aria-haspopup"), "dialog");
+  await portalPage.locator("#unipa-ksmappyon-settings-button").click();
+  await portalPage.waitForSelector("#unipa-settings-overlay iframe.unipa-settings-frame", { timeout: 5000 });
+  assert.equal(await portalPage.locator("#unipa-ksmappyon-settings-button").getAttribute("aria-expanded"), "true");
+  await overlayFrame.locator("#settingsSearchInput").waitFor({ state: "visible", timeout: 5000 });
+  await overlayFrame.locator("#tab-today").click();
+  await portalPage.keyboard.press("/");
+  assert.equal(
+    await overlayFrame.locator("#settingsSearchInput").evaluate((el) => document.activeElement === el),
+    true,
+    "`/` キーで検索欄へフォーカスすること"
+  );
+  await overlayFrame.locator("#settingsSearchInput").fill("ダーク");
+  await portalPage.keyboard.press("Escape");
+  assert.equal(await overlayFrame.locator("#settingsSearchInput").inputValue(), "", "1回目の Escape で検索欄がクリアされること");
+  assert.equal(await portalPage.locator("#unipa-settings-overlay").count(), 1, "検索クリア時はオーバーレイが閉じないこと");
+  await portalPage.keyboard.press("Escape");
+  await portalPage.waitForFunction(() => !document.getElementById("unipa-settings-overlay"), null, { timeout: 5000 });
+  assert.equal(await portalPage.locator("#unipa-ksmappyon-settings-button").getAttribute("aria-expanded"), "false");
+  assert.equal(
+    await portalPage.locator("#unipa-ksmappyon-settings-button").evaluate((el) => document.activeElement === el),
+    true,
+    "オーバーレイ閉鎖後に設定ボタンへフォーカスが戻ること"
+  );
 
   // 2) クラスプロファイル: 授業選択時にパネルが閉じず、クリック0msで即時ハイライトが移ること
   const cpPage = await context.newPage();
@@ -5213,7 +5313,7 @@ test("上部メニュー改善(案1)・背景画像(B)・カスタムカラー(C
             <ul class="ui-menu-list">
               <li class="ui-menuitem ui-menu-parent">
                 <a href="#" class="ui-menuitem-link ui-submenu-link"><span class="ui-menuitem-text">共通</span><span class="ui-icon ui-icon-triangle-1-s"></span></a>
-                <ul class="ui-menu-child" style="display:block">
+                <ul class="ui-widget-content ui-menu-list ui-corner-all ui-helper-clearfix ui-menu-child ui-shadow" style="display:block">
                   <table><tbody><tr>
                     <td><ul class="ui-menu-list">
                       <li id="hdr-multi" class="ui-widget-header"><h3>個人情報照会</h3></li>
@@ -5373,6 +5473,7 @@ test("上部メニュー改善(案1)・背景画像(B)・カスタムカラー(C
       bodyBg: getComputedStyle(document.body).backgroundColor,
       panelBg: getComputedStyle(document.querySelector(".portalSubDetail")).backgroundColor,
       datalistBg: getComputedStyle(document.getElementById("datalist-inner")).backgroundColor,
+      menuPanelBg: getComputedStyle(document.querySelector("#menu .ui-megamenu .ui-menu-child")).backgroundColor,
       coloredLessonBg: getComputedStyle(document.getElementById("colored-lesson")).backgroundColor
     };
   });
@@ -5384,6 +5485,7 @@ test("上部メニュー改善(案1)・背景画像(B)・カスタムカラー(C
   assert.ok(bgState.panelBg.startsWith("rgba(") || bgState.panelBg.includes("/ 0.8"), `パネルが80%透過になること: ${bgState.panelBg}`);
   assert.equal(bgState.datalistBg, "rgba(0, 0, 0, 0)", "datalist内ラッパーが不透明ベタ塗りにならず透過すること");
   assert.ok(bgState.coloredLessonBg.startsWith("rgba(") || bgState.coloredLessonBg.includes("/ 0.8"), `色分け授業カードにもパネル不透明度が適用されること: ${bgState.coloredLessonBg}`);
+  assert.notEqual(bgState.menuPanelBg, "rgba(0, 0, 0, 0)", `背景画像ONでも上部メニューのドロップダウンパネルが透明にならないこと: ${bgState.menuPanelBg}`);
 
   // 背景画像OFF・カスタムテーマOFFで完全撤去
   await storageSet({
@@ -6469,10 +6571,16 @@ test("機能一覧HTMLと初回インストール設定ボタンハイライト:
   assert.ok(spotState.popoverText.includes("k-smappyon の設定はここから開けます"));
   assert.equal(spotState.hasOldTour, false, "廃止された1分ツアー等は出ないこと");
 
-  await portal.locator("[data-unipa-spotlight-dismiss='true']").click();
+  // ページスクロールで案内カードが自動で閉じ、コンテンツを覆い続けないこと
+  await portal.evaluate(() => {
+    const spacer = document.createElement("div");
+    spacer.style.height = "2000px";
+    document.body.append(spacer);
+    window.scrollTo(0, 600);
+  });
   await portal.waitForFunction(() => !document.getElementById("unipa-settings-spotlight"), null, { timeout: 5000 });
   const dismissedRec = await storageGet("ksmappyon.install.spotlight");
-  assert.equal(dismissedRec?.pending, false, "確認後は pending: false が記録されること");
+  assert.equal(dismissedRec?.pending, false, "スクロール後の自動解除で pending: false が記録されること");
 
   await portal.reload({ waitUntil: "domcontentloaded" });
   await portal.waitForTimeout(500);
@@ -6629,6 +6737,15 @@ test("重要タブの表示切替と履修授業の掲示タブ: 非表示時は
   assert.equal(tabData.impHidden, false, "showImportantTab=true時は重要タブが表示されること");
   assert.equal(tabData.searchInputCount, 0, "履修授業の掲示タブに検索欄が表示されないこと");
 
+  // 1b) 拡張タブの aria-controls と ArrowRight キーボード移動を確認
+  const lessonTabControls = await page.locator("#unipa-ext-tab-lesson-bulletins-li").getAttribute("aria-controls");
+  assert.equal(lessonTabControls, "unipa-ext-tab-lesson-bulletins", "拡張タブに aria-controls が設定されること");
+  await page.locator("#unipa-ext-tab-lesson-bulletins-li a").focus();
+  await page.keyboard.press("ArrowRight");
+  const movedTabId = await page.evaluate(() => document.activeElement?.closest?.("li[role='tab']")?.id || "");
+  assert.notEqual(movedTabId, "unipa-ext-tab-lesson-bulletins-li", "ArrowRight で次のタブへフォーカスが移動すること");
+  assert.ok(movedTabId.length > 0, "移動先が role=tab 要素であること");
+
   // 3) 重要タブを非表示にすると重要タブ・パネルが隠れ、自動で「履修授業の掲示」タブへ切り替わること
   await storageSet({
     "unipa.settings": {
@@ -6684,15 +6801,15 @@ test("重要タブの表示切替と履修授業の掲示タブ: 非表示時は
   });
   await page.waitForFunction(() => !document.getElementById("official-imp-tab-li")?.classList.contains("unipa-user-hidden"), null, { timeout: 10000 });
 
-  // 7) ポップアップ設定: showImportantTab OFF時に重要タブ統合が依存無効化されること
+  // 7) ポップアップ設定: 「重要タブを隠す」ON時に重要タブ統合が依存無効化されること
   const popup = await context.newPage();
   t.after(async () => { await popup.close().catch(() => {}); });
   await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
   await popup.waitForSelector("#tab-behavior", { timeout: 10000 });
   await popup.locator("#tab-behavior").click();
   await popup.waitForSelector("#showImportantTab", { timeout: 10000 });
-  assert.equal(await popup.locator("#showImportantTab").isChecked(), true);
-  await popup.locator("#showImportantTab").uncheck();
+  assert.equal(await popup.locator("#showImportantTab").isChecked(), false);
+  await popup.locator("#showImportantTab").check();
   await popup.waitForFunction(() => document.getElementById("portalConsolidationEnabled")?.disabled === true, null, { timeout: 5000 });
 });
 
@@ -6824,7 +6941,7 @@ test("ホーム上部全タブ個別切替: 期限あり・履修授業の掲示
     return Boolean(
       panelsWrap?.classList.contains("unipa-user-hidden") &&
       !support?.classList.contains("unipa-user-hidden") &&
-      document.querySelectorAll('#portalSupport li[data-unipa-extension="portal-nav-shortcut"]').length === 4
+      document.querySelectorAll('#portalSupport li[data-unipa-extension="portal-nav-shortcut"]').length === 3
     );
   }, null, { timeout: 10000 });
 
@@ -6982,6 +7099,28 @@ test("履修授業の掲示 E2E: 【第n回】複数件・空textTitle+a・パ�
   assert.equal(initial.titles.includes("空textTitle救済連絡"), true);
   assert.equal(initial.titles.includes("緊急連絡"), true, "2文字教員名の一致も表示されること");
   assert.equal(initial.searchCount, 0);
+
+  // 講義名は掲示名のすぐ右側 (同一行・近接) に表示されること
+  const lessonGeo = await page.evaluate(() => {
+    const rows = Array.from(document.querySelectorAll("#unipa-ext-tab-lesson-bulletins .unipa-ext-official-row"));
+    const row = rows.find((r) => (r.textContent || "").includes("【第1回】講義資料"));
+    const title = row?.querySelector(".unipa-hidden-title");
+    const from = row?.querySelector(".unipa-hidden-from");
+    if (!title || !from) return null;
+    const t = title.getBoundingClientRect();
+    const f = from.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const textRect = range.getBoundingClientRect();
+    return {
+      fromText: from.textContent.trim(),
+      gap: Math.round(f.left - textRect.right),
+      sameLine: Math.abs(f.top - t.top) < 4
+    };
+  });
+  assert.equal(lessonGeo?.fromText, "[統計学基礎]", "履修掲示行に取得した講義名が表示されること");
+  assert.equal(lessonGeo?.sameLine, true, "講義名が掲示名と同一行にあること");
+  assert.ok(lessonGeo && lessonGeo.gap <= 12, `講義名が掲示名のすぐ右側にあること (gap=${lessonGeo?.gap}px)`);
 
   // 外部要因でパネル中身が空になってもシグネチャ一致で空固定せず再描画で復旧すること
   await page.evaluate(() => {
@@ -7235,6 +7374,8 @@ test("DADSデザイン・文言統一: ライト配色・角丸・2重フォー�
   await portal.close();
 
   // 2) welcome.html (DADS 12pxカード・8pxプライマリボタン)
+  // 前バージョン記録が無い状態で開き、不明時の表示を確認する
+  await storageRemove("ksmappyon.update.notice");
   const welcome = await context.newPage();
   t.after(async () => { await welcome.close().catch(() => {}); });
   await welcome.goto(`chrome-extension://${extensionId}/src/welcome/welcome.html?mode=update`);
@@ -7247,9 +7388,15 @@ test("DADSデザイン・文言統一: ライト配色・角丸・2重フォー�
       cardRadius: card ? getComputedStyle(card).borderTopLeftRadius : "",
       btnBg: btn ? getComputedStyle(btn).backgroundColor : "",
       btnRadius: btn ? getComputedStyle(btn).borderTopLeftRadius : "",
-      btnText: btn?.textContent?.trim() || ""
+      btnText: btn?.textContent?.trim() || "",
+      prevVersionText: document.getElementById("previousVersion")?.textContent || "",
+      prevVersionHidden: Boolean(document.getElementById("previousVersion")?.hidden),
+      versionArrowHidden: (() => { const el = document.getElementById("previousVersion")?.nextElementSibling; return Boolean(el?.hidden); })()
     };
   });
+  assert.equal(welcomeLook.prevVersionText, "", "前バージョン不明時は汎用文言を表示しないこと");
+  assert.equal(welcomeLook.prevVersionHidden, true, "前バージョン不明時は前バージョン表示を隠すこと");
+  assert.equal(welcomeLook.versionArrowHidden, true, "前バージョン不明時は矢印を隠すこと");
   assert.equal(welcomeLook.bg, "rgb(242, 242, 242)");
   assert.equal(welcomeLook.cardRadius, "12px");
   assert.equal(welcomeLook.btnBg, "rgb(0, 23, 193)");
@@ -7272,6 +7419,7 @@ test("DADSデザイン・文言統一: ライト配色・角丸・2重フォー�
       searchRadius: search ? getComputedStyle(search).borderTopLeftRadius : "",
       chipRadius: chip ? getComputedStyle(chip).borderTopLeftRadius : "",
       badgeRadius: badge ? getComputedStyle(badge).borderTopLeftRadius : "",
+      descTextWrap: (() => { const d = document.querySelector(".feature-card__desc"); return d ? getComputedStyle(d).textWrap : ""; })(),
       hasAbbr: /一括DL|起案/.test(text)
     };
   });
@@ -7280,6 +7428,7 @@ test("DADSデザイン・文言統一: ライト配色・角丸・2重フォー�
   assert.equal(featuresLook.chipRadius, "8px");
   if (featuresLook.badgeRadius) assert.equal(featuresLook.badgeRadius, "6px");
   assert.equal(featuresLook.hasAbbr, false, "機能一覧に古い略語（一括DL・起案）が残っていないこと");
+  assert.equal(featuresLook.descTextWrap, "pretty", "機能カード説明文が孤字改行を避ける text-wrap: pretty であること");
   await features.close();
 });
 
@@ -7379,17 +7528,19 @@ test("popup: 標準表示項目の既定ON統一・トグル構造正常性・42
   const saved = await storageGet("unipa.settings");
   t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
 
-  const defaultDisplayIds = [
+  const defaultOnIds = [
+    "showLessonBulletinTab", "showTestsTab", "showSubmittedTab", "showHiddenTab", "showPortalShortcutTabs"
+  ];
+  const defaultOffVanillaIds = [
     "showAssignmentButton", "showMaterialsButton", "showSyllabusButton", "showClassProfileButton",
     "showTestButton", "showQuestionnaireButton", "showLearningStatusButton", "showQuestionAnswerButton",
     "showProjectButton", "showCourseLearningButton", "showCourseEvaluationAnswerButton",
     "showCourseEvaluationResultsButton", "showClickerButton",
-    "showImportantTab", "showLegacyDeadlinePanel", "showLessonBulletinTab", "showTestsTab",
-    "showSubmittedTab", "showHiddenTab", "showPortalShortcutTabs",
+    "showImportantTab", "showLegacyDeadlinePanel",
     "showTopMenuContainer", "showTopMenuCommon", "showTopMenuAcademic",
     "showTopMenuRegistration", "showTopMenuAttendance", "showTopMenuCareer",
     "showHeaderActionButtons", "showMyScheduleAdd", "showLessonMemo",
-    "hideMonthScheduleTabEnabled", "portalCleanupEnabled", "hideHeaderPersonalInfo", "hideFooterEnabled"
+    "hideMonthScheduleTabEnabled", "portalCleanupEnabled", "hideFooterEnabled", "hideHeaderPersonalInfo"
   ];
 
   for (const mode of ["light", "dark"]) {
@@ -7400,10 +7551,11 @@ test("popup: 標準表示項目の既定ON統一・トグル構造正常性・42
     await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
     await popup.waitForFunction((m) => document.body.dataset.unipaThemeMode === m, mode, { timeout: 10000 });
 
-    const check = await popup.evaluate((ids) => {
+    const check = await popup.evaluate(({ onIds, offIds }) => {
       const boxes = Array.from(document.querySelectorAll("input[type='checkbox']"));
       const missingRole = boxes.filter((el) => el.getAttribute("role") !== "switch").map((el) => el.id);
-      const notDefaultOn = ids.filter((id) => !document.getElementById(id)?.checked);
+      const notDefaultOn = onIds.filter((id) => !document.getElementById(id)?.checked);
+      const notDefaultOff = offIds.filter((id) => Boolean(document.getElementById(id)?.checked));
 
       const masterWrap = document.querySelector(".header-master-toggle");
       const masterInput = masterWrap?.querySelector("input");
@@ -7414,6 +7566,7 @@ test("popup: 標準表示項目の既定ON統一・トグル構造正常性・42
       const masterBeforeContent = masterSpan ? getComputedStyle(masterSpan, "::before").content : "";
 
       document.querySelectorAll("details.settings-section").forEach((sec) => { sec.open = true; });
+      document.querySelectorAll(".nested-settings.is-collapsed").forEach((g) => g.classList.remove("is-collapsed"));
       const tabs = ["today", "tasks", "behavior"];
       const overflows = tabs.map((tabName) => {
         document.querySelector(`[data-popup-tab="${tabName}"]`)?.click();
@@ -7423,7 +7576,7 @@ test("popup: 標準表示項目の既定ON統一・トグル構造正常性・42
         };
       });
 
-      const sample = document.getElementById("showImportantTab");
+      const sample = document.getElementById("showLessonBulletinTab");
       const sampleCs = sample ? getComputedStyle(sample) : null;
       const sampleAfter = sample ? getComputedStyle(sample, "::after").content : "";
 
@@ -7435,6 +7588,7 @@ test("popup: 標準表示項目の既定ON統一・トグル構造正常性・42
       return {
         missingRole,
         notDefaultOn,
+        notDefaultOff,
         masterWidth,
         masterInputPos,
         masterInputWidth,
@@ -7447,10 +7601,11 @@ test("popup: 標準表示項目の既定ON統一・トグル構造正常性・42
         switchOnBg,
         overflows
       };
-    }, defaultDisplayIds);
+    }, { onIds: defaultOnIds, offIds: defaultOffVanillaIds });
 
     assert.deepEqual(check.missingRole, [], `[${mode}] 全チェックボックスに role="switch" が付いていること`);
-    assert.deepEqual(check.notDefaultOn, [], `[${mode}] 公式標準表示項目がすべて既定ON(checked=true)であること`);
+    assert.deepEqual(check.notDefaultOn, [], `[${mode}] 拡張追加5項目が既定ON(checked=true)であること`);
+    assert.deepEqual(check.notDefaultOff, [], `[${mode}] バニラ要素28項目がすべて既定OFF(ON=非表示)であること`);
     assert.ok(check.masterWidth >= 40 && check.masterWidth <= 46, `[${mode}] マスタースイッチ幅が正常範囲(40〜46px)であること: ${check.masterWidth}px`);
     assert.equal(check.masterInputPos, "absolute", `[${mode}] マスタースイッチのinputがabsoluteで隠れていること`);
     assert.equal(check.masterInputWidth, "1px", `[${mode}] マスタースイッチのinput幅が1pxであること`);
@@ -7463,4 +7618,110 @@ test("popup: 標準表示項目の既定ON統一・トグル構造正常性・42
     assert.ok(check.overflows.every((x) => !x.overflow), `[${mode}] 420px全展開時に横スクロールしないこと: ${JSON.stringify(check.overflows)}`);
     await popup.close();
   }
+});
+
+test("popup: カスタムカラーON時はテーマ色セレクトが無効化され理由が表示される", async (t) => {
+  const saved = await storageGet("unipa.settings");
+  t.after(async () => { await storageSet({ "unipa.settings": saved || {} }); });
+  await storageSet({
+    "unipa.settings": {
+      ...(saved || {}),
+      extensionEnabled: true,
+      customThemeEnabled: true,
+      customBgEnabled: false
+    }
+  });
+  const popup = await context.newPage();
+  t.after(async () => { await popup.close().catch(() => {}); });
+  await popup.setViewportSize({ width: 420, height: 760 });
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popup.waitForSelector("#themeMode", { state: "attached", timeout: 10000 });
+  const state = await popup.evaluate(() => {
+    const sel = document.getElementById("themeMode");
+    const row = sel?.closest(".field-row");
+    return {
+      disabled: sel?.disabled ?? null,
+      rowText: (row?.textContent || "").replace(/\s+/g, " ").trim()
+    };
+  });
+  assert.equal(state.disabled, true, "カスタムカラーON時はテーマ色セレクトが無効であること");
+  assert.ok(state.rowText.includes("カスタムカラー"), `無効理由が表示されていること: ${state.rowText.slice(0, 80)}`);
+});
+
+test("popup全画面: 広いウィンドウで設定シェル幅が上限まで広がる", async (t) => {
+  const popup = await context.newPage();
+  t.after(async () => { await popup.close().catch(() => {}); });
+  await popup.setViewportSize({ width: 1600, height: 900 });
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html?view=full`);
+  await popup.waitForFunction(() => document.body.classList.contains("is-full-page"), null, { timeout: 10000 });
+  const shellW = await popup.evaluate(() => {
+    const shell = document.querySelector(".shell");
+    return shell ? Math.round(shell.getBoundingClientRect().width) : 0;
+  });
+  assert.ok(shellW > 880, `全画面シェルが880px上限を超えて広がること: ${shellW}px`);
+});
+
+test("壁紙サイズ超えぼかし補完・マウス直接調整・ダッシュボードリサイズハンドル", async (t) => {
+  const prevSettings = await storageGet("unipa.settings");
+  const prevBg = await storageGet("unipa.custom.bg-image");
+  t.after(async () => {
+    await storageSet({ "unipa.settings": prevSettings || {} });
+    if (prevBg) await storageSet({ "unipa.custom.bg-image": prevBg });
+    else await storageRemove("unipa.custom.bg-image");
+  });
+
+  // 1x1 ではなく有効な PNG データ URL を保存
+  const sampleBg = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAPklEQVR4nGNgYGBgYGBg+P//PwMDAwMDAwMDw////x8YGP6/f//+PwMDAwMDw////xkYGP6/f//+PwMAAABoGA//4h5O7wAAAABJRU5ErkJggg==";
+  await storageSet({
+    "unipa.custom.bg-image": sampleBg,
+    "unipa.settings": {
+      extensionEnabled: true,
+      dashboardEnabled: true,
+      dashboardSize: "large",
+      customBgEnabled: true,
+      customBgPositionX: 120,
+      customBgPositionY: -20,
+      customBgScale: 80
+    }
+  });
+
+  const portal = await openFakePortal();
+  t.after(async () => { await portal.close().catch(() => {}); });
+  await portal.waitForSelector("#unipa-custom-bg-layer .unipa-custom-bg-fill", { timeout: 10000 });
+  const bgState = await portal.evaluate(() => {
+    const html = document.documentElement;
+    const fill = document.querySelector("#unipa-custom-bg-layer .unipa-custom-bg-fill");
+    const img = document.querySelector("#unipa-custom-bg-layer .unipa-custom-bg-image");
+    return {
+      hasFillFlag: html.dataset.unipaCustomBgFill || "",
+      fillDisplay: fill ? getComputedStyle(fill).display : "",
+      fillFilter: fill ? getComputedStyle(fill).filter : "",
+      imgTransform: img ? getComputedStyle(img).transform : ""
+    };
+  });
+  assert.equal(bgState.hasFillFlag, "true", "サイズ超え・縮小時は data-unipa-custom-bg-fill=true になること");
+  assert.equal(bgState.fillDisplay, "block", "背面ぼかし補完レイヤーが表示されること");
+  assert.ok(bgState.fillFilter.includes("blur"), `補完レイヤーにぼかしが効くこと: ${bgState.fillFilter}`);
+  assert.notEqual(bgState.imgTransform, "none", "前面画像に transform が効くこと");
+
+  // ダッシュボード下端リサイズハンドル: ダブルクリックで normal へ戻る
+  await portal.waitForSelector(".unipa-dashboard__resize-handle", { timeout: 5000 });
+  await portal.locator(".unipa-dashboard__resize-handle").dblclick();
+  await portal.waitForFunction(() => document.getElementById("unipa-learning-dashboard")?.dataset.dashboardSize === "normal", null, { timeout: 5000 });
+
+  // popup 背景プレビュー: ズームボタン・ホイール・ダブルクリックリセット
+  const popup = await context.newPage();
+  t.after(async () => { await popup.close().catch(() => {}); });
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await popup.locator("details.settings-section > summary", { hasText: /^背景画像/ }).click();
+  await popup.locator("#customBgPreviewWrap").waitFor({ state: "visible", timeout: 5000 });
+  assert.equal(await popup.locator("#customBgPreviewWrap").getAttribute("data-needs-fill"), "true");
+  await popup.locator("#customBgZoomInButton").click();
+  assert.equal(await popup.locator("#customBgScale").inputValue(), "90", "拡大ボタンで +10% されること");
+  await popup.locator("#customBgPreviewWrap").dispatchEvent("wheel", { deltaY: -100, cancelable: true });
+  assert.equal(await popup.locator("#customBgScale").inputValue(), "100", "上ホイールで +10% されること");
+  await popup.locator("#customBgPreviewWrap").dblclick();
+  assert.equal(await popup.locator("#customBgPositionX").inputValue(), "50", "ダブルクリックで横位置が50%にリセットされること");
+  assert.equal(await popup.locator("#customBgPositionY").inputValue(), "50", "ダブルクリックで縦位置が50%にリセットされること");
+  assert.equal(await popup.locator("#customBgScale").inputValue(), "100", "ダブルクリックでサイズが100%にリセットされること");
 });

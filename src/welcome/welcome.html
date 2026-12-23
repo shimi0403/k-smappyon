@@ -20,13 +20,14 @@
 
     <section id="updateContent" class="welcome-card update-card">
       <p class="version-line"><span id="previousVersion"></span><span aria-hidden="true">→</span><strong id="currentVersion"></strong></p>
-      <h2>今回の主な変更</h2>
-      <p class="release-message">k-smappyon 2.5.2 を公開しました。<br>UI 刷新（デジタル庁デザインシステム準拠）、設定の「変更済みのみ」フィルタ、トグル視認性改善、文言整理を行いました。</p>
-      <h3>新機能</h3>
+      <h2 id="updateHeading">今回の変更</h2>
+      <p class="release-message"></p>
+      <h3 id="releaseFeaturesHeading">新機能</h3>
       <ul id="releaseFeatures" class="release-notes"></ul>
       <h3>修正・改善</h3>
       <ul id="releaseFixes" class="release-notes"></ul>
       <div class="final-actions">
+        <button id="openKsmapyButton" class="primary-button" hidden="" type="button">K-SMAPYⅡ を開く</button>
         <button id="openSettingsAfterUpdateButton" class="primary-button" type="button">設定画面を開く</button>
         <button id="openFeaturesAfterUpdateButton" class="secondary-button" type="button">機能一覧を見る</button>
         <button id="closeUpdateButton" class="secondary-button" type="button">閉じる</button>
@@ -39,6 +40,7 @@
   <script src="../shared/utils.js"></script>
   <script src="../shared/storage.js"></script>
   <script src="../shared/theme_utils.js"></script>
+  <script src="../shared/license_gate.js"></script>
   <script src="../shared/license.js"></script>
 <script src="welcome.js"></script>
 </body>

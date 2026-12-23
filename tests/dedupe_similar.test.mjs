@@ -52,5 +52,15 @@ check("長題名でも【第N回】違いの別タスクは残す", dedupeSimila
   { id: "b", title: "【第2回】リアクションペーパー", lessonName: "火曜 経済学入門" }
 ]).length, 2);
 
+// 同題名・同科目でも期限が違えば別タスク (日付を無視して潰さない)
+check("同題名でも期限違いは残す", dedupeSimilarEntries([
+  { id: "a", title: "レポート", lessonName: "火曜 経済学入門", date: "2026/4/10 23:59" },
+  { id: "b", title: "レポート", lessonName: "火曜 経済学入門", date: "2026/4/17 23:59" }
+]).length, 2);
+check("同題名・同日表記ゆれは1本化する", dedupeSimilarEntries([
+  { id: "a", title: "レポート", lessonName: "火曜 経済学入門", date: "2026/4/10 23:59" },
+  { id: "b", title: "レポート", lessonName: "火曜 経済学入門", date: "2026/4/10" }
+]).length, 1);
+
 console.log(failures ? `${failures} failed` : "all passed");
 process.exitCode = failures ? 1 : 0;

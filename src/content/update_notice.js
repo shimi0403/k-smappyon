@@ -11,6 +11,7 @@
   });
   let running = false;
   let escHandler = null;
+  let previouslyFocused = null;
 
   function currentVersion() {
     return namespace.utils?.getManifestVersion?.() || "";
@@ -47,11 +48,16 @@
     });
   }
 
-  function removeNotice() {
+  function removeNotice({ restoreFocus = true } = {}) {
     document.getElementById(NOTICE_ID)?.remove();
     if (escHandler) {
       document.removeEventListener("keydown", escHandler, true);
       escHandler = null;
+    }
+    const target = previouslyFocused;
+    previouslyFocused = null;
+    if (restoreFocus && target?.isConnected) {
+      target.focus?.();
     }
   }
 
@@ -73,7 +79,9 @@
   }
 
   function renderNotice(version) {
-    removeNotice();
+    const prev = document.activeElement;
+    removeNotice({ restoreFocus: false });
+    previouslyFocused = prev;
     const licensingEnabled = Boolean(namespace.license?.isLicensingEnabled?.());
     const rootElement = el("div", "unipa-update-notice");
     rootElement.id = NOTICE_ID;
@@ -84,17 +92,15 @@
 
     const card = el("div", "unipa-update-notice__card");
     const title = el("strong", "unipa-update-notice__title", `k-smappyon v${version} に更新されました`);
-    const bodyText = licensingEnabled
-      ? "UI 刷新（DADS 準拠）、設定の「変更済みのみ」フィルタ、トグル視認性改善、文言整理を行いました。"
-      : "UI 刷新（DADS 準拠）、設定の「変更済みのみ」フィルタ、トグル視認性改善、授業掲示の精度改善を行いました。";
+    const bodyText = "ダッシュボード調整・壁紙ぼかし補完・自動配色の品質を改善しました。";
     const body = el("span", "unipa-update-notice__text", bodyText);
     const highlights = el("ul", "unipa-update-notice__highlights");
     const highlightItems = [
-      "設定画面・機能一覧・更新履歴の配色とレイアウトを整理しました。",
-      "既定値から変えた項目だけを絞れる「変更済みのみ」フィルタを追加しました。",
+      "学習ダッシュボードのサイズ統一と 3 段階切替・ドラッグリサイズに対応",
+      "背景画像のサイズ外配置・ぼかし補完とマウス操作に対応",
       licensingEnabled
-        ? "トグルスイッチの視認性と BOOTH 連携・端末管理を改善しました。"
-        : "トグルスイッチの視認性と授業掲示へのコース教材混入を修正しました。"
+        ? "OKLCH 自動配色・アクセシビリティ・BOOTH 連携の品質を改善"
+        : "OKLCH 自動配色・アクセシビリティ・UI 細部を改善"
     ];
     highlightItems.forEach((text) => {
       highlights.append(el("li", "", text));
@@ -117,7 +123,7 @@
           variant: "center"
         });
         // オーバーレイを開いたらトーストは隠す (更新履歴側で既読化される)
-        removeNotice();
+        removeNotice({ restoreFocus: false });
       } catch (_error) {}
     });
 

@@ -221,6 +221,7 @@
   }
 
   function removeAssignmentUi() {
+    document.querySelectorAll(".ui-accordion-header.unipa-has-copy-btn").forEach((el) => el.classList.remove("unipa-has-copy-btn"));
     document.getElementById("unipa-assignment-copy-bar")?.remove();
     document.getElementById("unipa-copy-assignment-btn")?.remove();
     document.getElementById("custom-manual-submit-btn")?.remove();
@@ -231,9 +232,11 @@
       removeAssignmentUi();
       return;
     }
-    const table = document.querySelector("[id*='kdiTstAccordion'] .singleTable, .singleTable");
+    const accSel = namespace.selectors?.DOM?.assignmentAccordion || "[id*='kdiTstAccordion']";
+    const accHeader = document.querySelector(`${accSel} > .ui-accordion-header, ${accSel} .ui-accordion-header`);
+    const table = document.querySelector(`${accSel} .singleTable, .singleTable`);
     const fallbackTarget = document.querySelector(".btnAreaBottom .btnAreaCell.alignCenter, .btnArea .alignCenter, .ui-panel-footer");
-    if (!table && !fallbackTarget) {
+    if (!accHeader && !table && !fallbackTarget) {
       document.getElementById("unipa-assignment-copy-bar")?.remove();
       document.getElementById("unipa-copy-assignment-btn")?.remove();
       return;
@@ -248,7 +251,11 @@
       copyBtn.className = "unipa-button unipa-ext-copy-assignment";
       copyBtn.textContent = "課題内容をコピー";
       copyBtn.title = "課題のタイトル・期限・本文・添付ファイル名をMarkdown形式でコピーします";
-      if (table && table.parentElement) {
+      if (accHeader) {
+        accHeader.classList.add("unipa-has-copy-btn");
+        copyBtn.classList.add("is-in-accordion-header");
+        accHeader.appendChild(copyBtn);
+      } else if (table && table.parentElement) {
         let bar = document.getElementById("unipa-assignment-copy-bar");
         if (!bar) {
           bar = document.createElement("div");
@@ -263,7 +270,9 @@
       }
     }
 
-    copyBtn.onclick = async () => {
+    copyBtn.onclick = async (event) => {
+      event?.preventDefault?.();
+      event?.stopPropagation?.();
       const payload = formatAssignmentMarkdown(await resolveAssignmentCopyMeta());
       const ok = await copyTextToClipboard(payload);
       clearTimeout(copyBtn._resetTimer);

@@ -34,20 +34,26 @@ function createZip(cwdDir, destZip) {
   execFileSync("zip", ["-qr", destZip, "manifest.json", "src", "icons"], { cwd: cwdDir, stdio: "inherit" });
 }
 
-if (!isProBuild) {
-  createZip(root, dest);
-  console.log(`packed: dist/k-smappyon-${version}.zip`);
-  process.exit(0);
-}
-
 const proConfigPath = path.join(root, "config", "pro.local.json");
-if (!fs.existsSync(proConfigPath)) {
-  throw new Error("Pro 版ビルドには config/pro.local.json が必要です（provider, boothVerifyEndpoint, purchaseUrl, hostPermission）");
+const proConfig = fs.existsSync(proConfigPath)
+  ? JSON.parse(fs.readFileSync(proConfigPath, "utf8"))
+  : null;
+if (isProBuild) {
+  if (!proConfig) {
+    throw new Error("Pro 版ビルドには config/pro.local.json が必要です（provider, boothVerifyEndpoint, purchaseUrl, hostPermission）");
+  }
+  if (!proConfig?.provider || !/^https:\/\/[^\s]+$/i.test(String(proConfig.boothVerifyEndpoint || ""))) {
+    throw new Error("config/pro.local.json の provider / boothVerifyEndpoint が不正です");
+  }
 }
-const proConfig = JSON.parse(fs.readFileSync(proConfigPath, "utf8"));
-if (!proConfig?.provider || !/^https:\/\/[^\s]+$/i.test(String(proConfig.boothVerifyEndpoint || ""))) {
-  throw new Error("config/pro.local.json の provider / boothVerifyEndpoint が不正です");
-}
+// 通常packも必ずゲート有効な設定でステージする (provider: "none" の全機能開放zipを出さない)。
+// pro.local.json があればその設定 (booth_worker) を、無ければ unconfigured (プレビュー限定) を適用する。
+const effectiveConfig = proConfig || {
+  provider: "unconfigured",
+  lemonSqueezyStoreId: "",
+  boothVerifyEndpoint: "",
+  purchaseUrl: ""
+};
 
 const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), "k-smappyon-pro-"));
 try {
@@ -57,7 +63,7 @@ try {
 
   const stagedManifestPath = path.join(stageDir, "manifest.json");
   const stagedManifest = JSON.parse(fs.readFileSync(stagedManifestPath, "utf8"));
-  const hostPerm = String(proConfig.hostPermission || "").trim();
+  const hostPerm = isProBuild ? String(proConfig.hostPermission || "").trim() : "";
   if (hostPerm) {
     const perms = Array.isArray(stagedManifest.host_permissions) ? stagedManifest.host_permissions : [];
     if (!perms.includes(hostPerm)) perms.push(hostPerm);
@@ -65,16 +71,14 @@ try {
   }
   fs.writeFileSync(stagedManifestPath, `${JSON.stringify(stagedManifest, null, 2)}\n`, "utf8");
 
-  const stagedLicensePath = path.join(stageDir, "src", "shared", "license.js");
-  const licenseSrc = fs.readFileSync(stagedLicensePath, "utf8");
-  const legacyCutoffLiteral = proConfig.legacyCutoffAt
-    ? JSON.stringify(String(proConfig.legacyCutoffAt))
+  const legacyCutoffLiteral = effectiveConfig.legacyCutoffAt
+    ? JSON.stringify(String(effectiveConfig.legacyCutoffAt))
     : "DEFAULT_LEGACY_CUTOFF_AT";
   const replacementConfig = `  const DEFAULT_CONFIG = Object.freeze({
-    provider: ${JSON.stringify(String(proConfig.provider))}, // "none" | "unconfigured" | "lemonsqueezy" | "booth_worker"
-    lemonSqueezyStoreId: ${JSON.stringify(String(proConfig.lemonSqueezyStoreId || ""))},
-    boothVerifyEndpoint: ${JSON.stringify(String(proConfig.boothVerifyEndpoint || ""))},
-    purchaseUrl: ${JSON.stringify(String(proConfig.purchaseUrl || ""))},
+    provider: ${JSON.stringify(String(effectiveConfig.provider))}, // "none" | "unconfigured" | "lemonsqueezy" | "booth_worker"
+    lemonSqueezyStoreId: ${JSON.stringify(String(effectiveConfig.lemonSqueezyStoreId || ""))},
+    boothVerifyEndpoint: ${JSON.stringify(String(effectiveConfig.boothVerifyEndpoint || ""))},
+    purchaseUrl: ${JSON.stringify(String(effectiveConfig.purchaseUrl || ""))},
     proFeatures: Object.freeze([
       PRO_FEATURE_IDS.customTheme,
       PRO_FEATURE_IDS.customBg,
@@ -84,13 +88,18 @@ try {
     legacyCutoffAt: ${legacyCutoffLiteral}
   });`;
   const configPattern = /  const DEFAULT_CONFIG = Object\.freeze\(\{[\s\S]*?\n  \}\);/;
-  if (!configPattern.test(licenseSrc)) {
-    throw new Error("src/shared/license.js の DEFAULT_CONFIG ブロックが見つかりません");
+  for (const rel of [["src", "shared", "license_gate.js"]]) {
+    const targetPath = path.join(stageDir, ...rel);
+    if (!fs.existsSync(targetPath)) continue;
+    const src = fs.readFileSync(targetPath, "utf8");
+    if (!configPattern.test(src)) {
+      throw new Error(`${rel.join("/")} の DEFAULT_CONFIG ブロックが見つかりません`);
+    }
+    fs.writeFileSync(targetPath, src.replace(configPattern, replacementConfig), "utf8");
   }
-  fs.writeFileSync(stagedLicensePath, licenseSrc.replace(configPattern, replacementConfig), "utf8");
 
   createZip(stageDir, dest);
-  console.log(`packed: dist/k-smappyon-${version}-pro.zip`);
+  console.log(`packed: dist/${path.basename(dest)}`);
 } finally {
   fs.rmSync(stageDir, { recursive: true, force: true });
 }

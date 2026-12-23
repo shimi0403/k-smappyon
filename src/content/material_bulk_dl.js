@@ -5,6 +5,26 @@
   const { el, button, createSvgIcon } = namespace.utils || {};
   const DL_HISTORY_KEY = "unipa.material.dl.history";
   const DIALOG_ID = "unipa-material-group-dialog";
+  const BACKDROP_ID = "unipa-material-group-backdrop";
+  let dialogKeydownHandler = null;
+  let previouslyFocused = null;
+
+  function detachDialogKeydown() {
+    if (!dialogKeydownHandler) return;
+    document.removeEventListener("keydown", dialogKeydownHandler);
+    dialogKeydownHandler = null;
+  }
+
+  function closeMaterialGroupDialog() {
+    detachDialogKeydown();
+    document.getElementById(DIALOG_ID)?.remove();
+    document.getElementById(BACKDROP_ID)?.remove();
+    const restoreTarget = previouslyFocused;
+    previouslyFocused = null;
+    if (restoreTarget?.isConnected && typeof restoreTarget.focus === "function") {
+      restoreTarget.focus();
+    }
+  }
 
   function collectMaterialTitles() {
     const seen = new Map();
@@ -39,7 +59,9 @@
   }
 
   function openMaterialGroupDialog() {
-    document.getElementById(DIALOG_ID)?.remove();
+    const triggerEl = document.activeElement;
+    closeMaterialGroupDialog();
+    previouslyFocused = triggerEl;
     const seen = collectMaterialTitles();
     const courseName = namespace.scanner?.getCourseContext?.() || "";
     const historySet = readDlHistory();
@@ -72,19 +94,16 @@
       list.append(item);
       return box;
     });
-    const setChecked = (predicate) => boxes.forEach((box) => { box.checked = predicate(box); });
-    bulkTools.append(
-      button("すべて選択", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => setChecked(() => true)),
-      button("未DLのみ選択", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => setChecked((b) => b.dataset.downloadedBefore !== "1")),
-      button("すべて解除", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => setChecked(() => false))
-    );
-    body.append(bulkTools, list);
+    if (!titles.length) {
+      bulkTools.hidden = true;
+      list.append(el("p", "", "ダウンロードできる授業資料が見つかりません。"));
+    }
     const actions = el("div", "unipa-material-group-dialog__actions");
-    const close = button("閉じる", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => root.remove());
-    const start = button("DL開始", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => {
+    const close = button("閉じる", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", closeMaterialGroupDialog);
+    const start = button("DL開始", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only unipa-material-bulk-start", () => {
       const selected = boxes.filter((box) => box.checked).map((box) => box.value);
       if (!selected.length) return;
-      root.remove();
+      closeMaterialGroupDialog();
       try {
         const run = namespace.updateWizard?.downloadMaterials?.([], { materials: selected });
         Promise.resolve(run)
@@ -96,10 +115,56 @@
         console.error("[k-smappyon] material download failed", error);
       }
     });
+    const updateStartButton = () => {
+      const count = boxes.filter((box) => box.checked).length;
+      start.disabled = count === 0;
+      start.textContent = count > 0 ? `DL開始（${count}件）` : "DL開始";
+    };
+    boxes.forEach((box) => {
+      box.addEventListener("change", updateStartButton);
+    });
+    const setChecked = (predicate) => {
+      boxes.forEach((box) => { box.checked = predicate(box); });
+      updateStartButton();
+    };
+    bulkTools.append(
+      button("すべて選択", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => setChecked(() => true)),
+      button("未DLのみ選択", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => setChecked((b) => b.dataset.downloadedBefore !== "1")),
+      button("すべて解除", "ui-button ui-widget ui-state-default ui-corner-all ui-button-text-only", () => setChecked(() => false))
+    );
+    body.append(bulkTools, list);
+    updateStartButton();
     actions.append(close, start);
     body.append(actions);
     root.append(body);
-    document.body.append(root);
+    const backdrop = el("div", "unipa-material-group-backdrop");
+    backdrop.id = BACKDROP_ID;
+    backdrop.dataset.unipaExtension = "true";
+    backdrop.addEventListener("click", closeMaterialGroupDialog);
+    document.body.append(backdrop, root);
+    (boxes[0] || close).focus?.();
+    dialogKeydownHandler = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMaterialGroupDialog();
+        return;
+      }
+      if (event.key === "Tab") {
+        const focusables = Array.from(root.querySelectorAll("button, input, [tabindex]"))
+          .filter((node) => !node.disabled && node.tabIndex !== -1 && node.offsetParent !== null);
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus?.();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus?.();
+        }
+      }
+    };
+    document.addEventListener("keydown", dialogKeydownHandler);
   }
 
   function apply(settings) {
@@ -156,7 +221,7 @@
 
   function stop() {
     document.querySelectorAll("[data-unipa-material-bulk='true'], .unipa-material-bulk-left").forEach((element) => element.remove());
-    document.getElementById(DIALOG_ID)?.remove();
+    closeMaterialGroupDialog();
   }
 
   namespace.materialBulkDl = { apply, stop };

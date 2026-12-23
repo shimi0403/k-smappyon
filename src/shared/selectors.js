@@ -74,6 +74,7 @@
     testTableRow: "[id='funcForm:testList_data'] tr[data-ri], [id$='testList_data'] tr[data-ri]",
     testStateTable: "[id$='testStateList']",
     testStateTableRow: "[id$='testStateList_data'] tr[data-ri]",
+    assignmentAccordion: "[id*='kdiTstAccordion']",
     enqHeaderGrid: ".enqHeaderGrid",
     courseTopArea: ".cpTopArea .cpTgtName",
     cpYobiArea: "#funcLeftContent .yobiContArea",

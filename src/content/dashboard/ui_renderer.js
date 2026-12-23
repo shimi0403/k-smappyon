@@ -10,9 +10,36 @@
   let lastState = null;
   let lastTarget = null;
   let directNavigationLockedUntil = 0;
-  let activeOfficialExtTab = null;
-  let officialSubmittedQuery = "";
   let dashboardSubmittedQuery = "";
+  const DASHBOARD_SIZES = Object.freeze([
+    { value: "compact", label: "小" },
+    { value: "normal", label: "標準" },
+    { value: "large", label: "大" }
+  ]);
+
+  function resolveDashboardSize(settings) {
+    const raw = String(settings?.dashboardSize || "normal");
+    return ["compact", "normal", "large"].includes(raw) ? raw : "normal";
+  }
+
+  function changeDashboardSize(nextSize, label) {
+    if (!["compact", "normal", "large"].includes(nextSize)) return;
+    if (resolveDashboardSize(lastState?.settings) === nextSize) return;
+    const isPreview = isDashboardPreview(lastState);
+    const nextSettings = { ...(lastState?.settings || {}), dashboardSize: nextSize };
+    lastState = { ...lastState, settings: nextSettings };
+    if (lastTarget) renderDashboard(lastState, lastTarget);
+    announceNavigation(`ダッシュボードの大きさを「${label}」に変更しました`, "info", { silent: true });
+    if (isPreview) return;
+    const settingsKey = namespace.constants?.storageKeys?.settings || "unipa.settings";
+    Promise.resolve()
+      .then(() => namespace.storage?.read?.(settingsKey))
+      .then((bag) => {
+        const stored = bag?.[settingsKey] && typeof bag[settingsKey] === "object" ? bag[settingsKey] : {};
+        return namespace.storage?.write?.({ [settingsKey]: { ...stored, dashboardSize: nextSize } });
+      })
+      .catch(() => {});
+  }
 
   function actionGroup(...nodes) {
     const group = el("div", "unipa-action-group");
@@ -326,8 +353,6 @@
     const card = el("article", `unipa-task-card tone-${tone}${completed ? " is-completed" : ""}`);
     card.dataset.deadlineId = item.id;
     const top = el("div", "unipa-task-card__top");
-    const lead = el("div", "unipa-task-card__lead");
-    lead.append(createTrashButton(item.title, guardPreviewAction(state, () => toggleHiddenItem(state, item, true))));
     const badges = el("div", "unipa-badges");
     badges.append(el("span", "unipa-badge", item.type || "課題"));
     if (completed) {
@@ -335,8 +360,8 @@
     } else {
       badges.append(el("span", `unipa-badge is-${tone}`, namespace.dateUtils.formatRelative(item.date)));
     }
-    lead.append(badges);
-    top.append(lead);
+    const trashBtn = createTrashButton(item.title, guardPreviewAction(state, () => toggleHiddenItem(state, item, true)));
+    top.append(badges, trashBtn);
 
     const title = el("h4", "unipa-task-card__title", item.title);
     const meta = el("div", "unipa-task-card__meta");
@@ -376,9 +401,10 @@
     if (courseName) body.append(el("p", "unipa-row-card__course", courseName));
     if (item.date) body.append(el("p", "", item.date));
     const actions = actionGroup(
-      el("span", `unipa-status is-${tone}`, statusLabel)
+      el("span", `unipa-status is-${tone}`, statusLabel),
+      trashBtn
     );
-    card.append(trashBtn, body, actions);
+    card.append(body, actions);
     if (state.settings?.courseColorCodingEnabled !== false && courseName && !item.studentTargeted) {
       namespace.courseColors?.applyCourseColor(card, courseName);
     }
@@ -401,9 +427,10 @@
     const statusLabel = item.statusText || "未受験";
     const actions = actionGroup(
       el("span", "unipa-badge", "テスト"),
-      el("span", `unipa-status is-${tone}`, statusLabel)
+      el("span", `unipa-status is-${tone}`, statusLabel),
+      trashBtn
     );
-    card.append(trashBtn, body, actions);
+    card.append(body, actions);
     if (state.settings?.courseColorCodingEnabled !== false && item.lessonName) {
       namespace.courseColors?.applyCourseColor(card, item.lessonName);
     }
@@ -660,6 +687,8 @@
 
   function renderOverview(state) {
     const wrap = el("div", "unipa-dashboard-grid");
+    const size = resolveDashboardSize(state.settings);
+    const limit = size === "compact" ? 3 : size === "large" ? 6 : 4;
     const tasks = visibleTasks(state);
     const unanswered = visiblePendingQuestionnaires(state);
     const tests = visibleTests(state);
@@ -668,7 +697,7 @@
 
     if (state.settings?.dashboardShowTasks !== false) {
       const taskList = el("div", "unipa-card-list");
-      tasks.slice(0, 4).forEach((item) => taskList.append(createTaskCard(item, state)));
+      tasks.slice(0, limit).forEach((item) => taskList.append(createTaskCard(item, state)));
       wrap.append(accordionSection("未提出課題", tasks.length ? taskList : createEmpty("未提出課題はありません", "期限切れ・提出済みの課題は自動的に除外されます。"), {
         count: tasks.length,
         tone: tasks.length ? "info" : "neutral",
@@ -678,7 +707,7 @@
 
     if (state.settings?.dashboardShowQuestionnaires !== false) {
       const qList = el("div", "unipa-card-list compact");
-      unanswered.slice(0, 4).forEach((item) => qList.append(createQuestionnaireCard(item, state)));
+      unanswered.slice(0, limit).forEach((item) => qList.append(createQuestionnaireCard(item, state)));
       wrap.append(accordionSection("未回答アンケート", unanswered.length ? qList : createQuestionnaireEmpty(state, "「課題検索」またはアンケート一覧を開くと確認できます。"), {
         count: unanswered.length,
         tone: unanswered.length ? "warning" : "neutral",
@@ -688,7 +717,7 @@
 
     if (state.settings?.dashboardShowTests !== false && tests.length) {
       const tList = el("div", "unipa-card-list compact");
-      tests.slice(0, 4).forEach((item) => tList.append(createTestCard(item, state)));
+      tests.slice(0, limit).forEach((item) => tList.append(createTestCard(item, state)));
       wrap.append(accordionSection("未受験テスト", tList, {
         count: tests.length,
         tone: "info",
@@ -698,7 +727,7 @@
 
     if (state.settings?.dashboardShowAttendance === true) {
       const riskList = el("div", "unipa-card-list compact");
-      attendanceRisks.slice(0, 4).forEach((item) => riskList.append(createAttendanceCard(item, state)));
+      attendanceRisks.slice(0, limit).forEach((item) => riskList.append(createAttendanceCard(item, state)));
       wrap.append(accordionSection("出席率の注意", attendanceRisks.length ? riskList : createEmpty("注意対象はありません", "出欠状況画面を一度開くと最新値を表示します。"), {
         count: attendanceRisks.length,
         alert: attendanceRisks.length > 0,
@@ -1194,9 +1223,11 @@
       insertAtPortal(target, teaser);
       return;
     }
+    const dashboardSize = resolveDashboardSize(state.settings);
     const panel = el("section", `unipa-dashboard${isPreview ? " is-pro-preview" : ""}`);
     panel.id = namespace.constants.PANEL_ID;
     panel.dataset.unipaExtension = "true";
+    panel.dataset.dashboardSize = dashboardSize;
     if (isPreview) panel.dataset.unipaProPreview = "true";
     panel.setAttribute("aria-label", isPreview ? "学習ダッシュボード（Pro プレビュー）" : "学習ダッシュボード");
 
@@ -1274,13 +1305,69 @@
       switchTab(nextValue, { focusTab: true, announce: `${nextLabel}タブを表示しました` });
     });
 
+    const sizeSwitcher = el("div", "unipa-dashboard__size-switcher");
+    sizeSwitcher.setAttribute("role", "group");
+    sizeSwitcher.setAttribute("aria-label", "ダッシュボードの大きさ");
+    DASHBOARD_SIZES.forEach(({ value, label }) => {
+      const isCurrent = dashboardSize === value;
+      const sizeBtn = button(label, `unipa-size-btn${isCurrent ? " is-active" : ""}`, () => {
+        changeDashboardSize(value, label);
+      });
+      sizeBtn.dataset.unipaDashboardSize = value;
+      sizeBtn.dataset.unipaControl = `size-${value}`;
+      sizeBtn.setAttribute("aria-pressed", String(isCurrent));
+      sizeBtn.setAttribute("aria-label", `ダッシュボードの大きさを「${label}」にする`);
+      sizeSwitcher.append(sizeBtn);
+    });
+    const tabsBar = el("div", "unipa-dashboard__tabs-row");
+    tabsBar.append(nav, sizeSwitcher);
+
     const content = el("div", "unipa-dashboard__content");
     content.id = `unipa-tabpanel-${activeTab}`;
     content.setAttribute("role", "tabpanel");
     content.setAttribute("aria-labelledby", `unipa-tab-${activeTab}`);
     content.tabIndex = 0;
     content.append(renderTabContent(state));
-    panel.append(header, nav, content);
+    const resizeHandle = el("div", "unipa-dashboard__resize-handle");
+    resizeHandle.setAttribute("role", "separator");
+    resizeHandle.setAttribute("aria-orientation", "horizontal");
+    resizeHandle.setAttribute("aria-label", "上下にドラッグしてダッシュボードの大きさを変更");
+    resizeHandle.title = "上下にドラッグで大きさ変更（ダブルクリックで標準）";
+    const sizeOrder = ["compact", "normal", "large"];
+    const sizeLabelMap = { compact: "小", normal: "標準", large: "大" };
+    resizeHandle.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      let startY = event.clientY;
+      let baseIdx = Math.max(0, sizeOrder.indexOf(resolveDashboardSize(lastState?.settings)));
+      resizeHandle.classList.add("is-dragging");
+      const onMove = (moveEvent) => {
+        const stepDelta = Math.trunc((moveEvent.clientY - startY) / 28);
+        if (!stepDelta) return;
+        const nextIdx = Math.min(sizeOrder.length - 1, Math.max(0, baseIdx + stepDelta));
+        const nextSize = sizeOrder[nextIdx];
+        if (nextSize !== resolveDashboardSize(lastState?.settings)) {
+          startY = moveEvent.clientY;
+          baseIdx = nextIdx;
+          changeDashboardSize(nextSize, sizeLabelMap[nextSize]);
+          document.querySelector(".unipa-dashboard__resize-handle")?.classList?.add("is-dragging");
+        }
+      };
+      const onEnd = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onEnd);
+        window.removeEventListener("pointercancel", onEnd);
+        document.querySelector(".unipa-dashboard__resize-handle")?.classList?.remove("is-dragging");
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onEnd);
+      window.addEventListener("pointercancel", onEnd);
+    });
+    resizeHandle.addEventListener("dblclick", () => {
+      changeDashboardSize("normal", "標準");
+    });
+
+    panel.append(header, tabsBar, content, resizeHandle);
     getLiveRegion(panel);
     insertAtPortal(target, panel);
     if (targetTabFocus) {
@@ -1377,7 +1464,7 @@
     wrap.textContent = "";
 
     const createPortalBadge = (value, label, signVariant, kindKey, handler) => {
-      const badge = button("", `signPortal unipa-portal-date-badge ${signVariant}`, handler);
+      const badge = button("", `signPortal unipa-portal-date-badge ${signVariant}${value === 0 ? " is-zero" : ""}`, handler);
       badge.dataset.unipaExtension = "true";
       badge.append(el("strong", "", String(value)), el("span", "", label));
       badge.dataset.unipaDateBadge = kindKey;
@@ -1547,552 +1634,32 @@
     });
   }
 
-  function resolveTabPanelByLink(anchor, nav = null, panelsWrap = null) {
-    if (!anchor) return null;
-    try {
-      const hash = new URL(anchor.href, location.href).hash;
-      if (hash && hash.length > 1) {
-        const panel = document.getElementById(decodeURIComponent(hash.slice(1)));
-        if (panel) return panel;
-      }
-    } catch (_error) {}
-    const li = anchor.closest?.("li");
-    const ariaControls = li?.getAttribute?.("aria-controls");
-    if (ariaControls) {
-      const controlled = document.getElementById(ariaControls);
-      if (controlled) return controlled;
-    }
-    if (nav && panelsWrap && li) {
-      const officialLis = Array.from(nav.children || []).filter((node) => !node?.dataset?.unipaExtension);
-      const officialPanels = Array.from(panelsWrap.children || []).filter(
-        (node) => node.classList?.contains?.("ui-tabs-panel") && !node?.dataset?.unipaExtension
-      );
-      const idx = officialLis.indexOf(li);
-      if (idx >= 0 && officialPanels[idx]) return officialPanels[idx];
-    }
-    return null;
-  }
-
-  const OFFICIAL_EXT_TAB_SPECS = [
-    { key: "lessonBulletins", liId: "unipa-ext-tab-lesson-bulletins-li", panelId: "unipa-ext-tab-lesson-bulletins", extKind: "lesson-bulletins-tab" },
-    { key: "tests", liId: "unipa-ext-tab-tests-li", panelId: "unipa-ext-tab-tests", extKind: "tests-tab" },
-    { key: "submitted", liId: "unipa-ext-tab-submitted-li", panelId: "unipa-ext-tab-submitted", extKind: "submitted-tab" },
-    { key: "hidden", liId: "unipa-ext-tab-hidden-li", panelId: "unipa-ext-tab-hidden", extKind: "hidden-tab" }
-  ];
-
-  const PORTAL_TAB_ICON_PATHS = {
-    important: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M12 8v4", "M12 16h.01"],
-    deadline: ["M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z", "M12 6v6l4 2"],
-    lessonBulletins: ["M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21V5.5z", "M8 7h8", "M8 11h6"],
-    tests: ["M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z", "M14 3v5h5", "M9 13h6", "M9 17h3"],
-    submitted: ["M22 11.08V12a10 10 0 1 1-5.93-9.14", "M9 11l3 3L22 4"],
-    hidden: ["M3 6h18", "M8 6V4h8v2", "M19 6l-1 14H6L5 6", "M10 11v6", "M14 11v6"]
+  // ポータル上部拡張タブは src/content/dashboard/portal_tabs_renderer.js へ分離
+  const portalTabsDeps = {
+    getLastState: () => lastState,
+    visibleLessonBulletins,
+    visibleTests,
+    submittedAssignmentItems,
+    hiddenEntries,
+    createTrashButton,
+    toggleHiddenItem,
+    signSpecForType,
+    openLessonBulletinItem,
+    openTaskItem,
+    createSubmittedSearchBar,
+    filterSubmittedEntries: (items, q, curState) => filterSubmittedEntries(items, q, curState?.assignmentDetails),
+    cleanDomText
   };
-
-  function ensurePortalTabIcon(anchor, iconKey, labelText = null) {
-    if (!anchor) return;
-    const paths = PORTAL_TAB_ICON_PATHS[iconKey];
-    if (labelText !== null) {
-      let labelEl = anchor.querySelector?.(".unipa-portal-tab-label");
-      if (!labelEl) {
-        anchor.textContent = "";
-        labelEl = el("span", "unipa-portal-tab-label", labelText);
-        anchor.append(labelEl);
-      } else if (labelEl.textContent !== labelText) {
-        labelEl.textContent = labelText;
-      }
-    }
-    if (!paths) return;
-    const existingIcon = anchor.querySelector?.(".unipa-portal-tab-icon");
-    if (!existingIcon) {
-      const svg = namespace.utils?.createSvgIcon?.(paths, {
-        className: "unipa-portal-tab-icon",
-        size: 14,
-        strokeWidth: 2,
-        extension: true
-      });
-      if (svg) {
-        svg.dataset.unipaTabIcon = iconKey;
-        anchor.prepend?.(svg);
-      }
-    }
-    anchor.closest?.("li")?.classList?.add?.("unipa-portal-tab-with-icon");
-  }
-
-  function createOfficialExtRow({ signClass, signText, title, date, from, leftControl, rightControl, extraBadge = null, onOpen, extraRowClass = "" }) {
-    const li = el("li", `ui-datalist-item unipa-hidden-official-row unipa-ext-official-row${extraRowClass ? ` ${extraRowClass}` : ""}`);
-    li.dataset.unipaExtension = "true";
-    const wrap = el("span", "unipa-hidden-official-wrap");
-    if (leftControl) wrap.append(leftControl);
-    wrap.append(el("span", signClass, signText));
-    if (extraBadge) wrap.append(extraBadge);
-    if (date) wrap.append(el("span", "textDate unipa-hidden-date", date));
-    if (typeof onOpen === "function") {
-      const link = el("a", "ui-commandlink ui-widget textTitle unipa-hidden-title", title);
-      link.href = "#";
-      link.addEventListener("click", (event) => {
-        event.preventDefault();
-        onOpen();
-      });
-      wrap.append(link);
-    } else {
-      wrap.append(el("span", "textTitle unipa-hidden-title", title));
-    }
-    if (from) wrap.append(el("span", "textFrom unipa-hidden-from", `[${from}]`));
-    if (rightControl) wrap.append(rightControl);
-    li.append(wrap);
-    return li;
-  }
-
-  function syncOfficialSelection(officialLi, officialPanel, nav, officialPanels) {
-    if (officialLi) {
-      Array.from(nav?.children || []).forEach((li) => {
-        if (li?.dataset?.unipaExtension) return;
-        const isTarget = li === officialLi;
-        li.classList?.toggle?.("ui-tabs-selected", isTarget);
-        li.classList?.toggle?.("ui-state-active", isTarget);
-        li.setAttribute?.("aria-selected", String(isTarget));
-      });
-    }
-    if (officialPanel) {
-      (officialPanels || []).forEach((panel) => {
-        const isTarget = panel === officialPanel;
-        panel.style.display = isTarget ? "block" : "none";
-        if (isTarget) panel.classList?.remove?.("ui-helper-hidden");
-        panel.setAttribute?.("aria-hidden", String(!isTarget));
-      });
-    }
-  }
-
-  function activateOfficialExtPanel(tabsRoot, activeKey, clickedAnchor = null) {
-    const nav = tabsRoot?.querySelector?.(".ui-tabs-nav");
-    const panelsWrap = tabsRoot?.querySelector?.(".ui-tabs-panels");
-    if (!nav || !panelsWrap) return;
-
-    const extLis = new Map();
-    const extPanels = new Map();
-    OFFICIAL_EXT_TAB_SPECS.forEach((spec) => {
-      const li = document.getElementById(spec.liId);
-      const panel = document.getElementById(spec.panelId);
-      if (li) extLis.set(spec.key, li);
-      if (panel) extPanels.set(spec.key, panel);
-    });
-
-    const allPanels = Array.from(panelsWrap.children || []).filter((node) => node.classList?.contains?.("ui-tabs-panel"));
-    const isHiddenByExt = (node) => Boolean(node?.classList?.contains?.("unipa-user-hidden"));
-    const setSupportEmptyHidden = (node, hidden) => {
-      if (!node) return;
-      if (hidden) {
-        node.classList?.add?.("unipa-user-hidden");
-        if (node.dataset) node.dataset.unipaHiddenReason = "portal-support-empty";
-      } else if (node.dataset?.unipaHiddenReason === "portal-support-empty") {
-        node.classList?.remove?.("unipa-user-hidden");
-        delete node.dataset.unipaHiddenReason;
-      }
-    };
-    const visibleOfficialLis = Array.from(nav.children || []).filter((li) => !li?.dataset?.unipaExtension && !isHiddenByExt(li));
-    const portalSupportEl = tabsRoot.closest?.("#portalSupport") || document.getElementById?.("portalSupport") || null;
-    if (!visibleOfficialLis.length && !extLis.size) {
-      allPanels.forEach((panel) => {
-        panel.style.display = "none";
-        panel.setAttribute?.("aria-hidden", "true");
-      });
-      setSupportEmptyHidden(panelsWrap, true);
-      const hasShortcutBtns = Boolean(nav.querySelector?.('li[data-unipa-extension="portal-nav-shortcut"]'));
-      setSupportEmptyHidden(portalSupportEl, !hasShortcutBtns);
-      return;
-    }
-    setSupportEmptyHidden(panelsWrap, false);
-    setSupportEmptyHidden(portalSupportEl, false);
-
-    const targetLi = activeKey ? extLis.get(activeKey) : null;
-    const targetPanel = activeKey ? extPanels.get(activeKey) : null;
-
-    if (targetLi && targetPanel) {
-      Array.from(nav.children || []).forEach((li) => {
-        const isTarget = li === targetLi;
-        li.classList?.toggle?.("ui-tabs-selected", isTarget);
-        li.classList?.toggle?.("ui-state-active", isTarget);
-        li.setAttribute?.("aria-selected", String(isTarget));
-      });
-      allPanels.forEach((panel) => {
-        const isTarget = panel === targetPanel;
-        panel.style.display = isTarget ? "block" : "none";
-        if (isTarget) panel.classList?.remove?.("ui-helper-hidden");
-        panel.setAttribute?.("aria-hidden", String(!isTarget));
-      });
-      return;
-    }
-
-    const wasExtActive = Boolean(clickedAnchor) && (
-      Array.from(extLis.values()).some((li) =>
-        li.classList?.contains?.("ui-tabs-selected") || li.classList?.contains?.("ui-state-active")
-      ) ||
-      Array.from(extPanels.values()).some((panel) => panel.style?.display === "block")
-    );
-
-    extLis.forEach((li) => {
-      li.classList?.remove?.("ui-tabs-selected", "ui-state-active");
-      li.setAttribute?.("aria-selected", "false");
-    });
-    extPanels.forEach((panel) => {
-      panel.style.display = "none";
-      panel.setAttribute?.("aria-hidden", "true");
-    });
-
-    const officialPanels = allPanels.filter((panel) => !panel?.dataset?.unipaExtension);
-    if (clickedAnchor) {
-      // PrimeFaces 無し環境、または拡張タブからの復帰時のみ公式選択状態を切り替える
-      if (wasExtActive || typeof window.PrimeFaces === "undefined") {
-        const officialLi = clickedAnchor.closest?.("li");
-        const officialPanel = resolveTabPanelByLink(clickedAnchor, nav, panelsWrap);
-        syncOfficialSelection(officialLi, officialPanel, nav, officialPanels);
-      }
-      return;
-    }
-
-    // rescan / 再描画時は現在表示中の公式タブ（「重要」「期限あり」等）を絶対に戻さない
-    const hasVisibleOfficialPanel = officialPanels.some((panel) =>
-      !isHiddenByExt(panel) &&
-      panel.style?.display !== "none" &&
-      !panel.classList?.contains?.("ui-helper-hidden") &&
-      panel.getAttribute?.("aria-hidden") !== "true"
-    );
-    if (hasVisibleOfficialPanel) return;
-
-    const currentOfficialLi = visibleOfficialLis.find((li) =>
-      li.classList?.contains?.("ui-tabs-selected") ||
-      li.classList?.contains?.("ui-state-active") ||
-      li.getAttribute?.("aria-selected") === "true"
-    );
-    const fallbackLi = currentOfficialLi || visibleOfficialLis[0] || null;
-    if (!fallbackLi) {
-      const fallbackExtKey = OFFICIAL_EXT_TAB_SPECS.map((spec) => spec.key).find((key) => extLis.has(key) && extPanels.has(key));
-      if (fallbackExtKey) {
-        const autoLi = extLis.get(fallbackExtKey);
-        const autoPanel = extPanels.get(fallbackExtKey);
-        Array.from(nav.children || []).forEach((li) => {
-          const isTarget = li === autoLi;
-          li.classList?.toggle?.("ui-tabs-selected", isTarget);
-          li.classList?.toggle?.("ui-state-active", isTarget);
-          li.setAttribute?.("aria-selected", String(isTarget));
-        });
-        allPanels.forEach((panel) => {
-          const isTarget = panel === autoPanel;
-          panel.style.display = isTarget ? "block" : "none";
-          if (isTarget) panel.classList?.remove?.("ui-helper-hidden");
-          panel.setAttribute?.("aria-hidden", String(!isTarget));
-        });
-      }
-      return;
-    }
-    const fallbackPanel = resolveTabPanelByLink(fallbackLi?.querySelector?.("a"), nav, panelsWrap)
-      || officialPanels.find((panel) => !isHiddenByExt(panel))
-      || null;
-    syncOfficialSelection(fallbackLi, fallbackPanel, nav, officialPanels);
-  }
-
-  function renderSearchableExtTabPanel({
-    panel,
-    state,
-    cfg,
-    searchId,
-    placeholder,
-    noMatchPrefix,
-    queryValue,
-    onQueryChange,
-    getItems,
-    filterItems,
-    fullSig
-  }) {
-    let searchInput = panel.querySelector(`#${searchId}`);
-    let countEl = panel.querySelector(".unipa-submitted-search__count");
-    let resultsHost = panel.querySelector(".unipa-submitted-results");
-    const renderRows = (sourceItems, q, activeState = lastState || state) => {
-      if (!resultsHost) return;
-      resultsHost.textContent = "";
-      const filtered = filterItems(sourceItems, q, activeState);
-      if (countEl) countEl.textContent = `${filtered.length}/${sourceItems.length}件`;
-      if (!sourceItems.length) {
-        resultsHost.append(el("div", "unipa-hidden-official-empty", cfg.empty));
-        return;
-      }
-      if (!filtered.length) {
-        resultsHost.append(el("div", "unipa-hidden-official-empty", `「${String(q || "").trim()}」に一致する${noMatchPrefix}はありません。`));
-        return;
-      }
-      const list = el("ul", "ui-datalist-data unipa-hidden-official-list");
-      filtered.forEach((item) => list.append(cfg.buildRow(item)));
-      resultsHost.append(list);
-    };
-    let rebuilt = false;
-    if (!searchInput || !resultsHost) {
-      rebuilt = true;
-      panel.textContent = "";
-      const { bar, input, count } = createSubmittedSearchBar({
-        id: searchId,
-        value: queryValue,
-        totalCount: cfg.items.length,
-        filteredCount: filterItems(cfg.items, queryValue, state).length,
-        placeholder,
-        onInput: (q) => {
-          onQueryChange(q);
-          const curState = lastState || state;
-          renderRows(getItems(curState), q, curState);
-        }
-      });
-      searchInput = input;
-      countEl = count;
-      resultsHost = el("div", "unipa-submitted-results");
-      panel.append(bar, resultsHost);
-    }
-    if (rebuilt || panel.dataset?.unipaTabSig !== fullSig) {
-      renderRows(cfg.items, queryValue, state);
-      if (panel.dataset) panel.dataset.unipaTabSig = fullSig;
-    }
-  }
 
   function renderOfficialExtensionTabs(state) {
     if (!state) return;
     lastState = state;
-    const tabsRoot = document.querySelector?.("#portalSupport .ui-tabs");
-    const nav = tabsRoot?.querySelector?.(".ui-tabs-nav");
-    const panelsWrap = tabsRoot?.querySelector?.(".ui-tabs-panels");
-    if (!tabsRoot || !nav || !panelsWrap) return;
-
-    if (!nav.dataset.unipaHiddenBind) {
-      nav.dataset.unipaHiddenBind = "1";
-      nav.addEventListener("click", (event) => {
-        const link = event.target?.closest?.("li > a");
-        const li = link?.closest?.("li");
-        if (!li || !nav.contains(li)) return;
-        if (li.dataset?.unipaExtension === "shortcut-tab" || li.dataset?.unipaExtension === "portal-nav-shortcut") return;
-        const extKey = li.dataset?.unipaExtKey || null;
-        if (extKey) {
-          event.preventDefault();
-          event.stopPropagation();
-          activeOfficialExtTab = extKey;
-          activateOfficialExtPanel(tabsRoot, extKey);
-          if (extKey === "lessonBulletins") {
-            const rawCount = (lastState || state)?.lessonBulletins?.length || 0;
-            if (rawCount === 0) {
-              Promise.resolve(namespace.deadlineDashboard?.rescan?.()).catch(() => {});
-            }
-          }
-          return;
-        }
-        activeOfficialExtTab = null;
-        activateOfficialExtPanel(tabsRoot, null, link);
-      });
-    }
-
-    const lessonBulletinList = visibleLessonBulletins(state);
-    const testsList = visibleTests(state);
-    const submittedList = submittedAssignmentItems(state);
-    const hiddenList = hiddenEntries(state);
-    const hasKnownCourseSource = Boolean(
-      (state?.enrolledCourses || []).length
-      || document.querySelector?.("#portalLessonList .lessonArea, #portalSchedule2 .lessonArea")
-    );
-
-    const configs = {
-      lessonBulletins: {
-        visible: state.settings?.showLessonBulletinTab !== false,
-        label: lessonBulletinList.length ? `履修授業の掲示 (${lessonBulletinList.length})` : "履修授業の掲示",
-        items: lessonBulletinList,
-        empty: hasKnownCourseSource
-          ? "履修授業の掲示はありません。"
-          : "現在表示できる履修授業の掲示はありません。下の「履修授業」タブや「掲示」画面を開くと履修科目の掲示が自動取得されます。",
-        buildRow: (entry) => {
-          const trashBtn = createTrashButton(entry.title, (target) => toggleHiddenItem(lastState || state, target, true));
-          trashBtn._unipaItemData = entry;
-          const fallbackSpec = signSpecForType(entry.type);
-          const signClass = entry.signClass || fallbackSpec.signClass;
-          const signText = entry.signText || fallbackSpec.signText;
-          const newBadge = entry.isNew ? el("span", "unipa-lesson-bulletin-new", "新着") : null;
-          const row = createOfficialExtRow({
-            signClass,
-            signText,
-            extraBadge: newBadge,
-            title: entry.title,
-            date: entry.date,
-            from: entry.lessonName || entry.from,
-            leftControl: trashBtn,
-            onOpen: () => openLessonBulletinItem(entry),
-            extraRowClass: "is-lesson-bulletin-entry"
-          });
-          if (state?.settings?.courseColorCodingEnabled !== false && entry.lessonName) {
-            const palette = namespace.courseColors?.colorForCourse?.(entry.lessonName);
-            if (palette?.border) row.style?.setProperty?.("--unipa-lesson-accent", palette.border);
-          }
-          return row;
-        }
-      },
-      tests: {
-        visible: state.settings?.showTestsTab !== false && testsList.length > 0,
-        label: "テスト",
-        items: testsList,
-        empty: "",
-        buildRow: (entry) => {
-          const trashBtn = createTrashButton(entry.title, (target) => toggleHiddenItem(lastState || state, target, true));
-          trashBtn._unipaItemData = entry;
-          return createOfficialExtRow({
-            signClass: "signPortal signPortalTest signPortalLetterSpace unipa-kind-test",
-            signText: "テスト",
-            title: entry.title,
-            date: entry.date,
-            from: entry.lessonName,
-            leftControl: trashBtn,
-            rightControl: entry.statusText ? el("span", "unipa-ext-official-status", entry.statusText) : null,
-            onOpen: () => openTaskItem(entry)
-          });
-        }
-      },
-      submitted: {
-        visible: state.settings?.showSubmittedTab !== false,
-        label: submittedList.length ? `提出済み (${submittedList.length})` : "提出済み",
-        items: submittedList,
-        empty: "提出済みの課題はありません。",
-        buildRow: (entry) => createOfficialExtRow({
-          signClass: "signPortal signPortalKadai signPortalLetterSpace unipa-kind-task",
-          signText: "課題",
-          title: entry.title,
-          date: entry.date,
-          from: entry.lessonName,
-          rightControl: button("未提出に戻す", "unipa-text-button unipa-restore-btn", async () => {
-            await namespace.submissionHandler.setSubmitted(entry, false);
-            namespace.deadlineDashboard?.rescan?.();
-          }),
-          onOpen: () => openTaskItem(entry),
-          extraRowClass: "is-submitted-entry"
-        })
-      },
-      hidden: {
-        visible: state.settings?.showHiddenTab !== false,
-        label: hiddenList.length ? `非表示 (${hiddenList.length})` : "非表示",
-        items: hiddenList,
-        empty: "非表示にした項目はありません。掲示パネル左側のゴミ箱アイコンから追加できます。",
-        buildRow: (entry) => {
-          const restoreBtn = createTrashButton(entry.title, (item) => toggleHiddenItem(lastState || state, item, false), { restore: true });
-          restoreBtn._unipaItemData = entry;
-          const spec = signSpecForType(entry.type);
-          return createOfficialExtRow({
-            signClass: spec.signClass,
-            signText: spec.signText,
-            title: entry.title,
-            date: entry.date,
-            from: entry.lessonName,
-            leftControl: restoreBtn,
-            rightControl: button("元に戻す", "unipa-text-button unipa-restore-btn", () => toggleHiddenItem(lastState || state, entry, false))
-          });
-        }
-      }
-    };
-
-    const shortcutAnchor = nav.querySelector('li[data-unipa-extension="portal-nav-shortcut"], li[data-unipa-extension="shortcut-tab"]');
-    OFFICIAL_EXT_TAB_SPECS.forEach((spec) => {
-      const cfg = configs[spec.key];
-      let li = document.getElementById(spec.liId);
-      let panel = document.getElementById(spec.panelId);
-      if (!cfg.visible) {
-        if (activeOfficialExtTab === spec.key) activeOfficialExtTab = null;
-        li?.remove();
-        panel?.remove();
-        return;
-      }
-      if (!li) {
-        li = el("li", "ui-state-default ui-corner-top");
-        li.id = spec.liId;
-        li.setAttribute("role", "tab");
-        li.dataset.unipaExtension = spec.extKind;
-        li.dataset.unipaExtKey = spec.key;
-        const anchor = el("a", "", "");
-        anchor.href = `#${spec.panelId}`;
-        anchor.tabIndex = -1;
-        li.append(anchor);
-        if (shortcutAnchor) nav.insertBefore(li, shortcutAnchor);
-        else nav.append(li);
-      }
-      const tabAnchor = li.querySelector("a");
-      if (tabAnchor) ensurePortalTabIcon(tabAnchor, spec.key, cfg.label);
-
-      if (!panel) {
-        panel = el("div", "ui-tabs-panel ui-widget-content ui-corner-bottom unipa-ext-tab-panel");
-        panel.id = spec.panelId;
-        panel.setAttribute("role", "tabpanel");
-        panel.dataset.unipaExtension = spec.extKind;
-        panel.dataset.unipaExtPanel = spec.key;
-        panelsWrap.append(panel);
-      }
-      const buildSig = cfg.items.length
-        ? cfg.items.map((item) => `${item.id || item.title}:${item.lessonName || ""}:${item.date || ""}:${item.statusText || ""}:${item.type || ""}`).join("|")
-        : `empty:${cfg.empty}`;
-      if (spec.key === "submitted") {
-        const detailsSig = Object.entries(state?.assignmentDetails || {})
-          .map(([key, detail]) => [
-            key,
-            detail?.updatedAt || detail?.submittedAt || "",
-            detail?.detail || "",
-            Array.isArray(detail?.attachmentNames) ? detail.attachmentNames.join(",") : ""
-          ].join(":"))
-          .join("|");
-        const searchId = (domSelectors.officialSubmittedSearch || "#unipa-official-submitted-search").replace(/^#/, "");
-        renderSearchableExtTabPanel({
-          panel,
-          state,
-          cfg,
-          searchId,
-          placeholder: "提出済み課題を検索（課題名・科目・本文）",
-          noMatchPrefix: "提出済み課題",
-          queryValue: officialSubmittedQuery,
-          onQueryChange: (q) => { officialSubmittedQuery = q; },
-          getItems: submittedAssignmentItems,
-          filterItems: (items, q, curState) => filterSubmittedEntries(items, q, curState?.assignmentDetails),
-          fullSig: `${buildSig}#d${detailsSig}`
-        });
-      } else {
-        const panelSig = spec.key === "lessonBulletins"
-          ? `${buildSig}#lb:${cfg.items.map((item) => `${item.isNew ? 1 : 0}:${item.source || ""}:${item.from || ""}`).join("|")}#c:${state?.settings?.courseColorCodingEnabled !== false ? 1 : 0}#hc:${hasKnownCourseSource ? 1 : 0}`
-          : buildSig;
-        if (panel.dataset?.unipaTabSig !== panelSig || !panel.children.length) {
-          panel.textContent = "";
-          if (!cfg.items.length) {
-            panel.append(el("div", "unipa-hidden-official-empty", cfg.empty));
-          } else {
-            const list = el("ul", "ui-datalist-data unipa-hidden-official-list");
-            cfg.items.forEach((item) => list.append(cfg.buildRow(item)));
-            panel.append(list);
-          }
-          if (panel.dataset) panel.dataset.unipaTabSig = panelSig;
-        }
-      }
-    });
-
-    // 公式タブ（「重要」「期限あり」）にも統一感のあるアイコンを付与する
-    Array.from(nav.children || []).forEach((li) => {
-      if (li?.dataset?.unipaExtension) return;
-      const anchor = li.querySelector?.("a");
-      if (!anchor) return;
-      const label = cleanDomText(anchor);
-      if (label === "重要") ensurePortalTabIcon(anchor, "important");
-      else if (label === "期限あり") ensurePortalTabIcon(anchor, "deadline");
-    });
-
-    activateOfficialExtPanel(tabsRoot, activeOfficialExtTab);
+    namespace.portalTabsRenderer?.renderOfficialExtensionTabs?.(state, portalTabsDeps);
   }
 
   function cleanupOfficialPortal() {
-    activeOfficialExtTab = null;
-    officialSubmittedQuery = "";
     dashboardSubmittedQuery = "";
-    const tabsRoot = document.querySelector?.("#portalSupport .ui-tabs");
-    if (tabsRoot) {
-      activateOfficialExtPanel(tabsRoot, null);
-    }
-    OFFICIAL_EXT_TAB_SPECS.forEach((spec) => {
-      document.getElementById(spec.liId)?.remove();
-      document.getElementById(spec.panelId)?.remove();
-    });
+    namespace.portalTabsRenderer?.cleanup?.();
     document.getElementById(TEASER_ID)?.remove();
     document.getElementById("unipa-portal-date-badges")?.remove();
     document.querySelectorAll?.(".unipa-portal-date-row").forEach((node) => node.classList?.remove?.("unipa-portal-date-row"));

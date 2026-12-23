@@ -35,6 +35,7 @@
     "customBgPanelOpacity",
     "customBgPositionX",
     "customBgPositionY",
+    "customBgScale",
     "showTopMenuContainer",
     "topMenuRefineEnabled",
     "replaceHeaderLogoEnabled",
@@ -95,10 +96,13 @@
       out.customBgPanelOpacity = Math.min(100, Math.max(65, Math.round(raw.customBgPanelOpacity)));
     }
     if (typeof raw.customBgPositionX === "number" && Number.isFinite(raw.customBgPositionX)) {
-      out.customBgPositionX = Math.min(100, Math.max(0, Math.round(raw.customBgPositionX)));
+      out.customBgPositionX = Math.min(150, Math.max(-50, Math.round(raw.customBgPositionX)));
     }
     if (typeof raw.customBgPositionY === "number" && Number.isFinite(raw.customBgPositionY)) {
-      out.customBgPositionY = Math.min(100, Math.max(0, Math.round(raw.customBgPositionY)));
+      out.customBgPositionY = Math.min(150, Math.max(-50, Math.round(raw.customBgPositionY)));
+    }
+    if (typeof raw.customBgScale === "number" && Number.isFinite(raw.customBgScale)) {
+      out.customBgScale = Math.min(250, Math.max(40, Math.round(raw.customBgScale)));
     }
     if (typeof raw.portalLessonColumns === "number" && Number.isInteger(raw.portalLessonColumns) && raw.portalLessonColumns >= 1 && raw.portalLessonColumns <= 10) {
       out.portalLessonColumns = raw.portalLessonColumns;
@@ -509,22 +513,27 @@
     }
 
     let layer = existing;
+    let fillEl = layer?.querySelector?.(".unipa-custom-bg-fill") || null;
     let imgEl = layer?.querySelector?.(".unipa-custom-bg-image") || null;
-    if (!layer || !imgEl) {
+    if (!layer || !fillEl || !imgEl) {
       existing?.remove();
       layer = document.createElement("div");
       layer.id = BG_LAYER_ID;
       layer.dataset.unipaExtension = "custom-bg";
       layer.setAttribute("aria-hidden", "true");
+      fillEl = document.createElement("div");
+      fillEl.className = "unipa-custom-bg-fill";
       imgEl = document.createElement("div");
       imgEl.className = "unipa-custom-bg-image";
       const overlayEl = document.createElement("div");
       overlayEl.className = "unipa-custom-bg-overlay";
-      layer.append(imgEl, overlayEl);
+      layer.append(fillEl, imgEl, overlayEl);
       lastAppliedBgImageDataUrl = "";
     }
-    if (lastAppliedBgImageDataUrl !== imageDataUrl || !imgEl.style.backgroundImage) {
-      imgEl.style.backgroundImage = `url("${imageDataUrl}")`;
+    if (lastAppliedBgImageDataUrl !== imageDataUrl || !imgEl.style.backgroundImage || !fillEl.style.backgroundImage) {
+      const bgCss = `url("${imageDataUrl}")`;
+      fillEl.style.backgroundImage = bgCss;
+      imgEl.style.backgroundImage = bgCss;
       lastAppliedBgImageDataUrl = imageDataUrl;
     }
     const host = document.body || document.documentElement;
@@ -580,6 +589,7 @@
   // 早期適用の取り下げ (拡張無効時 / 停止時)。
   function stop() {
     stopped = true;
+    stopEarlyTimerStopRetry();
     clearVisibilityRescueTimers();
     observer?.disconnect();
     observer = null;
@@ -709,15 +719,19 @@
     scheduleVisibilityRescue();
     document.addEventListener("DOMContentLoaded", applyAll, { once: true });
 
-    // 権威値 (実settings)・ライセンス・背景画像を非同期で突き合わせ、拡張無効や未認証Pro設定を取り下げる
+    // 権威値 (実settings)・背景画像を非同期で突き合わせる（課金ゲート無効時はライセンス読取を省略）
     try {
-      chrome.storage?.local?.get?.(["unipa.settings", BG_STORAGE_KEY, LICENSE_STORAGE_KEY], (bag) => {
+      const licensingOn = Boolean(namespace.license?.isLicensingEnabled?.());
+      const keysToRead = licensingOn
+        ? ["unipa.settings", BG_STORAGE_KEY, LICENSE_STORAGE_KEY]
+        : ["unipa.settings", BG_STORAGE_KEY];
+      chrome.storage?.local?.get?.(keysToRead, (bag) => {
         cachedBgImageDataUrl = typeof bag?.[BG_STORAGE_KEY] === "string" ? bag[BG_STORAGE_KEY] : "";
         if (namespace.proPreview?.isActive?.()) return;
         const settings = bag?.["unipa.settings"];
-        const licenseRecord = bag?.[LICENSE_STORAGE_KEY] || null;
+        const licenseRecord = licensingOn ? (bag?.[LICENSE_STORAGE_KEY] || null) : null;
         if (settings) {
-          const gated = namespace.license?.applyFeatureGate
+          const gated = (licensingOn && namespace.license?.applyFeatureGate)
             ? namespace.license.applyFeatureGate(settings, licenseRecord, {}).settings
             : settings;
           updateSettings(gated);

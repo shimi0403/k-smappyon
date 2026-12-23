@@ -1,4 +1,4 @@
-importScripts("../shared/constants.js", "../shared/storage.js", "../shared/utils.js", "../shared/license.js");
+importScripts("../shared/constants.js", "../shared/storage.js", "../shared/utils.js", "../shared/license_gate.js", "../shared/license.js");
 
 const namespace = self.UnipaExt;
 const { storageKeys, defaults, messages, unipaHostnames } = namespace.constants;
@@ -49,6 +49,9 @@ chrome.runtime.onInstalled.addListener((details) => {
           installedAt: new Date().toISOString()
         }
       });
+      await chrome.tabs?.create?.({
+        url: chrome.runtime.getURL("src/welcome/welcome.html?mode=install")
+      }).catch?.(() => null);
     } else if (details?.reason === "update") {
       if (details.previousVersion !== currentVersion) {
         await remove(UPDATE_CACHE_KEYS).catch(() => null);
@@ -449,8 +452,8 @@ async function syncAlarms(settings) {
   }
 }
 
-function selectKeepaliveTab(tabs) {
-  const candidates = (Array.isArray(tabs) ? tabs : []).filter((candidate) => (
+function keepaliveCandidates(tabs) {
+  return (Array.isArray(tabs) ? tabs : []).filter((candidate) => (
     candidate
     && candidate.id != null
     && isAllowedUrl(candidate.url)
@@ -458,6 +461,10 @@ function selectKeepaliveTab(tabs) {
     && (!candidate.status || candidate.status === "complete")
     && !candidate.discarded
   ));
+}
+
+function selectKeepaliveTab(tabs) {
+  const candidates = keepaliveCandidates(tabs);
   if (!candidates.length) return null;
   candidates.sort((a, b) => (
     (Number(Boolean(b.active)) - Number(Boolean(a.active)))
@@ -472,6 +479,8 @@ async function runKeepalive() {
   if (settings.extensionEnabled === false) return { ok: true };
 
   const allUnipaTabs = await chrome.tabs.query({ url: "*://ksmapy.kokugakuin.ac.jp/*" }).catch(() => []);
+  // 単一タブ原則: ポータルを複数タブで開いている間は通信しない (ViewState競合防止)
+  if (keepaliveCandidates(allUnipaTabs).length !== 1) return { ok: true, deferred: true };
   const tab = selectKeepaliveTab(allUnipaTabs);
   if (!tab) return { ok: true };
 

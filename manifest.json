@@ -2,7 +2,7 @@
 
   "manifest_version": 3,
   "name": "k-smappyon",
-  "version": "2.5.2",
+  "version": "2.5.4",
   "description": "K-SMAPYⅡの表示改善、学習ダッシュボード、ショートカットを提供する非公式学習支援拡張です。",
   "permissions": [
     "alarms",
@@ -59,7 +59,7 @@
         "src/shared/selectors.js",
         "src/shared/utils.js",
         "src/shared/theme_utils.js",
-        "src/shared/license.js",
+        "src/shared/license_gate.js",
         "src/content/course_colors.js",
         "src/content/header_logo.js",
         "src/content/header_button.js",
@@ -79,6 +79,7 @@
         "src/content/login_session_helper.js",
         "src/content/material_bulk_dl.js",
         "src/content/official_theme_panel.js",
+        "src/content/enhancers/portal_lesson_enhancer.js",
         "src/content/page_enhancer.js",
         "src/content/dashboard/constants.js",
         "src/content/dashboard/date_utils.js",
@@ -87,13 +88,13 @@
         "src/content/dashboard/data_processor.js",
         "src/content/dashboard/scanner.js",
         "src/content/dashboard/submission_handler.js",
+        "src/content/dashboard/portal_tabs_renderer.js",
         "src/content/dashboard/ui_renderer.js",
         "src/content/dashboard/dashboard.js",
         "src/content/autosave.js",
         "src/content/outage_drafts.js",
         "src/content/external_link_opener.js",
         "src/content/questionnaire_counter.js",
-        "src/content/questionnaire_timer.js",
         "src/content/syllabus_refine.js",
         "src/content/update_wizard.js",
         "src/content/update_notice.js",
@@ -117,11 +118,11 @@
       "matches": ["*://ksmapy.kokugakuin.ac.jp/*"]
     },
     {
-      "resources": ["src/popup/popup.html", "src/popup/popup.css", "src/popup/popup.js", "src/shared/constants.js", "src/shared/utils.js", "src/shared/storage.js", "src/shared/theme_utils.js", "src/shared/license.js"],
+      "resources": ["src/popup/popup.html", "src/popup/popup.css", "src/popup/popup.js", "src/shared/constants.js", "src/shared/utils.js", "src/shared/storage.js", "src/shared/theme_utils.js", "src/shared/license_gate.js", "src/shared/license.js"],
       "matches": ["*://ksmapy.kokugakuin.ac.jp/*"]
     },
     {
-      "resources": ["src/welcome/welcome.html", "src/welcome/welcome.css", "src/welcome/welcome.js", "src/shared/license.js"],
+      "resources": ["src/welcome/welcome.html", "src/welcome/welcome.css", "src/welcome/welcome.js", "src/shared/license_gate.js", "src/shared/license.js"],
       "matches": ["*://ksmapy.kokugakuin.ac.jp/*"]
     },
     {

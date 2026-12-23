@@ -22,6 +22,7 @@
   };
 
   async function readLicenseRecord() {
+    if (!namespace.license?.isLicensingEnabled?.()) return null;
     try {
       const bag = await chrome.storage?.local?.get?.(LICENSE_KEY);
       return bag?.[LICENSE_KEY] || null;
@@ -146,10 +147,15 @@
     }
     const defaultDuration = namespace.license?.PRO_PREVIEW_DURATION_MS || 30000;
     const clampedMs = Math.min(120000, Math.max(1000, Number(durationMs) || defaultDuration));
+    const wasActive = isProPreviewActive();
     targets.forEach((name) => {
       proPreviewState[name] = true;
     });
-    proPreviewState.expiresAt = Date.now() + clampedMs;
+    // プレビュー中の再トリガーで期限を延長しない (操作を続ければ無限に使えるのを防ぐ)
+    if (!wasActive) {
+      proPreviewState.expiresAt = Date.now() + clampedMs;
+    }
+    const remainingMs = Math.max(1, proPreviewState.expiresAt - Date.now());
     clearProPreviewTimers();
     renderProPreviewBar();
     proPreviewState.tickTimer = setInterval(() => {
@@ -161,7 +167,7 @@
     }, 1000);
     proPreviewState.timer = setTimeout(() => {
       stopProPreview();
-    }, clampedMs);
+    }, remainingMs);
     if (currentSettings && currentSettings.extensionEnabled !== false) {
       const effective = resolveEffective(currentSettings, { includePreview: true }).settings;
       applyTheme(effective);
@@ -268,7 +274,6 @@
     namespace.pageEnhancer?.stop?.();
     stopDeadlinePolling();
     namespace.questionnaireCounter?.stop?.();
-    namespace.questionnaireTimer?.stop?.();
     namespace.autoSave?.stop?.();
     namespace.outageDrafts?.stop?.();
     namespace.syllabusRefine?.stop?.();
@@ -370,8 +375,6 @@
     if (effSettings.questionnaireCharacterCountEnabled !== false) namespace.questionnaireCounter?.start?.();
     else namespace.questionnaireCounter?.stop?.();
 
-    // 回答時間制限タイマーの停止 (設定ONのときのみ)
-    namespace.questionnaireTimer?.start?.(effSettings);
     namespace.syllabusRefine?.start?.(effSettings);
 
     namespace.sessionKeeper?.start?.(effSettings);
@@ -399,7 +402,7 @@
     }
     // wizardより先にlog有効化 (resume内tickはapplySettings前に走り無音になるため)
     namespace.utils.setDebugEnabled?.(settings?.debugLoggingEnabled === true);
-    // テーマ・タイマー停止などの即時反映が必要な処理は SW の pageSeen 応答を待たずに起動する
+    // テーマなどの即時反映が必要な処理は SW の pageSeen 応答を待たずに起動する
     currentSettings = settings || {};
     const initialEffective = resolveEffective(currentSettings).settings;
     applyUiMode(initialEffective);
@@ -407,7 +410,6 @@
     bindPrefersDarkListener();
     if (initialEffective.extensionEnabled !== false) {
       ensureDarkReaderWatcher();
-      namespace.questionnaireTimer?.start?.(initialEffective);
     }
 
     const wizardActive = (() => {

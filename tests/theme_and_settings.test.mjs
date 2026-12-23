@@ -53,7 +53,7 @@ check("replaceHeaderLogoEnabled 既定はfalse", defaults.replaceHeaderLogoEnabl
 check("hideHeaderPersonalInfo 既定はfalse", defaults.hideHeaderPersonalInfo, false);
 check("hideFooterEnabled 既定はfalse", defaults.hideFooterEnabled, false);
 check("hideMonthScheduleTabEnabled 既定はfalse", defaults.hideMonthScheduleTabEnabled, false);
-check("stopQuestionnaireTimer 既定はfalse", defaults.stopQuestionnaireTimer, false);
+check("stopQuestionnaireTimer は設定から廃止済み", "stopQuestionnaireTimer" in defaults, false);
 check("debugLoggingEnabled 既定はfalse", defaults.debugLoggingEnabled, false);
 check("autoQuestionnaireRefreshMode 既定はoff", defaults.autoQuestionnaireRefreshMode, "off");
 
@@ -81,21 +81,38 @@ check("popup.html に #classProfileRefineEnabled が存在する", popupHtml.inc
 check("popup.html に #classProfilePendingOnlyEnabled が存在しない", popupHtml.includes("classProfilePendingOnlyEnabled"), false);
 check("popup.html に #smartModeEnabled (ポータル整理モード) が存在しない", popupHtml.includes("smartModeEnabled"), false);
 check("popup.html に #hideMonthScheduleTabEnabled が存在する", popupHtml.includes("hideMonthScheduleTabEnabled"), true);
-[
+const directHideIds = [
   "hideMonthScheduleTabEnabled",
   "portalCleanupEnabled",
   "hideHeaderPersonalInfo",
   "hideFooterEnabled"
-].forEach((invId) => {
-  const hasInvert = new RegExp(`<input[^>]*\\sdata-invert="true"[^>]*\\sid="${invId}"|<input[^>]*\\sid="${invId}"[^>]*\\sdata-invert="true"`).test(popupHtml);
-  check(`popup.html の #${invId} が data-invert="true" で正方向(ON=表示)に統一されている`, hasInvert, true);
+];
+directHideIds.forEach((id) => {
+  const hasInvert = new RegExp(`<input[^>]*\\sdata-invert="true"[^>]*\\sid="${id}"|<input[^>]*\\sid="${id}"[^>]*\\sdata-invert="true"`).test(popupHtml);
+  check(`popup.html の #${id} は data-invert なし (ON=非表示)`, hasInvert, false);
 });
-check("popup.html に逆向き表記(「を非表示」「を隠す」)が残っていない", !/を非表示|を隠す/.test(popupHtml), true);
-const themeSectionMatch = popupHtml.match(/<details[^>]*>\s*<summary>テーマ配色・背景画像・色分け<\/summary>([\s\S]*?)<\/details>/);
-check("popup.html に統合セクション「テーマ配色・背景画像・色分け」が存在する", Boolean(themeSectionMatch), true);
-if (themeSectionMatch) {
-  ["themeMode", "courseColorCodingEnabled", "customThemeEnabled", "customBgEnabled"].forEach((id) => {
-    check(`統合セクション内に #${id} が含まれている`, themeSectionMatch[1].includes(`id="${id}"`), true);
+const invertHideIds = lockedVisibleSettingKeys.filter((id) => !directHideIds.includes(id));
+invertHideIds.forEach((id) => {
+  const hasInvert = new RegExp(`<input[^>]*\\sdata-invert="true"[^>]*\\sid="${id}"|<input[^>]*\\sid="${id}"[^>]*\\sdata-invert="true"`).test(popupHtml);
+  check(`popup.html のバニラ要素 #${id} は data-invert="true" (ON=非表示)`, hasInvert, true);
+});
+["showLessonBulletinTab", "showTestsTab", "showSubmittedTab", "showHiddenTab", "showPortalShortcutTabs"].forEach((id) => {
+  const hasInvert = new RegExp(`<input[^>]*\\sdata-invert="true"[^>]*\\sid="${id}"|<input[^>]*\\sid="${id}"[^>]*\\sdata-invert="true"`).test(popupHtml);
+  check(`popup.html の拡張追加タブ #${id} は data-invert なし (ON=表示)`, hasInvert, false);
+});
+check("popup.html の #hideHeaderPersonalInfo ラベルが「学籍番号・氏名を隠す」", popupHtml.includes("<strong>学籍番号・氏名を隠す</strong>"), true);
+const appearanceSectionMatch = popupHtml.match(/<details[^>]*>\s*<summary>外観・配色<\/summary>([\s\S]*?)<\/details>/);
+check("popup.html にセクション「外観・配色」が存在する", Boolean(appearanceSectionMatch), true);
+if (appearanceSectionMatch) {
+  ["themeMode", "courseColorCodingEnabled", "customThemeEnabled", "monospaceFontEnabled"].forEach((id) => {
+    check(`「外観・配色」内に #${id} が含まれている`, appearanceSectionMatch[1].includes(`id="${id}"`), true);
+  });
+}
+const bgSectionMatch = popupHtml.match(/<details[^>]*>\s*<summary>背景画像<\/summary>([\s\S]*?)<\/details>/);
+check("popup.html に独立セクション「背景画像」が存在する", Boolean(bgSectionMatch), true);
+if (bgSectionMatch) {
+  ["customBgEnabled", "customBgAutoThemeEnabled", "customBgOverlayOpacity"].forEach((id) => {
+    check(`「背景画像」内に #${id} が含まれている`, bgSectionMatch[1].includes(`id="${id}"`), true);
   });
 }
 check("topMenuRefineEnabled 既定はtrue", defaults.topMenuRefineEnabled, true);

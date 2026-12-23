@@ -9,7 +9,7 @@
 // - 認証ヘッダ/トークンは出力時 <省略> マスク
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { launchBrowser, PROFILE_DIR, EXTENSION_PATH } from "./browser.mjs";
+import { launchBrowser, PROFILE_DIR, EXTENSION_PATH, resolveHeliumExecutable } from "./browser.mjs";
 import { fileURLToPath } from "node:url";
 
 const OUT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../docs/recon");
@@ -599,7 +599,7 @@ const report = {
   meta: {
     startedAt: startedAt.toISOString(),
     durationMs,
-    browser: "Chrome for Testing (playwright bundled)",
+    browser: (process.env.KSMPY_BROWSER_EXE || resolveHeliumExecutable()) ? "Helium (Chromium)" : "Chrome for Testing (playwright bundled)",
     extensionPath: EXTENSION_PATH,
     profileDirPath: PROFILE_DIR,
     pagesVisited: pagesList.length,
